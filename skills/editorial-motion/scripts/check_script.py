@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-check_script.py — Mechanical Checker & Fact Ledger Validator for editorial-motion v10.5.
+check_script.py - Mechanical Checker & Fact Ledger Validator for editorial-motion v10.6.
 
 Usage:
   python check_script.py <demo.html> [ledger.md] [--strict] [--final] [--lang id|en]
 
 Flags:
   --strict  Exit 1 if any warning/violation is found.
-  --final   Publish gate (implies --strict): fails if ledger.md is missing OR if any
-            non-illustrative row in this demo's ledger section does not have status
-            "terverifikasi" WITH an http(s) URL in the Source column.
+  --final   Publish gate (implies --strict): fails if ledger.md is missing, if the demo has no
+            matching '## NN.' ledger section (file must be named NN_*.html), or if any
+            non-illustrative row in that section does not have status "terverifikasi" WITH an
+            http(s) URL in the Source column.
 """
 import argparse
 import os
@@ -26,6 +27,9 @@ STOPWORDS = {
     'impact', 'georgia', 'consolas', 'oswald', 'caveat', 'roboto', 'slab', 'jetbrains',
     'arial', 'black', 'helvetica', 'courier', 'times', 'roman', 'cambria', 'rockwell'
 }
+
+# Pure UI chrome words that never need a ledger row (keep this list minimal).
+UI_CHROME = {'play', 'rec', 'archive', 'auto', 'tracking', 'mode', 'source', 'fig'}
 
 # Common non-proper-noun Indonesian/English sentence starters (so real sentence-initial names
 # like "Blockbuster", "Netflix", "Eagle", "Voyager" are still caught!)
@@ -117,15 +121,19 @@ def split_scene_blocks(js: str):
     return blocks
 
 
-def ledger_section(ledger_low: str, html_path: str) -> str:
-    """Scope ledger matching strictly to the body (without heading) of '## NN.' for NN_*.html."""
+def ledger_section(ledger_low: str, html_path: str):
+    """Return the body (heading removed) of the '## NN.' section for NN_*.html.
+
+    Fails closed: returns None when the file name has no NN_ prefix or when no matching
+    section exists, so a demo can never be validated against other demos' rows.
+    """
     m = re.match(r'(\d{2})_', os.path.basename(html_path))
     if not m:
-        return ledger_low
+        return None
     for part in re.split(r'(?m)^## ', ledger_low):
         if part.startswith(m.group(1) + '.'):
             return part.split('\n', 1)[1] if '\n' in part else ''
-    return ledger_low
+    return None
 
 
 def row_status(line: str):
@@ -172,6 +180,19 @@ def extract_proper_nouns(text: str):
     return names
 
 
+def extract_uppercase_words(text: str):
+    """Words (>=4 letters) from ALL-CAPS canvas strings such as tape-strips, minus UI chrome.
+
+    Tape-strip text is upper-case by design, so mixed-case name detection never sees it.
+    Every such word must appear in the demo's ledger section (add label rows there, marked
+    'properti ilustratif', for pure decoration).
+    """
+    if not text.isupper():
+        return set()
+    return {w.lower() for w in re.findall(r'[A-Z]{4,}', text)
+            if w.lower() not in STOPWORDS and w.lower() not in UI_CHROME}
+
+
 def main():
     ap = argparse.ArgumentParser(description='Mechanical checker for editorial-motion HTML demos.')
     ap.add_argument('html_path', help='Path to demo HTML file')
@@ -214,10 +235,11 @@ def main():
             ledger_low = lfh.read().lower()
     section_low = ledger_section(ledger_low, args.html_path) if ledger_low else ''
 
-    print(f'=== check_script.py v10.5: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
+    print(f'=== check_script.py v10.6: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
 
     all_claims = set()
     all_proper_nouns = set()
+    all_upper_words = set()
     stock_connectors = []
     for sc in scenes:
         sid = sc['id']
@@ -280,11 +302,18 @@ def main():
         for num in re.findall(r'\b\d[\d.,]*\b', s):
             if len(num) >= 2:
                 all_claims.add(num)
-        # Also catch mixed-case proper names on canvas (e.g. "Margaret Hamilton", "Reed Hastings")
-        if not s.isupper() and not s.lower().startswith('source:'):
-            all_proper_nouns.update(extract_proper_nouns(s))
+        if not s.lower().startswith('source:'):
+            if s.isupper():
+                all_upper_words.update(extract_uppercase_words(s))
+            else:
+                all_proper_nouns.update(extract_proper_nouns(s))
 
-    if not section_low:
+    if section_low is None:
+        warnings.append(
+            f'No "## NN." section in {os.path.basename(args.ledger_path or "ledger.md")} matches '
+            f'{os.path.basename(args.html_path)} (name the demo NN_*.html and add its section); '
+            f'ledger cannot be scoped')
+    elif not section_low:
         warnings.append(f'No ledger.md provided; {len(all_claims)} numeric claims need verification: {sorted(all_claims)}')
     else:
         missing_claims = [c for c in sorted(all_claims) if not token_in_ledger(c, section_low)]
@@ -293,6 +322,9 @@ def main():
         missing_names = [n for n in sorted(all_proper_nouns) if not token_in_ledger(n, section_low)]
         if missing_names:
             warnings.append(f'Proper nouns missing from demo section in {os.path.basename(args.ledger_path)}: {missing_names}')
+        missing_upper = [w for w in sorted(all_upper_words) if not token_in_ledger(w, section_low)]
+        if missing_upper:
+            warnings.append(f'ALL-CAPS canvas words missing from demo section in {os.path.basename(args.ledger_path)} (add a row, or mark pure decoration as "properti ilustratif"): {missing_upper}')
         unverified = find_unverified_rows(section_low)
         if args.final and unverified:
             warnings.append(f'{len(unverified)} ledger rows lack status "terverifikasi" + source URL (--final)')
