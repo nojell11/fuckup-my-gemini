@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-check_script.py — Mechanical Checker & Fact Ledger Validator for editorial-motion v10.4.
+check_script.py — Mechanical Checker & Fact Ledger Validator for editorial-motion v10.5.
 
 Usage:
   python check_script.py <demo.html> [ledger.md] [--strict] [--final] [--lang id|en]
 
 Flags:
   --strict  Exit 1 if any warning/violation is found.
-  --final   Publish gate: fail (exit 1) if any row in this demo's ledger.md section
-            is still marked "perlu verifikasi" (implies --strict for ledger status).
+  --final   Publish gate (implies --strict): fails if ledger.md is missing OR if any
+            non-illustrative row in this demo's ledger section does not have status
+            "terverifikasi" WITH an http(s) URL in the Source column.
 """
 import argparse
 import os
@@ -23,8 +24,17 @@ STOPWORDS = {
     'has', 'had', 'not', 'but', 'its', 'his', 'her', 'their', 'about', 'after', 'before',
     'source', 'play', 'loop', 'left', 'right', 'mode', 'font', 'sans', 'serif', 'mono',
     'impact', 'georgia', 'consolas', 'oswald', 'caveat', 'roboto', 'slab', 'jetbrains',
-    'arial', 'black', 'helvetica', 'courier', 'times', 'roman', 'cambria', 'rockwell',
-    'bulan', 'kode', 'radar', 'dvd', 'pos', 'tahun'
+    'arial', 'black', 'helvetica', 'courier', 'times', 'roman', 'cambria', 'rockwell'
+}
+
+# Common non-proper-noun Indonesian/English sentence starters (so real sentence-initial names
+# like "Blockbuster", "Netflix", "Eagle", "Voyager" are still caught!)
+COMMON_STARTERS = {
+    'kenapa', 'tiga', 'dua', 'empat', 'lima', 'beberapa', 'baru', 'pelakunya', 'harganya',
+    'tahun', 'komputer', 'tim', 'piringan', 'isinya', 'di', 'pengadilan', 'pasar',
+    'mereka', 'pelanggan', 'pencurian', 'september', 'februari', 'mei', 'juli', 'agustus',
+    'monday', 'tuesday', 'when', 'while', 'after', 'before', 'in', 'on', 'the', 'they',
+    'kode', 'sisa', 'alarm', 'radar', 'sekarang', 'hingga', 'saat'
 }
 
 ARCHIVAL_ID_RE = re.compile(
@@ -108,14 +118,35 @@ def split_scene_blocks(js: str):
 
 
 def ledger_section(ledger_low: str, html_path: str) -> str:
-    """Scope ledger matching strictly to the matching '## NN.' section for NN_*.html."""
+    """Scope ledger matching strictly to the body (without heading) of '## NN.' for NN_*.html."""
     m = re.match(r'(\d{2})_', os.path.basename(html_path))
     if not m:
         return ledger_low
     for part in re.split(r'(?m)^## ', ledger_low):
         if part.startswith(m.group(1) + '.'):
-            return part
+            return part.split('\n', 1)[1] if '\n' in part else ''
     return ledger_low
+
+
+def row_status(line: str):
+    """Extract (status, source) from a Markdown table row '| Claim | Source | Status |'."""
+    cells = [c.strip() for c in line.strip().strip('|').split('|')]
+    return (cells[-1] if cells else ''), (cells[1] if len(cells) > 2 else '')
+
+
+def find_unverified_rows(section_low: str):
+    """Return ledger rows that are not 'properti ilustratif' and lack status=='terverifikasi' + URL."""
+    unverified = []
+    for line in section_low.splitlines():
+        s = line.strip()
+        if not s.startswith('|') or s.startswith('|---'):
+            continue
+        status, source = row_status(s)
+        if status in ('status', 'properti ilustratif'):
+            continue
+        if status != 'terverifikasi' or 'http' not in source:
+            unverified.append(s)
+    return unverified
 
 
 def token_in_ledger(token: str, section_low: str) -> bool:
@@ -127,14 +158,17 @@ def token_in_ledger(token: str, section_low: str) -> bool:
     ))
 
 
-def extract_mid_sentence_proper_nouns(text: str):
-    """Extract capitalized words that do not start a sentence (proper names / places)."""
+def extract_proper_nouns(text: str):
+    """Extract proper names from narration (including sentence-initial non-starter proper nouns)."""
     names = set()
     for sent in re.split(r'[.!?]+', text):
         words = re.findall(r'\b[A-Za-zÀ-ÿ]+\b', sent.strip())
-        for w in words[1:]:
-            if w[0].isupper() and len(w) >= 3 and w.lower() not in STOPWORDS:
-                names.add(w)
+        for idx, w in enumerate(words):
+            if not w[0].isupper() or len(w) < 3 or w.lower() in STOPWORDS:
+                continue
+            if idx == 0 and w.lower() in COMMON_STARTERS:
+                continue
+            names.add(w)
     return names
 
 
@@ -143,11 +177,14 @@ def main():
     ap.add_argument('html_path', help='Path to demo HTML file')
     ap.add_argument('ledger_path', nargs='?', default=None, help='Optional path to ledger.md')
     ap.add_argument('--strict', action='store_true', help='Exit 1 if any warning/violation is found')
-    ap.add_argument('--final', action='store_true', help='Fail (exit 1) if any ledger row is still "perlu verifikasi"')
+    ap.add_argument('--final', action='store_true', help='Publish gate (implies --strict): requires verified ledger with URLs')
     ap.add_argument('--lang', choices=['id', 'en'], default='id', help='Narration language (default: id)')
     args = ap.parse_args()
+    if args.final:
+        args.strict = True
 
-    html = open(args.html_path, encoding='utf-8').read()
+    with open(args.html_path, encoding='utf-8') as fh:
+        html = fh.read()
     scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
     if not scripts:
         print(f'[ERROR] No inline <script> found in {args.html_path}')
@@ -158,7 +195,6 @@ def main():
     scenes = parse_scenes(js)
     scene_blocks = split_scene_blocks(js)
 
-    # Check summary text too (it is visible in the preview panel)
     warnings = []
     sum_m = re.search(r"summary:\s*'([^']*)'|summary:\s*\"([^\"]*)\"", js)
     if sum_m:
@@ -172,10 +208,13 @@ def main():
     body_clean = re.sub(r'(?:title|presetBadge|moodLabel|summary|defaultBgm):\s*[\'"][^\'"]*[\'"]', '', body_clean)
     all_canvas_strings = extract_strings_from_code(body_clean)
 
-    ledger_low = open(args.ledger_path, encoding='utf-8').read().lower() if (args.ledger_path and os.path.exists(args.ledger_path)) else ''
+    ledger_low = ''
+    if args.ledger_path and os.path.exists(args.ledger_path):
+        with open(args.ledger_path, encoding='utf-8') as lfh:
+            ledger_low = lfh.read().lower()
     section_low = ledger_section(ledger_low, args.html_path) if ledger_low else ''
 
-    print(f'=== check_script.py v10.4: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
+    print(f'=== check_script.py v10.5: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
 
     all_claims = set()
     all_proper_nouns = set()
@@ -191,7 +230,7 @@ def main():
         if MOTIVE_LAUGH_RE.search(nar):
             warnings.append(f'Scene {sid}: unverified motive/laughter claim in narration: {nar!r}')
         stock_connectors.extend(STOCK_CONNECTOR_RE.findall(nar))
-        all_proper_nouns.update(extract_mid_sentence_proper_nouns(nar))
+        all_proper_nouns.update(extract_proper_nouns(nar))
 
         wc = len(nar.split()) if nar else 0
         if wc == 0:
@@ -241,12 +280,12 @@ def main():
         for num in re.findall(r'\b\d[\d.,]*\b', s):
             if len(num) >= 2:
                 all_claims.add(num)
+        # Also catch mixed-case proper names on canvas (e.g. "Margaret Hamilton", "Reed Hastings")
+        if not s.isupper() and not s.lower().startswith('source:'):
+            all_proper_nouns.update(extract_proper_nouns(s))
 
-    final_failed = False
     if not section_low:
         warnings.append(f'No ledger.md provided; {len(all_claims)} numeric claims need verification: {sorted(all_claims)}')
-        if args.final:
-            final_failed = True
     else:
         missing_claims = [c for c in sorted(all_claims) if not token_in_ledger(c, section_low)]
         if missing_claims:
@@ -254,16 +293,15 @@ def main():
         missing_names = [n for n in sorted(all_proper_nouns) if not token_in_ledger(n, section_low)]
         if missing_names:
             warnings.append(f'Proper nouns missing from demo section in {os.path.basename(args.ledger_path)}: {missing_names}')
-        unverified = [l for l in section_low.splitlines() if l.startswith('|') and 'perlu verifikasi' in l]
+        unverified = find_unverified_rows(section_low)
         if args.final and unverified:
-            warnings.append(f'{len(unverified)} ledger rows still "perlu verifikasi"; not publishable (--final)')
-            final_failed = True
+            warnings.append(f'{len(unverified)} ledger rows lack status "terverifikasi" + source URL (--final)')
 
     if warnings:
         print(f'  WARNINGS ({len(warnings)}):')
         for w in warnings:
             print(f'    - {w}')
-        sys.exit(1 if (args.strict or final_failed) else 0)
+        sys.exit(1 if args.strict else 0)
 
     print('  PASS: zero warnings.')
     sys.exit(0)
