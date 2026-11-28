@@ -122,7 +122,7 @@ function drawRedEnvelope(ctx, cx, cy, w, h, rot = 0.04) {
   ctx.lineWidth = 2.5;
   ctx.strokeRect(w / 2 - 86, -h / 2 + 20, 66, 52);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 11px "Segoe UI", sans-serif';
+  ctx.font = `800 11px ${FONT_SET.label}`;
   ctx.textAlign = 'center';
   ctx.fillText('FIRST', w / 2 - 53, -h / 2 + 30);
   ctx.fillText('CLASS', w / 2 - 53, -h / 2 + 44);
@@ -160,7 +160,7 @@ function drawRedEnvelope(ctx, cx, cy, w, h, rot = 0.04) {
   ctx.fillText('DVD BY MAIL', -w / 2 + 44, 34);
   ctx.fillStyle = '#475569';
   ctx.font = `700 15px ${FONT_SET.mono}`;
-  ctx.fillText('1 DAY • $0.00 LATE FEE', -w / 2 + 44, 58);
+  ctx.fillText('DVD BY MAIL', -w / 2 + 44, 58);
 
   ctx.restore();
 }
@@ -406,7 +406,7 @@ mountEditorialPreview({
           ctx.textAlign = 'left';
           ctx.fillText(k, sx + 54, ry);
           ctx.fillStyle = '#0F172A';
-          ctx.font = '800 24px "Segoe UI", sans-serif';
+          ctx.font = `800 24px ${FONT_SET.label}`;
           ctx.fillText(v, sx + 308, ry);
         });
 
@@ -634,7 +634,7 @@ mountEditorialPreview({
         ctx.fillText('NO LATE FEES', 0, -14);
         ctx.fillStyle = '#F8FAFC';
         ctx.font = `800 18px ${FONT_SET.mono}`;
-        ctx.fillText('NO DUE DATES', 0, 28);
+        ctx.fillText('BY MAIL', 0, 28);
         ctx.restore();
 
         ctx.fillStyle = '#0F172A';
@@ -721,7 +721,7 @@ mountEditorialPreview({
         ctx.restore();
 
         const milestones = [
-          { x: -500, year: '2000', tag: '$50M REJECTED',     sub: 'Blockbuster laughs' },
+          { x: -500, year: '2000', tag: '$50M REJECTED',     sub: 'Blockbuster declines' },
           { x: 110,  year: '2004', tag: '9,000 STORES PEAK', sub: 'Blockbuster maxes out' },
           { x: 740,  year: '2007', tag: 'STREAMING LAUNCH',  sub: 'Watch Now via browser' },
           { x: 1400, year: '2010', tag: 'BANKRUPT',          sub: 'Chapter 11 • $0 value' }

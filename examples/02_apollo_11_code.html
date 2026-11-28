@@ -567,7 +567,7 @@ mountEditorialPreview({
         ctx.textAlign = 'left';
         ctx.fillText('MIT INSTRUMENTATION LABORATORY', 86, 1497);
         ctx.fillStyle = '#F8FAFC';
-        ctx.font = '900 34px "Segoe UI", Impact, sans-serif';
+        ctx.font = `900 34px ${FONT_SET.label}`;
         ctx.fillText('APOLLO 11 FLIGHT SOFTWARE', 86, 1545);
         ctx.fillStyle = '#94A3B8';
         ctx.font = `700 18px ${FONT_SET.mono}`;
@@ -654,16 +654,16 @@ mountEditorialPreview({
             accent: '#4ADE80', border: '#22C55E', ox: -40, oy: -45
           },
           {
-            title: '72 KB ROM',
-            tag: 'AGC MEMORY LIMIT',
-            sub: 'RADAR DATA LOAD',
+            title: 'RADAR LOAD',
+            tag: 'TASK QUEUE',
+            sub: 'MEMORY FULL',
             tPeak: 1.75, stopAtLens: false,
             accent: '#38BDF8', border: '#0EA5E9', ox: 42, oy: 25
           },
           {
-            title: '30 SEC FUEL',
-            tag: 'LOW QUANTITY',
-            sub: 'LANDING APPROACH',
+            title: 'OVERFLOW',
+            tag: 'SYSTEM WARNING',
+            sub: 'COCKPIT ALERT',
             tPeak: 2.74, stopAtLens: false,
             accent: '#FDE047', border: '#EAB308', ox: -28, oy: -20
           },

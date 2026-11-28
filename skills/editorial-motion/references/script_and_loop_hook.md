@@ -86,9 +86,9 @@ Before rendering, run **`../../humanizer/SKILL.md` §0 (7 Positive Voice Tests)*
 
 ## 5. BAD vs GOOD Reference Examples (Indonesian)
 
-- **Apollo 11 (Starts with event, 1.8–2.6 w/s, zero colon-reveal):**
+- **Apollo 11 (Starts with 72 KB fact, then Alarm 1202 event, 1.8–2.6 w/s, zero colon-reveal):**
   - **BAD:** `Di balik gemerlap pendaratan Bulan, satu baris kode mengubah sejarah. Untungnya, tim Margaret Hamilton menulis aturan prioritas: buang data radar, jaga mesin jalan.`
-  - **GOOD:** `Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202. Komputer pendarat cuma punya memori 72 kilobyte, dan radar mulai menghabiskannya.`
+  - **GOOD:** `Komputer pendarat cuma punya 72 kilobyte memori. Radar mulai menghabiskannya. Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202.`
 - **Blockbuster vs Netflix (Observable actions, neutral document labels, complete ending):**
   - **BAD:** `Mereka mau menjual perusahaan seharga 50 juta dolar. Eksekutif menolaknya sambil tertawa. Blockbuster bangkrut 2010, berawal dari rapat di...`
   - **GOOD:** `September 2000 di Dallas, Netflix menawarkan perusahaannya ke Blockbuster seharga 50 juta dolar. Blockbuster menolak. Tahun 2010, Blockbuster mengajukan kebangkrutan.`
@@ -100,13 +100,13 @@ Before rendering, run **`../../humanizer/SKILL.md` §0 (7 Positive Voice Tests)*
 ```js
 {
   id: 0, start: 0.0, dur: 4.6,
-  name: '01 Alarm 1202 (K16)',
+  name: '01 72KB Blueprint (K16)',
   camLabel: 'K16 Top-Down Blueprint Pan',
   trans: null, sfx: 'pop',
-  narration: 'Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202.',
+  narration: 'Komputer pendarat cuma punya 72 kilobyte memori. Radar mulai menghabiskannya.',
   // Optional in HTML draft previews; REQUIRED for final MP4 render:
-  words: [{ w: 'alarm', t0: 2.10, t1: 2.42 }, { w: '1202', t0: 3.40, t1: 3.95 }],
-  beats: [{ text: 'ALARM 1202', anchorWord: 'alarm', offset: -0.05, hold: 0.60 }]
+  words: [{ w: '72', t0: 1.40, t1: 1.72 }, { w: 'kilobyte', t0: 1.75, t1: 2.25 }],
+  beats: [{ text: '72 KB ROM', anchorWord: '72', offset: -0.05, hold: 0.60 }]
 }
 ```
 - **Alignment Rule:** In final MP4 renders, every kinetic beat MUST anchor to `anchorWord` from forced-aligned `words` (`Whisper` / `aeneas`), appearing `0.05s` before the spoken word and holding `>=0.30s`. Without `words`, the preview is explicitly a **draft timing** build.

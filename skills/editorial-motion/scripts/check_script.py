@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """
-check_script.py — Mechanical Checker & Fact Ledger Validator for editorial-motion v10.
+check_script.py — Mechanical Checker & Fact Ledger Validator for editorial-motion v10.2.
 
 Usage:
   python check_script.py <demo.html> [ledger.md] [--strict] [--lang id|en]
 
-Checks per scene:
-  1. Narration word rate (ID: 1.8-2.6 w/s, EN: 2.1-2.8 w/s; empty "" allowed if dur >= 1.5s)
-  2. Overlay text beats & suspicious archival-ID / fake-clause patterns
-  3. Narrative-to-screen duplication (shared content words between narration & screen strings)
-  4. Fact Ledger coverage (numbers & proper nouns in SCENES or canvas text missing from ledger.md)
+Checks:
+  1. Per-scene narration word rate (ID: 1.8-2.6 w/s, EN: 2.1-2.8 w/s; empty "" allowed if dur >= 1.5s)
+  2. Em dashes in BOTH narration and canvas strings
+  3. Full-script canvas string scan (including helper functions above renderScene, object props
+     tag/sub/title/year, string pair arrays, fillText, drawTapeReveal, drawSerifPunch)
+  4. Suspicious archival-ID / fake-clause patterns (fixed REF: regex)
+  5. Beat length (>5 words) & narration-to-screen duplication
+  6. Whole-token Fact Ledger check against ledger.md (no substring false positives like '20' in '2010')
 
 Exit code:
   0 = warning mode (default) or clean pass
@@ -32,7 +35,7 @@ STOPWORDS = {
 }
 
 ARCHIVAL_ID_RE = re.compile(
-    r'\b(?:DWG\s*NO\.?|TAPE\s*#|REF:|CLAUSE\s+\d|STRATEGIC\s+ROLE|ACQUIRING\s+PARTY|SRC:\s*NETFLIX\s+MEMOIR)\b',
+    r'(?:^|[^A-Za-z0-9])(?:DWG\s*NO\.?|TAPE\s*#|REF:|CLAUSE\s+\d|STRATEGIC\s+ROLE|ACQUIRING\s+PARTY|SRC:\s*NETFLIX\s+MEMOIR)(?:$|[^A-Za-z0-9])',
     re.I
 )
 
@@ -59,27 +62,45 @@ def parse_scenes(js: str):
     return scenes
 
 
-def extract_canvas_strings(js: str):
-    """Extract literal strings passed to fillText, drawTapeReveal, or drawSerifPunch."""
-    rs_idx = js.find('renderScene')
-    body = js[rs_idx:] if rs_idx != -1 else js
-    # Split rough per-scene blocks if possible
+def extract_all_canvas_strings(js: str):
+    """Scan ENTIRE inline JS (including helper functions above renderScene!) for screen strings."""
+    # Exclude SCENES/mountEditorialPreview metadata (name/camLabel/summary/narration) from canvas strings
+    # while keeping ALL helper functions and renderScene body!
+    body = re.sub(r'const\s+SCENES\s*=\s*\[.*?\];', '', js, flags=re.S)
+    body = re.sub(r'(?:title|presetBadge|moodLabel|summary|defaultBgm):\s*[\'"][^\'"]*[\'"]', '', body)
+
     strings = []
-    for pat in [
+    patterns = [
         r"fillText\(\s*'([^']+)'",
         r'fillText\(\s*"([^"]+)"',
+        r"fillText\(\s*`([^`]+)`",
         r"drawTapeReveal\([^,]+,\s*'([^']+)'",
         r'drawTapeReveal\([^,]+,\s*"([^"]+)"',
         r"\[\s*'([^']+)'\s*,\s*'#[0-9A-Fa-f]{3,6}'\s*\]",
-    ]:
-        strings.extend(re.findall(pat, body))
-    return strings
+        r"\b(?:tag|sub|title|year)\s*:\s*'([^']+)'",
+        r'\b(?:tag|sub|title|year)\s*:\s*"([^"]+)"',
+        r"\[\s*'([^']{2,60})'\s*,\s*'([^']{2,80})'\s*\]",
+    ]
+    for pat in patterns:
+        for match in re.findall(pat, body):
+            items = match if isinstance(match, tuple) else (match,)
+            for s in items:
+                clean = re.sub(r'\$\{[^}]+\}', '', s).strip()
+                if clean and not clean.startswith('#') and not clean.startswith('assets/'):
+                    strings.append(clean)
+    # Deduplicate preserving order
+    seen, unique = set(), []
+    for s in strings:
+        if s not in seen:
+            seen.add(s)
+            unique.append(s)
+    return unique
 
 
-def load_ledger_text(path: str):
-    if not path or not os.path.exists(path):
-        return ''
-    return open(path, encoding='utf-8').read().lower()
+def token_in_ledger(token: str, ledger_low: str) -> bool:
+    """Whole-token check so '20' does NOT falsely match '2010'."""
+    pat = r'(?<![A-Za-z0-9.,])' + re.escape(token.lower()) + r'(?![A-Za-z0-9.,])'
+    return bool(re.search(pat, ledger_low))
 
 
 def main():
@@ -99,18 +120,19 @@ def main():
 
     min_wps, max_wps = (1.8, 2.6) if args.lang == 'id' else (2.1, 2.8)
     scenes = parse_scenes(js)
-    canvas_strings = extract_canvas_strings(js)
-    ledger_low = load_ledger_text(args.ledger_path)
+    canvas_strings = extract_all_canvas_strings(js)
+    ledger_low = open(args.ledger_path, encoding='utf-8').read().lower() if (args.ledger_path and os.path.exists(args.ledger_path)) else ''
 
     warnings = []
     print(f'=== check_script.py: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
 
-    # 1. Per-scene narration word rate & alignment status
     all_narr_tokens = set()
     all_claims = set()
     for sc in scenes:
         nar = sc['narration'].strip()
         dur = sc['dur']
+        if '\u2014' in nar:
+            warnings.append(f"Scene {sc['id']}: em dash found in narration")
         wc = len(nar.split()) if nar else 0
         if wc == 0:
             if dur < 1.5:
@@ -129,44 +151,31 @@ def main():
             for num in re.findall(r'\b\d[\d.,]*\b', nar):
                 all_claims.add(num)
 
-    # 2. Check canvas strings for archival IDs, em dashes, beat length, duplication, and claims
-    overlay_long = []
-    dup_hits = []
-    archival_hits = []
+    overlay_calls = len(re.findall(r'\b(?:drawTapeReveal|drawSerifPunch)\s*\(', js))
+    print(f'  Canvas strings scanned (full JS): {len(canvas_strings)} | overlay helper calls: {overlay_calls}')
+
     for s in canvas_strings:
         if '\u2014' in s:
             warnings.append(f'Em dash in canvas string: {s!r}')
         if ARCHIVAL_ID_RE.search(s):
-            archival_hits.append(s)
+            warnings.append(f'Unverified archival ID / strategy label on canvas: {s!r}')
         words_s = [w for w in re.findall(r'[A-Za-z0-9$%.,]+', s) if w]
-        if len(words_s) > 7 and not s.lower().startswith('source:'):
-            overlay_long.append((len(words_s), s))
+        if len(words_s) > 5 and not s.lower().startswith('source:'):
+            warnings.append(f'Canvas line >5 words ({len(words_s)}w): {s!r}')
         s_toks = {t for t in re.findall(r'[A-Za-z0-9]+', s.lower()) if len(t) >= 5 and t not in STOPWORDS}
         overlap = s_toks & all_narr_tokens
         if len(overlap) >= 3 and not s.lower().startswith('source:'):
-            dup_hits.append((s, sorted(overlap)))
+            warnings.append(f'Potential narration/screen duplication ({sorted(overlap)}): {s!r}')
         for num in re.findall(r'\b\d[\d.,]*\b', s):
             if len(num) >= 2:
                 all_claims.add(num)
 
-    print(f'  Canvas literal strings scanned: {len(canvas_strings)}')
-    if archival_hits:
-        for ah in archival_hits:
-            warnings.append(f'Unverified archival ID / strategy label on canvas: {ah!r}')
-    if overlay_long:
-        for n, s in overlay_long:
-            warnings.append(f'Long canvas line ({n}w): {s!r}')
-    if dup_hits:
-        for s, ov in dup_hits:
-            warnings.append(f'Potential narration/screen duplication ({ov}): {s!r}')
-
-    # 3. Fact Ledger check
-    if not args.ledger_path or not os.path.exists(args.ledger_path):
-        warnings.append(f'No ledger.md provided; {len(all_claims)} numeric claims need verification: {sorted(all_claims)[:12]}')
+    if not ledger_low:
+        warnings.append(f'No ledger.md provided; {len(all_claims)} numeric claims need verification: {sorted(all_claims)}')
     else:
-        missing_claims = [c for c in sorted(all_claims) if c.lower() not in ledger_low]
+        missing_claims = [c for c in sorted(all_claims) if not token_in_ledger(c, ledger_low)]
         if missing_claims:
-            warnings.append(f'Numeric claims missing from {os.path.basename(args.ledger_path)}: {missing_claims}')
+            warnings.append(f'Numeric claims missing (whole-token) from {os.path.basename(args.ledger_path)}: {missing_claims}')
 
     if warnings:
         print(f'  WARNINGS ({len(warnings)}):')
