@@ -1,4 +1,4 @@
-# Visual Grammar & Anti-Slop Rules (`editorial-motion`)
+# Visual Grammar & Anti-Slop Rules (`editorial-motion` v10)
 
 These 8 craft rules separate amateur "AI-generated boxes" from studio-grade editorial motion graphics (*Manuscripter v2 / Vox / Economist*).
 
@@ -61,11 +61,19 @@ Never use rainbow colors. Lock each video to a monochrome/neutral base + **1 to 
 - **Red (`#DC2626` / `#EF4444`):** Antagonist silhouette (*selective color*), danger/malware, emotional serif emphasis, date badges (`1995`, `2026`).
 - **Cobalt Blue (`#2563EB`):** Hand-drawn arrows, dotted connection paths, circled annotations.
 
-## 6. High-Contrast Editorial Typography
-Pair two contrasting font families in every composition:
-- **Factual Labels (Tape Cutout):** Bold uppercase Sans-Serif (`Inter Black`, `Impact`, `Montserrat ExtraBold`) inside tight black or yellow paper-strip rectangles (`A FAKE JOB INTERVIEW`, `BINANCE ENGINEER`), tilted slightly (`-1°` to `+1.5°`).
-- **Emotional / Narrative Voice:** Classic high-contrast **Italic Serif** (`Playfair Display Italic`, `Cormorant Garamond Italic`, `Georgia Italic`) for punch words (*"the biggest heist"*, *"doesn't exist"*, *"made no sound"*).
-- **Micro Source Citations:** Tiny muted italic serif in the top-left corner (`Source: BBC`, `Source: FBI, 31 Oct 2026`) to build instant documentary authority.
+## 6. High-Contrast Editorial Typography (3 Rotating Font Pairings)
+Never hardcode the same `Impact + Georgia + Consolas` trio into every video. Pick **one** of these 3 pairing sets per video (and never reuse the previous video's set in the same project), always declaring cross-OS system fallbacks:
+1. **Set A — Grotesque + Editorial Serif (Investigative / Modern Finance):**
+   - Labels/Headlines: `'Inter', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif` (weight `800–900`, tight uppercase tape-strip)
+   - Narrative Punch: `'Playfair Display', 'Georgia', 'Times New Roman', serif` (`italic 700`)
+2. **Set B — Slab / Technical + Archival Mono (Engineering, Space, Science, Blueprints):**
+   - Labels/Headlines: `'Rockwell', 'Roboto Slab', 'Cambria', Georgia, serif` (`700–900`)
+   - Data/Callouts: `'JetBrains Mono', 'Consolas', 'Courier New', monospace` (`600–700`)
+3. **Set C — Condensed Impact + Handwritten / Archival Script (Crime, Vintage Media, Business Versus):**
+   - Labels/Headlines: `'Oswald', 'Arial Narrow', 'Impact', 'Arial Black', sans-serif` (`800–900`)
+   - Annotations/Notes: `'Caveat', 'Segoe Script', 'Brush Script MT', Georgia, serif` (or crisp archival italic serif)
+
+- **Micro Source Citations:** Tiny muted italic serif in the top-left corner (`Source: NASA, July 1969`) — only cite verified sources from the Fact Ledger.
 
 ## 7. Tactile Transitions & Micro-Motion
 - **Whip-Pan + Motion Blur:** Fast directional slide between scenes (150–250ms) with horizontal/vertical blur and subtle **Chromatic Aberration (RGB split)** at peak velocity.

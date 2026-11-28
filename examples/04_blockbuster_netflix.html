@@ -13,35 +13,35 @@ const SCENES = [
     name: '01 VCR Play 2000 (K05)',
     camLabel: 'K05 Diagonal Drift (VCR Overlay)',
     trans: null, transDur: 0, sfx: 'pop',
-    narration: 'September 2000, pendiri Netflix terbang ke Dallas dengan satu tawaran buat Blockbuster.'
+    narration: 'September 2000 di Dallas, Netflix menawarkan perusahaannya ke Blockbuster.'
   },
   {
     id: 1, start: 4.0, dur: 4.5,
-    name: '02 The $50M Laugh (K21)',
+    name: '02 The $50M Offer (K21)',
     camLabel: 'K21 Crash Zoom (Snap Zoom)',
     trans: 'T36_vhsStatic', transDur: 0.36, sfx: 'whoosh',
-    narration: 'Mereka mau menjual seluruh perusahaan seharga 50 juta dolar. Eksekutif Blockbuster menolaknya sambil tertawa.'
+    narration: 'Harganya 50 juta dolar untuk seluruh perusahaan. Blockbuster menolak.'
   },
   {
     id: 2, start: 8.5, dur: 5.0,
     name: '03 Stores vs Mail (K08 Whip)',
     camLabel: 'K08 In-Scene Whip Pan (Left ↔ Right)',
     trans: 'T16_whipPan', transDur: 0.32, sfx: 'whoosh',
-    narration: 'Blockbuster punya 9.000 toko dan 800 juta dolar setahun dari denda telat. Netflix justru menghapus denda lewat pos.'
+    narration: 'Blockbuster punya 9.000 toko dan denda telat. Netflix mengirim DVD lewat pos.'
   },
   {
     id: 3, start: 13.5, dur: 4.5,
-    name: '04 2000–2010 Race (K03 Pan)',
+    name: '04 2000-2010 Race (K03 Pan)',
     camLabel: 'K03 Horizontal Panorama Timeline',
     trans: 'T29_sliceBlinds', transDur: 0.44, sfx: 'pop',
-    narration: 'Saat Netflix meluncurkan streaming tahun 2007, pelanggan kaset mulai pindah dan utang Blockbuster menumpuk.'
+    narration: 'Tahun 2007 Netflix mulai streaming. Pelanggan kaset pindah pelan-pelan.'
   },
   {
     id: 4, start: 18.0, dur: 4.0,
-    name: '05 $0 vs $300B (K25 Impact)',
+    name: '05 2010 Bankruptcy (K25 Impact)',
     camLabel: 'K25 Impact Shake + Split Punchline',
-    trans: 'T34_rgbSplit', transDur: 0.30, sfx: 'boom',
-    narration: 'Tahun 2010 Blockbuster bangkrut. Netflix kini bernilai ratusan miliar dolar, berawal dari rapat di...'
+    trans: 'T01_hardCut', transDur: 0, sfx: 'boom',
+    narration: 'Blockbuster mengajukan kebangkrutan pada 2010. Hanya satu toko tersisa.'
   }
 ];
 
@@ -177,8 +177,8 @@ function drawWhipStreaks(ctx, velocity) {
 mountEditorialPreview({
   title: '04. Blockbuster vs Netflix (2000): Rapat $50 Juta',
   presetBadge: 'BUSINESS • HALFTONE VERSUS',
-  moodLabel: 'SUASANA: ENERGIK & VERSUS • K05 / K21 / K08 / K03 / K25 • T36 / T16 / T29 / T34',
-  summary: 'September 2000 di Dallas: Netflix menawarkan seluruh perusahaannya seharga $50 juta dan ditolak sambil ditertawakan, sebelum streaming 2007 membalikkan pasar hingga Blockbuster bangkrut pada 2010.',
+  moodLabel: 'SUASANA: ENERGIK & VERSUS • K05 / K21 / K08 / K03 / K25 • T36 / T16 / T29 / T01',
+  summary: 'September 2000 di Dallas: Netflix menawarkan seluruh perusahaannya seharga $50 juta dan ditolak Blockbuster, sebelum streaming 2007 membalikkan pasar hingga kebangkrutan 2010.',
   scenes: SCENES,
   defaultBgm: 'assets/bgm_5_funky.mp3',
   lightScenes: [1, 3],
@@ -249,27 +249,7 @@ mountEditorialPreview({
 
         drawVhsCutout(ctx, IMG.vhs, vx, vy, 810, vRot, 1.0, true);
 
-        drawTapeReveal(ctx, 'DALLAS BOARDROOM', W / 2, 545, 1.0, '#FACC15', '#0F172A', -0.022, 38);
-
-        const subReveal = clamp01((lt - 0.35) / 0.45);
-        if (subReveal > 0) {
-          drawTapeReveal(ctx, 'THE $50,000,000 PITCH', W / 2, 1345, subReveal, '#0F172A', '#FDE047', 0.016, 36);
-        }
-
-        const kickU = easeOut(clamp01((lt - 0.85) / 0.55));
-        if (kickU > 0) {
-          ctx.save();
-          ctx.globalAlpha = kickU;
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#FFFFFF';
-          ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
-          ctx.font = '900 42px Impact, "Arial Black", sans-serif';
-          ctx.fillText('REED HASTINGS TERBANG KE DALLAS.', W / 2, 1465 + (1 - kickU) * 16);
-          ctx.fillStyle = '#FDE047';
-          ctx.font = 'italic 700 38px Georgia, serif';
-          ctx.fillText('Minta $50 juta. Ditolak di ruang rapat.', W / 2, 1532 + (1 - kickU) * 16);
-          ctx.restore();
-        }
+        drawTapeReveal(ctx, 'REED HASTINGS • DALLAS • SEP 2000', W / 2, 545, 1.0, '#FACC15', '#0F172A', -0.022, 34);
       });
 
       withCam(ctx, cam, 0.92, () => {
@@ -465,14 +445,14 @@ mountEditorialPreview({
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = '#475569';
         ctx.font = '800 21px Consolas, monospace';
-        ctx.fillText('EXECUTIVE BOARDROOM VERDICT:', vx + 26, vy + 42);
+        ctx.fillText('MEETING OUTCOME:', vx + 26, vy + 42);
 
         ctx.strokeStyle = '#CBD5E1';
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(vx + 26, vy + 262); ctx.lineTo(vx + vw - 26, vy + 262); ctx.stroke();
         ctx.fillStyle = '#94A3B8';
         ctx.font = 'italic 22px Georgia, serif';
-        ctx.fillText('John Antioco, CEO, Blockbuster Inc.', vx + 26, vy + 296);
+        ctx.fillText('Dallas, Texas • September 2000', vx + 26, vy + 296);
 
         if (lt >= crashStart - 0.02) {
           const stU = easeOutExpo(clamp01((lt - crashStart) / 0.14));
@@ -504,24 +484,20 @@ mountEditorialPreview({
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#DC2626';
           ctx.font = '900 84px Impact, "Arial Black", sans-serif';
-          ctx.fillText('LAUGHED OUT', 0, -10);
+          ctx.fillText('DECLINED', 0, -10);
 
           ctx.fillStyle = '#991B1B';
           ctx.font = '900 22px Consolas, "Courier New", monospace';
-          ctx.fillText('DEAL REJECTED  •  "TOO NICHE"', 0, 54);
+          ctx.fillText('OFFER: $50,000,000', 0, 54);
           ctx.restore();
         }
 
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = '#64748B';
-        ctx.font = 'italic 20px Georgia, serif';
-        ctx.fillText('Clause 2.1: Netflix co-founders offered full integration into Blockbuster Online.', sx + 54, 495);
-        ctx.fillText('Clause 2.2: Meeting adjourned after executives struggled to suppress laughter.', sx + 54, 532);
-
         ctx.font = '700 20px Consolas, monospace';
-        ctx.fillText('REF: BB-NFLX-2000-09', sx + 54, sy + shH - 52);
+        ctx.fillText('DALLAS, TX • SEPTEMBER 2000', sx + 54, sy + shH - 52);
         ctx.textAlign = 'right';
-        ctx.fillText('SOURCE: MARC RANDOLPH MEMOIR', sx + sw - 54, sy + shH - 52);
+        ctx.fillText('NETFLIX ACQUISITION PITCH', sx + sw - 54, sy + shH - 52);
 
         ctx.restore();
       });
@@ -618,7 +594,7 @@ mountEditorialPreview({
         ctx.fillText('$800M LATE FEES', 0, -14);
         ctx.fillStyle = '#FEF08A';
         ctx.font = '800 18px Consolas, monospace';
-        ctx.fillText('16% OF TOTAL REVENUE', 0, 28);
+        ctx.fillText('LATE FEE REVENUE', 0, 28);
         ctx.restore();
 
         const rCx = 810;
@@ -698,10 +674,10 @@ mountEditorialPreview({
 
           ctx.fillStyle = '#FFFFFF';
           ctx.font = '900 44px Impact, "Arial Black", sans-serif';
-          ctx.fillText('DENDA TELAT: $800 JUTA/TAHUN', W / 2, 1588);
+          ctx.fillText('9,000 STORES • LATE FEES', W / 2, 1588);
           ctx.fillStyle = '#FDE047';
           ctx.font = '900 44px Impact, "Arial Black", sans-serif';
-          ctx.fillText('TERLALU BESAR UNTUK DILEPAS.', W / 2, 1656);
+          ctx.fillText('DVD BY MAIL • NO LATE FEES', W / 2, 1656);
 
           ctx.restore();
         }

@@ -1,4 +1,4 @@
-# Camera Movement & 2D Transition System (`editorial-motion` v8 — Anti-Template Guide)
+# Camera Movement & 2D Transition System (`editorial-motion` v10 — Anti-Template Guide)
 
 > **Anti-Template Golden Rule:** NEVER clone the same scene skeleton, camera moves, or transitions across different videos. First lock the video's **Story Mood (Suasana Cerita)**, then pick **ONE primary camera vocabulary** (from `K01–K30`) and **ONE coherent transition language** (from `T01–T39`: `Hard Cut` / `Dissolve` as backbone + only **2–3 decorative transitions** matching that mood). One shot = one main camera motivation.
 
@@ -80,8 +80,14 @@ Before writing a single scene, pick the matching row — **never mix conflicting
 ---
 
 ## 4. Non-Negotiable Execution Rules
-1. **No Repeated Video Skeleton:** Vary opening hooks (don't start every video with `Year + Cutout + Newspaper + Board + Quote`). Open with a Price Ladder, a Blueprint, a Silent Empty Frame, a VHS VCR screen, or a Crane Up over an artifact!
-2. **Screen Direction Consistency:** Keep horizontal travel direction consistent across cuts (L→R = forward/future; R→L = flashback).
-3. **Zero Empty Canvas Edges:** Whenever rotating (`K07`) or shaking (`K25`), scale background layers `108–115%`.
+1. **No Repeated Video Skeleton:** Vary opening hooks and structures (don't start every video with `Year + Cutout + Newspaper + Board + Quote`).
+2. **Screen Direction Consistency:** Keep horizontal travel direction consistent across cuts (L->R = forward/future; R->L = flashback).
+3. **Zero Empty Canvas Edges:** Whenever rotating (`K07`) or shaking (`K25`), scale background layers `114-120%`.
 4. **Readability Hold:** Allow at least `0.3s` per important word before moving/transitioning away.
 5. **Pre-Baked 60fps Performance:** Never call `ctx.filter` per-frame inside live loops; pre-bake blurred/grayscale layers once on load.
+6. **Movement Ledger (Mandatory Before Coding Scenes):** Create a `[scene | K | T]` table before writing scene code and enforce:
+   - **(a)** No identical `K` code in two consecutive scenes.
+   - **(b)** No `K` code used more than `2×` per 20-60s video (`K18` Dolly Zoom max `1×`).
+   - **(c)** Decorative transitions (anything other than `T01` Hard Cut / `T11` Cross Dissolve) capped at **max 3 distinct codes per video**, and **never combine two glitch-family codes (`T33-T36`)** in the same video.
+   - **(d)** Mood Matrix is a starting point, NOT a deterministic template: pick 1 Mood Matrix row, then deliberately swap **at least 1 `K` and 1 `T`** with codes outside that row, noting the narrative reason in the ledger.
+   - **(e)** Downweight `K` and `T` codes already used in the previous video of the same project.

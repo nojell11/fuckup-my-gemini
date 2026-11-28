@@ -1,146 +1,119 @@
-# Scriptwriting, Pacing, Humanizer Audit & Loop Hooks (`editorial-motion` v9)
+# Scriptwriting, Fact Ledger, Alignment & Humanizer Gate (`editorial-motion` v10)
 
-Editorial documentaries hold retention through **concrete facts + spoken reporter rhythm + visual proof**, never puffed-up philosophy or chatbot drama.
+Editorial documentaries hold retention through **verified facts + spoken reporter rhythm + visual proof**, never puffed-up philosophy, fabricated archival clauses, or chatbot drama.
 
-Every script and on-screen text string in `editorial-motion` v9 must pass the **Humanizer Two-Pass Audit** (from the `humanizer` skill) before rendering.
+Every script and viewer-facing screen string in `editorial-motion` v10 must pass the **Fact Ledger**, **Mechanical Pacing Check**, and **Humanizer Positive + Two-Pass Audit** (`../humanizer/SKILL.md`).
 
----
-
-## 1. Word-Count & Pacing Targets
-
-Natural calm documentary narration runs at **~2.3 to 2.7 words per second** (English) or **~2.0 to 2.4 words per second** (Indonesian):
-
-- **20–23s Short/Reel (5 scenes):** ~45–55 words total (**8–12 words per 4–5s scene**)
-- **35s Short/Reel:** ~80–95 words (12–16 visual beats)
-- **50s Short/Reel:** ~115–135 words (18–24 visual beats)
-
-Leave **0.4–0.7s of breathing room** on major visual slams (stamps, smash cuts, alarm flashes) so the viewer hears the SFX and reads the artifact instead of getting talked over.
+> **Scope:** Anti-slop punctuation rules apply to **viewer-facing text** (narration, on-screen editorial copy, titles, summaries). Internal UI/telemetry labels (`camLabel`, scene jump buttons) may use compact technical symbols (`2000-2010`, `↔`).
 
 ---
 
-## 2. The 5-Beat Editorial Narrative Arc
+## 1. Word-Count, Pacing & Edge-Case Targets
 
-1. **0–3s: The Concrete Paradox Hook**
-   - Drop straight into a specific year, room, object, or impossible price. Zero throat-clearing (`Let's explore`, `Pernahkah kamu tahu`, `Di era modern ini`).
-   - *Examples:*
-     - *"Februari 1637. Satu umbi bunga di Amsterdam harganya lebih mahal dari rumah tepi kanal."*
-     - *"In 1983, Atari dug a trench in New Mexico and buried its own unsold cartridges."*
-     - *"Senin pagi, 21 Agustus 1911. Empat kait besi di Louvre kosong, dan tidak ada yang sadar."*
-2. **Proof & Grounding (Seconds 3–10)**
-   - Anchor with a real date, place, price, or archival artifact (`Haarlem, 3 Februari 1637`, `MIT Instrumentation Lab, 1969`, `Dallas, September 2000`, `Source: BBC`).
-3. **Escalation / Mechanism (Middle 50%)**
-   - Show *how* it happened step by step through physical objects and numbers: paper contract -> empty auction room -> 99% plunge; radar spam -> Alarm 1202 -> Priority Executive drops low-priority task; $50M term sheet -> $800M late fees -> red envelope.
-   - Never explain an abstract theme when you can name the physical mechanism.
-4. **The Twist / Climax (Final 25%)**
-   - Reveal the concrete human or numerical consequence: 28 hours before anyone noticed the Mona Lisa was gone; 30 seconds of lunar fuel left; $0 bankrupt vs $300B market cap; 15,4 miliar mil dari Bumi.
-5. **The Loop Hook Ending (Final 2–4s)**
-   - **Never end on a symmetrical moral epigram** (`X fell. Y endured.`, `Bunganya layu. Polanya abadi.`). End on a sharp concrete fact or a clean loop:
-   - **Type A (Seamless Infinite Loop, best for Shorts/Reels):** The final spoken clause flows grammatically back into the opening line (e.g., end: *"...semuanya berawal dari satu rapat di Dallas pada..."* -> start: *"September 2000. Netflix datang menawarkan diri seharga 50 juta dolar."*).
-   - **Type B (Circular Fact / Open Question):** Return to the opening frame with one concrete twist that reframes it (e.g., *"Sampai hari ini, Voyager 1 masih melaju 61 ribu kilometer per jam, membawa salam berbahasa Indonesia di luar Tata Surya."*).
+Natural documentary narration runs at **1.8 to 2.6 words per second** (Indonesian) or **2.1 to 2.8 words per second** (English):
+- **Under 20s Micro-Short:** 2–3 scenes, 1 concrete fact per scene, no loop required.
+- **20–23s Short/Reel (5 scenes):** ~38–52 words total (**8–11 Indonesian words per 4–5s scene**).
+- **35s Short/Reel:** ~68–88 words (10–14 visual beats).
+- **50s Short/Reel:** ~95–125 words (15–20 visual beats).
+- **Silent Visual Beat (`narration: ""`):** Valid! Minimum `1.5s`, ideal after a heavy visual slam, reveal, or smash cut.
+- **Non-Historical Topics (tech, data, products today):** Open with a strange number, physical object, or concrete question; dates are optional.
 
 ---
 
-## 3. Integrated Editorial Typography Rules (NO Separate Bottom Subtitle Track)
+## 2. Anti-Template Narrative Structure (5 Rotating Hook Types & Optional Loop)
 
-Reference pieces like Vox, Johnny Harris, *Binance Heist*, and *Atari E.T.* never glue a permanent CapCut subtitle bar across the bottom glass. Text *is* part of the graphic design:
+Do NOT force every video into a fixed "Date+Place → Newspaper → Moral" template.
 
-- **Zero Redundancy (Document = Text):** When an archival ledger, term sheet, DSKY display, or police dossier is on screen, let the artifact carry the numbers and labels. Do not repeat the same sentence as a bottom caption.
-- **Diegetic Camera-Space Placement (`inside withCam`):** Typography pans, zooms, tilts, and shakes inside the camera world.
-- **2–5 Words Max per Visual Beat:** Pair a crisp archival tag or tape-strip (`HAARLEM • 3 FEB 1637`, `ALARM 1202`) with a short italic serif line (`Tak ada yang menawar.`, `28 jam tak disadari.`).
-- **Complementary Split (`On-Screen Copy` vs `SCENES[i].narration`):**
-  - **On-screen diegetic copy** = visual anchor (date, figure, artifact label, 2–4 word factual punch).
-  - **`narration` field** = the human reporter voice connecting *why* and *how* between those anchors. Never copy-paste the exact screen text into `narration`, and never dump a 20-word paragraph onto the canvas.
-- **Dynamic Negative-Space & 9:16 Safe Margins:** Keep hero typography inside the center 70% vertical safe zone (clear of the bottom 20% Shorts/Reels UI and right-edge action icons).
+### Opening Hook (0–3s) — Rotate Among 5 Types
+Choose 1 of these 5 hooks (and **never use the same hook type in two consecutive videos**):
+1. **Event with date/place:** *"Senin pagi, 21 Agustus 1911, Mona Lisa hilang dari Louvre."*
+2. **Strange or stark number:** *"Komputer pendarat Bulan cuma punya memori 72 kilobyte."*
+3. **Physical object in a room:** *"Empat kait besi di dinding Louvre kosong."*
+4. **Verified document quote or alarm:** *"Tiga menit sebelum mendarat, alarm menyala: kode 1202."*
+5. **Concrete question answered in the video:** *"Kenapa satu umbi bunga pernah lebih mahal dari rumah kanal?"*
 
----
+Open with the **event**, never with a summary or conclusion.
 
-## 4. The Humanizer Two-Pass Editorial Audit (Mandatory in v9)
-
-Before locking any `SCENES` array (both diegetic strings and `narration` fields), run the Humanizer two-pass loop:
-
-### Pass 1: Strip AI Slop Patterns
-1. **Zero Not-X-but-Y contrasts:** Kill `Not just X, but Y`, `Bukan sekadar X, melainkan Y`, `Bukan hanya X, tapi juga Y`. State the real thing directly.
-2. **Zero symmetrical mic-drop epigrams:** Kill `X wilted. Y endured.`, `X built an empire, and destroyed it.`, `Satu kode. Menyelamatkan pendaratan.` Replace with what literally happened.
-3. **Zero puffed-up significance or fake morals:** Kill `menjadi pengingat abadi`, `pelajaran dari krisis pertama`, `mengubah segalanya selamanya`, `created a global icon`, `di balik gemerlap`, `sebuah simbol`, `a golden horizon cast into the dark`.
-4. **Zero em dashes (`—`) in spoken scripts or editorial punchlines:** Replace with a period, comma, or clean visual divider (`•`, `:`) in HUD/archival tags.
-5. **Zero decorative arrows (`→`) or chatbot buzzwords in copy:** Avoid `ignites pivot`, `zero margin for error`, `dekade disrupsi`, `poetic cosmic odyssey`.
-6. **Zero anaphoric negated staccato runs:** Kill `No broken glass. No alarm ever rang.` or `No signup, no tracking, no ads.` State the concrete detail instead (`Ia cukup melepas empat kait besi dan keluar lewat pintu belakang.`).
-7. **Zero fabricated facts:** Never invent a quote, dollar figure, or date just to sound specific. Only use verified historical facts.
-8. **Protect real historical quotes:** Do NOT alter genuine attributed quotes (`"The Eagle has landed."`, Carl Sagan's `"a bottle cast into the cosmic ocean"`). Strip the AI fluff *around* them, not the quote itself.
-
-### Pass 2: The Coffee Table Read-Aloud Test
-Read the entire 5-scene `narration` track aloud at normal speaking speed as if telling a curious friend over coffee:
-- Would a real journalist actually say *"Bunganya layu. Polanya abadi."* out loud? No. Would they say *"Tiga bulan kemudian, harga bunga itu tinggal 50 gulden. Banyak kontrak tak pernah dibayar."*? Yes.
-- Check **sentence length variety**: mix a 12-word setup with a 5-word factual turn. If every scene has the exact same two-clause cadence, break it.
-- Check **language consistency**: keep Indonesian narration in natural spoken Indonesian (using `ternyata`, `padahal`, `justru`, `lalu` where natural, and Indonesian number separators `5.200`, `15,4 miliar`), while authentic historical artifacts (`MUSÉE DU LOUVRE`, `ALARM 1202`, `OFFER: $50,000,000`) may remain in their original archival English/French.
+### Ending Rule (Final 2–4s)
+- End on the **last concrete fact** (number, date, or observable consequence).
+- **Type-A Seamless Loop is OPTIONAL:** Use it ONLY if the closing sentence is **grammatically complete** on its own without a hanging clause (`...berawal dari rapat di...` is banned because TTS reads it awkwardly).
+- Never use the exact same closing pattern two videos in a row.
 
 ---
 
-## 5. BAD (AI Slop) vs GOOD (Human Reporter Voice) Playbook
+## 3. Text Format Priority Ladder (NO Bottom Subtitle Track)
 
-### A. Indonesian Spoken Narration (`SCENES[i].narration`)
+Never glue a generic CapCut caption bar to the bottom glass. Pick on-screen text format per scene using this strict priority order:
 
-- **Tulip Mania (1637)**
-  - **BAD (AI Slop):** `Tulip bukan sekadar bunga biasa, melainkan sebuah simbol keserakahan manusia. Bunganya layu, namun polanya tetap abadi menjadi pengingat di era modern.`
-  - **GOOD (Human Reporter):** `Februari 1637 di Amsterdam, satu umbi Semper Augustus ditawar 5.200 gulden. Lebih mahal dari rumah tepi kanal. Tiga bulan kemudian, harganya jatuh ke 50 gulden dan pasar lelang langsung macet.`
+1. **Document / Screen / Number Artifact present → `Document = Text`** (no extra duplicate copy on screen).
+2. **Hero number/year + foreground subject cutout → `Depth-Masked Typography`** (max `1×` per 10 seconds).
+3. **One key fact that cannot be shown purely visually → `Kinetic Beat`** (2–5 words max).
+4. **Otherwise → No on-screen text.** A clean visual scene without overlay text is valid and gives the eye room to breathe.
 
-- **Apollo 11 AGC (1969)**
-  - **BAD (AI Slop):** `Di balik gemerlap pendaratan Bulan, tersembunyi keajaiban kode yang mengubah segalanya selamanya. Tanpa ruang untuk kesalahan, satu baris kode menyelamatkan sejarah.`
-  - **GOOD (Human Reporter):** `Tiga menit sebelum menyentuh Bulan, komputer Apollo yang memorinya cuma 72 kilobyte tiba-tiba penuh. Untungnya, tim Margaret Hamilton sudah menulis aturan prioritas: buang data radar yang tak perlu, jaga mesin pendarat tetap jalan.`
-
-- **Mona Lisa Heist (1911)**
-  - **BAD (AI Slop):** `Tak ada kaca pecah. Tak ada alarm berbunyi. Pencurian paling berani ini mengubah lukisan biasa menjadi ikon global yang tak lekang oleh waktu.`
-  - **GOOD (Human Reporter):** `Senin pagi, 21 Agustus 1911, saat Louvre tutup untuk perawatan, Vincenzo Peruggia tinggal mengangkat Mona Lisa dari empat kait besinya. Baru 28 jam kemudian petugas sadar dindingnya kosong, karena mereka mengira lukisannya sedang difoto.`
-
-- **Blockbuster vs Netflix (2000)**
-  - **BAD (AI Slop):** `Denda keterlambatan membangun kerajaan mereka, sekaligus menghancurkannya. Ini bukan sekadar soal bisnis film, melainkan pelajaran abadi tentang disrupsi.`
-  - **GOOD (Human Reporter):** `September 2000, pendiri Netflix terbang ke Dallas dan menawarkan perusahaannya ke Blockbuster seharga 50 juta dolar. Eksekutif Blockbuster menolaknya sambil tertawa. Saat itu, 800 juta dolar setahun masih masuk dari denda telat kaset.`
-
-- **Voyager Golden Record (1977)**
-  - **BAD (AI Slop):** `Meluncur menembus kegelapan kosmos yang puitis, piringan emas ini menjadi bukti nyata keindahan kemanusiaan di tengah kesunyian abadi antarbintang.`
-  - **GOOD (Human Reporter):** `Tahun 1977, NASA memasang piringan tembaga berlapis emas selebar 30 sentimeter di badan Voyager 1. Isinya rekaman 90 menit musik, detak jantung manusia, dan salam dalam 55 bahasa, termasuk bahasa Indonesia.`
-
-### B. English Spoken Narration (Vox / Johnny Harris Register)
-
-- **BAD (AI Slop):** `It wasn't just a heist; it was a watershed moment that forever reshaped the cultural landscape. No shattered glass. No blaring sirens. Just an empty wall.`
-- **GOOD (Human Reporter):** `On a Monday morning in August 1911, while the Louvre was closed for cleaning, a former handyman lifted the Mona Lisa off four iron hooks, hid it under his white smock, and walked out the front door. Nobody noticed for 28 hours.`
-
-- **BAD (AI Slop):** `At its core, the $50 million meeting reveals a timeless truth: legacy giants fail when efficiency becomes a trap.`
-- **GOOD (Human Reporter):** `In September 2000, Reed Hastings flew to Dallas and offered to sell Netflix to Blockbuster for $50 million. Blockbuster passed. Late fees were bringing in $800 million a year, and nobody in that room wanted to kill the golden goose.`
-
-### C. Diegetic On-Screen Copy (2–5 Words per Beat)
-
-| Context | BAD (AI Slop on Canvas) | GOOD (Concrete Editorial Screen Copy) |
-| :--- | :--- | :--- |
-| Tulip Mania closing | `Bunganya layu. / Polanya abadi.` | `Mei 1637: turun ke 50 fl.` / `Utangnya tak pernah dibayar.` |
-| Tulip Mania tape | `PELAJARAN DARI KRISIS PERTAMA` | `AMSTERDAM • MEI 1637` |
-| Apollo 11 closing | `Satu prioritas kode. / Menyelamatkan pendaratan.` | `Tugas radar dibuang.` / `Eagle mendarat dengan 30 detik bahan bakar.` |
-| Apollo 11 callout | `→ ZERO MARGIN FOR ERROR` | `4 KB RAM • 72 KB ROM` |
-| Mona Lisa opener | `No broken glass. / No alarm ever rang.` | `Louvre tutup hari Senin.` / `Empat kait besi kosong.` |
-| Mona Lisa footer | `THE THEFT THAT CREATED A GLOBAL ICON` | `HILANG 2 TAHUN • DITEMUKAN DI FLORENCE, 1913` |
-| Blockbuster clash | `LATE FEES BUILT AN EMPIRE — AND DESTROYED IT.` | `$800M DARI DENDA TELAT` / `TERLALU BESAR UNTUK DILEPAS` |
-| Blockbuster opener | `NETFLIX WALKED IN TO SELL. / Blockbuster held the remote.` | `TAWARAN $50 JUTA` / `DITOLAK DALAM 45 MENIT` |
-| Voyager opener | `A golden horizon cast into the dark.` | `Piringan tembaga 30 cm, diluncurkan 1977.` |
+**Hard Limits on Kinetic Beats:**
+- Max **1 Kinetic Beat per scene**, max **2 text beats total per scene**, and Kinetic Beats on **at most 50% of scenes** in a video.
+- Never use the same text format in two consecutive scenes.
+- Never add a beat just to fill empty negative space, and **never place a moral/conclusion sentence on screen**.
+- **Complementary Split:** On-screen text supplies **labels** (date, number, place, artifact); `narration` supplies **cause and action**. Never repeat the same clause in both.
 
 ---
 
-## 6. Scene Object Contract (`SCENES` Array)
+## 4. Humanizer Gate & Rule 9: Fact Ledger (Warning Mode)
 
-Every `editorial-motion` v9 HTML demo should attach its humanized spoken voiceover directly to each scene object so reviewers, TTS pipelines, and preview HUDs share one source of truth:
+Before rendering, run **`../humanizer/SKILL.md` §0 (7 Positive Voice Tests)** + **Two-Pass Audit**, plus:
 
-- `id`, `start`, `dur`, `name`, `camLabel`, `trans`, `sfx` (existing engine fields)
-- `narration`: 8–12 words of plain, concrete, read-aloud-tested Indonesian (or English) documentary narration synced to that scene's visual beat.
+1. **Zero Not-X-but-Y contrasts** (`not just X, but Y`, `bukan sekadar X, melainkan Y`).
+2. **Zero symmetrical mic-drop epigrams** (`Bunganya layu. Polanya abadi.`, `Satu kode. Menyelamatkan pendaratan.`).
+3. **Zero puffed-up significance or fake morals** (`pengingat abadi`, `mengubah segalanya`, `global icon`).
+4. **Zero em dashes (`—`)** in viewer-facing narration or screen copy.
+5. **Zero colon-reveal crutches or stock connector spam:** Cap `untungnya`, `ternyata`, `justru`, `langsung` at **max 1 per video**.
+6. **Zero unverified emotion/motive claims:** Only write *"sambil tertawa"* or *"tak sanggup melepas"* if backed by a cited source in the Fact Ledger; otherwise write the action (*"menolak"*).
+7. **Protect real historical quotes:** Never paraphrase inside quotation marks; keep verified quotes (`"A bottle cast into the cosmic ocean."`) intact.
+8. **Allow max 1 short fact-grounded observation per video** (e.g. *"Angka itu kecil."*) so scripts stay human without sounding sterile.
+9. **Fact Ledger (Mandatory Before Render — Warning Mode):** List every figure, name, date, quote, and diegetic document line in a table before rendering:
+   ```text
+   | Teks / Klaim | Sumber (dari user atau "perlu verifikasi") | Status |
+   ```
+   - Unverified items emit a **clear warning** before render (non-blocking for drafts/previews).
+   - **Hard Ban on Fabricated Documents:** Diegetic documents (clauses, memos, stamps, police cards) may NEVER contain invented clauses, fake rejection quotes (`"TOO NICHE"`), or fictional meeting minutes. If a source is missing, use a plain neutral label (`OFFER: $50,000,000`, `DECLINED`) or remove the text element.
 
 ---
 
-## 7. Pre-Ship Anti-Slop Checklist
+## 5. BAD vs GOOD Reference Examples (Indonesian)
 
-Before approving any script or demo file, verify all seven items:
+- **Apollo 11 (Starts with event, 1.8–2.6 w/s, zero colon-reveal):**
+  - **BAD:** `Di balik gemerlap pendaratan Bulan, satu baris kode mengubah sejarah. Untungnya, tim Margaret Hamilton menulis aturan prioritas: buang data radar, jaga mesin jalan.`
+  - **GOOD:** `Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202. Komputer pendarat cuma punya memori 72 kilobyte, dan radar mulai menghabiskannya.`
+- **Blockbuster vs Netflix (Observable actions, neutral document labels, complete ending):**
+  - **BAD:** `Mereka mau menjual perusahaan seharga 50 juta dolar. Eksekutif menolaknya sambil tertawa. Blockbuster bangkrut 2010, berawal dari rapat di...`
+  - **GOOD:** `September 2000 di Dallas, Netflix menawarkan perusahaannya ke Blockbuster seharga 50 juta dolar. Blockbuster menolak. Tahun 2010, Blockbuster mengajukan kebangkrutan.`
 
-1. **Zero em dashes (`—`)** in `narration`, `drawSerifPunch`, `drawTapeReveal`, titles, and summaries.
-2. **Zero banned cliches** (`not just... but`, `bukan sekadar... melainkan`, `tak ayal`, `pengingat abadi`, `di balik gemerlap`, `mengubah segalanya`, `sebuah simbol`).
-3. **Zero symmetrical mic-drop closers** (`X fell. Y endured.`, `X layu. Y abadi.`). Every ending lands on a real date, number, consequence, or seamless loop.
-4. **Zero fabricated specifics** (every figure, date, and quote is verified; real quotes stay intact).
-5. **Diegetic + Narration synergy:** On-screen copy stays 2–5 words and complements `narration` without repeating it verbatim.
-6. **Natural pacing & rhythm:** 8–12 Indonesian words per 4–5s scene, varied sentence length, passes the coffee-table read-aloud test.
-7. **Forensic residue clean:** No invisible Unicode (`U+200B`, `U+00AD`), no Cyrillic/Greek homoglyphs, no chatbot tokens (`oai_citation`, `utm_source=chatgpt.com`), no unfilled `[placeholders]`.
+---
+
+## 6. Scene Object & Word-Level Alignment Contract (`SCENES`)
+
+```js
+{
+  id: 0, start: 0.0, dur: 4.6,
+  name: '01 Alarm 1202 (K16)',
+  camLabel: 'K16 Top-Down Blueprint Pan',
+  trans: null, sfx: 'pop',
+  narration: 'Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202.',
+  // Optional in HTML draft previews; REQUIRED for final MP4 render:
+  words: [{ w: 'alarm', t0: 2.10, t1: 2.42 }, { w: '1202', t0: 3.40, t1: 3.95 }],
+  beats: [{ text: 'ALARM 1202', anchorWord: 'alarm', offset: -0.05, hold: 0.60 }]
+}
+```
+- **Alignment Rule:** In final MP4 renders, every kinetic beat MUST anchor to `anchorWord` from forced-aligned `words` (`Whisper` / `aeneas`), appearing `0.05s` before the spoken word and holding `>=0.30s`. Without `words`, the preview is explicitly a **draft timing** build.
+- **Sidecar Captions:** Final MP4 export MUST emit off-canvas `narration.srt` (and `.vtt`) from `words` containing the full spoken narration for muted viewers and accessibility.
+
+---
+
+## 7. Pre-Ship Mechanical Checker
+
+Before shipping any script or demo, run these mechanical checks (fail = rewrite, never squeeze):
+1. **Word rate:** `words(narration) / dur` is `1.8–2.6` w/s (Indonesian) or `2.1–2.8` w/s (English), or `narration === ""` (`dur >= 1.5s`).
+2. **Screen beat cap:** Max `5` words per beat, max `2` beats per scene, max `1` kinetic beat per scene, kinetic beats on `<=50%` of scenes, zero moral conclusions on screen.
+3. **Zero duplication:** Screen shows label (number/date/place); narration explains action/cause.
+4. **Zero fabricated document text:** No invented clauses, fake quotes, or unsourced stats dressed as official memos.
+5. **Forensic clean:** `python ../humanizer/scripts/forensic_residue.py` exits clean with zero em dashes in viewer copy.

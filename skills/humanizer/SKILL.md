@@ -4,12 +4,26 @@ description: |
   Rewrite AI-sounding prose and documentary scripts so they read and sound like a real human writer without changing or inventing facts. Synthesizes blader/humanizer v4, jooray/humanizer v2.14 (including forensic residue checks), and a dedicated Indonesian Documentary and Editorial Narration Anti-Slop guide. Use when editing, auditing, or scripting prose, essays, docs, video narration, or on-screen editorial copy to strip AI tells: not-X-but-Y contrasts, symmetrical mic-drop epigrams, em-dash crutches, forced triads, inflated significance, superficial -ing participles, performed rigor, Indonesian AI cliches, translationese, and hidden machine residue.
 license: MIT
 metadata:
-  version: "5.0.0"
+  version: "5.1.0"
 ---
 
 # Humanizer: Remove AI Writing Patterns
 
 Rewrite AI-sounding text so it reads and sounds like a person wrote it for a specific reader, while keeping every supported claim intact.
+
+> **Scope Rule:** Apply these prose/punctuation rules to **viewer-facing text** (narration, articles, on-screen editorial copy, summaries). Internal engineering or UI telemetry labels (such as `camLabel`, scene jump buttons, or numeric ranges like `2000-2010`) are exempt from prose punctuation bans.
+
+## 0. Positive Voice Tests Before Prohibitions (Documentary & Editorial Narration)
+
+A ban-list alone produces flat prose or replacement tics (such as swapping `not X, but Y` for `Untungnya, X: Y`). Run these **7 positive voice tests** BEFORE the pattern ban-list:
+
+1. **Topic-swap test (Tes ganti topik):** Swap the subject for another topic. If the sentence still makes sense, it is generic filler. Rewrite it with a real name, number, date, physical object, or verified document quote from the source.
+2. **Start with the event (Mulai dari kejadian):** The opening sentence of a scene reports *what happened*, not what it means.
+3. **One new fact per sentence:** Cut any sentence that adds neither a new fact nor narrative movement.
+4. **Spoken rhythm variance (Telinga):** Mix sentence lengths deliberately (e.g., `5, 14, 8, 18` words). Three consecutive sentences within `±2` words of each other sound robotic: merge or split them.
+5. **Never tell the viewer what to feel:** Delete adjectives that instruct emotion (`luar biasa`, `bersejarah`, `mengejutkan`, `mengubah segalanya`). Stop when the concrete fact lands.
+6. **Verify motive and emotion claims:** Only state internal motives, laughter, or feelings (*"menolaknya sambil tertawa"*, *"tak sanggup melepasnya"*) if backed by a source in the Fact Ledger; otherwise report only the observable action (*"menolak"*).
+7. **Cap stock connectors at 1 per video:** Never replace one formulaic connector with another (`untungnya`, `ternyata`, `justru`, `langsung`, or colon-reveal `X: Y`). Limit stock connectors to **at most 1 per video**.
 
 ## Why AI text sounds generated
 
@@ -271,9 +285,9 @@ AI loves ending Indonesian documentaries with a balanced, poetic two-liner:
 > Denda membangun kerajaan mereka, sekaligus menghancurkannya.
 
 **After (Human reporter voice):**
-> Harga tulip anjlok 99 persen dalam tiga bulan, dan hakim Belanda menolak menagih utangnya.
-> Program prioritas Margaret Hamilton membuang tugas radar yang macet, jadi mesin pendarat Eagle tetap menyala.
-> Blockbuster mengantongi 800 juta dolar setahun dari denda telat. Mereka tak sanggup melepasnya.
+> Harga tulip anjlok 99 persen dalam tiga bulan, dan pengadilan Belanda menolak menagih utangnya.
+> Program prioritas Margaret Hamilton membuang tugas radar yang macet, sehingga mesin pendarat Eagle tetap menyala.
+> Blockbuster mengantongi sekitar 800 juta dolar setahun dari denda telat. Tawaran Netflix ditolak.
 
 ### 24. Stiff Indonesian Translationese (English-in-Disguise)
 
@@ -289,8 +303,9 @@ AI loves ending Indonesian documentaries with a balanced, poetic two-liner:
 
 Do not strip genuine spoken Indonesian texture:
 
-- **Spoken discourse particles:** `ternyata`, `padahal`, `justru`, `lalu`, `memang`, `hampir`, `cukup`, `saja`, `pun`. These carry real reporter cadence; scrubbing them makes Indonesian sound like a translated textbook.
-- **Natural `di-` passives for topic focus:** Indonesian uses `di-` far more naturally than English uses passive voice (`Lukisan itu dicuri pagi hari`, `Tawaran 50 juta dolar itu langsung ditolak`). Do not force awkward active translations when `di-` flows better aloud.
+- **Spoken discourse particles (max 1 stock connector per video):** `ternyata`, `padahal`, `justru`, `lalu`, `memang`, `hampir`, `cukup`, `saja`, `pun`. Keep natural cadence without leaning on the same connector repeatedly.
+- **One short fact-grounded observation/reaction (max 1 per video):** To prevent dry, sterile scripts, allow at most **one** brief human observation tied directly to a concrete number or event (e.g., *"Angka itu kecil."* or *"Baru 28 jam kemudian mereka sadar."*).
+- **Natural `di-` passives for topic focus:** Indonesian uses `di-` far more naturally than English uses passive voice (`Lukisan itu dicuri pagi hari`, `Tawaran 50 juta dolar itu ditolak`). Do not force awkward active translations when `di-` flows better aloud.
 - **Authentic historical quotes and archival English:** Keep real attributed quotes (such as Carl Sagan's *"a bottle cast into the cosmic ocean"*) and genuine English labels on historical documents (`ALARM 1202`, `MUSÉE DU LOUVRE`) intact.
 
 ---

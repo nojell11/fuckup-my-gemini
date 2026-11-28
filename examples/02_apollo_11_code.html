@@ -15,35 +15,35 @@ const SCENES = [
     name: '01 72KB Blueprint (K16)',
     camLabel: 'K16 Top-Down Blueprint Pan',
     trans: null, sfx: 'pop',
-    narration: 'Komputer pendaratan Apollo 11 cuma punya memori 72 kilobyte, jauh di bawah jam pintar sekarang.'
+    narration: 'Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202.'
   },
   {
     id: 1, start: 4.6, dur: 5.0,
     name: '02 Z-Space Descent (K14)',
     camLabel: 'K14 Z-Space Typography Descent',
     trans: 'T37_objectScaleThrough', sfx: 'whoosh',
-    narration: 'Saat turun ke Bulan, radar menyedot memori dan layar menyalakan Alarm 1202.'
+    narration: 'Komputer pendarat cuma punya 72 kilobyte memori. Radar mulai menghabiskannya.'
   },
   {
     id: 2, start: 9.6, dur: 5.0,
     name: '03 Priority Code (K15)',
     camLabel: 'K15 3D Perspective Card Tilt',
     trans: 'T25_linearWipe', sfx: 'pop',
-    narration: 'Untungnya, tim Margaret Hamilton sudah menulis Priority Executive untuk membuang tugas tak penting.'
+    narration: 'Tim Margaret Hamilton sudah menulis aturan prioritas untuk membuang tugas radar.'
   },
   {
     id: 3, start: 14.6, dur: 4.4,
     name: '04 Eagle Lands (K10)',
     camLabel: 'K10 Dolly In 2.5D (Z-Axis)',
     trans: 'T05_matchCut', transDur: 0.28, sfx: 'boom',
-    narration: 'Komputer menyala ulang sendiri, mesin tetap stabil, dan Eagle menyentuh Laut Ketenangan.'
+    narration: 'Komputer sempat restart. Eagle tetap turun ke Laut Ketenangan.'
   },
   {
     id: 4, start: 19.0, dur: 4.0,
     name: '05 1969 Mission Control (K02)',
     camLabel: 'K02 Pull Out (Archival Closure)',
     trans: 'T11_crossDissolve', sfx: 'paper',
-    narration: 'Dua puluh Juli 1969, pendaratan selesai dengan sisa bahan bakar cuma 30 detik.'
+    narration: 'Eagle mendarat 20 Juli 1969, tersisa 30 detik bahan bakar.'
   }
 ];
 
@@ -508,7 +508,7 @@ mountEditorialPreview({
         ctx.fillRect(76, 548, 495 * barP, 24);
         ctx.fillStyle = '#FACC15';
         ctx.textAlign = 'right';
-        ctx.fillText('32,000,000 KB (444,000×)', 571, 536);
+        ctx.fillText('GIGABYTES', 571, 536);
 
         ctx.textAlign = 'left';
         ctx.fillStyle = '#FDE047';
@@ -641,30 +641,30 @@ mountEditorialPreview({
       withCam(ctx, cam, 1.00, () => {
         const planes = [
           {
-            title: '30,000 FT',
-            tag: 'ALTITUDE GATE 01 • PROG 63',
-            sub: 'POWERED DESCENT INITIATED',
+            title: 'DESCENT',
+            tag: 'APOLLO 11 • LM-5 EAGLE',
+            sub: 'POWERED DESCENT',
             tPeak: 0.72, stopAtLens: false,
             accent: '#4ADE80', border: '#22C55E', ox: -40, oy: -45
           },
           {
-            title: '6,000 FT',
-            tag: 'ALTITUDE GATE 02 • HIGH GATE',
-            sub: 'APPROACHING SEA OF TRANQUILITY',
+            title: '72 KB ROM',
+            tag: 'AGC MEMORY LIMIT',
+            sub: 'RADAR DATA LOAD',
             tPeak: 1.75, stopAtLens: false,
             accent: '#38BDF8', border: '#0EA5E9', ox: 42, oy: 25
           },
           {
             title: '30 SEC FUEL',
-            tag: 'LOW QUANTITY WARNING • BINGO',
-            sub: 'ABORT THRESHOLD APPROACHING',
+            tag: 'LOW QUANTITY',
+            sub: 'LANDING APPROACH',
             tPeak: 2.74, stopAtLens: false,
             accent: '#FDE047', border: '#EAB308', ox: -28, oy: -20
           },
           {
             title: 'ALARM 1202',
-            tag: 'PROGRAM ALARM • EXECUTIVE OVERFLOW',
-            sub: 'TASK QUEUE FULL • RADAR OVERFLOW',
+            tag: 'PROGRAM ALARM',
+            sub: 'EXECUTIVE OVERFLOW',
             tPeak: 3.55, stopAtLens: true,
             accent: '#FACC15', border: '#EF4444', ox: 0, oy: 0
           }
