@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+node_modules/
+.render_work/
+align_out/
+*.mp4
+*.wav
