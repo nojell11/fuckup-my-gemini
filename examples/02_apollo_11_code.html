@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="stylesheet" href="preview.css" /></head><body>
+<script src="editorial_engine.js"></script>
+<script>
+const {
+  W, H, clamp01, easeOut, easeOutQuart, easeIn, easeInOut, easeOutBack,
+  lerp, seeded, stepped, impactShake, withCam, drawCover,
+  drawAnchoredYear, drawTapeReveal, drawSerifPunch, drawSource, mountEditorialPreview
+} = window.EM;
+
+const SCENES = [
+  {
+    id: 0, start: 0.0, dur: 4.6,
+    name: '01 72KB Blueprint (K16)',
+    camLabel: 'K16 Top-Down Blueprint Pan',
+    trans: null, sfx: 'pop',
+    narration: 'Komputer pendaratan Apollo 11 cuma punya memori 72 kilobyte, jauh di bawah jam pintar sekarang.'
+  },
+  {
+    id: 1, start: 4.6, dur: 5.0,
+    name: '02 Z-Space Descent (K14)',
+    camLabel: 'K14 Z-Space Typography Descent',
+    trans: 'T37_objectScaleThrough', sfx: 'whoosh',
+    narration: 'Saat turun ke Bulan, radar menyedot memori dan layar menyalakan Alarm 1202.'
+  },
+  {
+    id: 2, start: 9.6, dur: 5.0,
+    name: '03 Priority Code (K15)',
+    camLabel: 'K15 3D Perspective Card Tilt',
+    trans: 'T25_linearWipe', sfx: 'pop',
+    narration: 'Untungnya, tim Margaret Hamilton sudah menulis Priority Executive untuk membuang tugas tak penting.'
+  },
+  {
+    id: 3, start: 14.6, dur: 4.4,
+    name: '04 Eagle Lands (K10)',
+    camLabel: 'K10 Dolly In 2.5D (Z-Axis)',
+    trans: 'T05_matchCut', transDur: 0.28, sfx: 'boom',
+    narration: 'Komputer menyala ulang sendiri, mesin tetap stabil, dan Eagle menyentuh Laut Ketenangan.'
+  },
+  {
+    id: 4, start: 19.0, dur: 4.0,
+    name: '05 1969 Mission Control (K02)',
+    camLabel: 'K02 Pull Out (Archival Closure)',
+    trans: 'T11_crossDissolve', sfx: 'paper',
+    narration: 'Dua puluh Juli 1969, pendaratan selesai dengan sisa bahan bakar cuma 30 detik.'
+  }
+];
+
+// Universal rounded rectangle helper (zero browser-version dependency)
+function rrect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+function imgReady(im) {
+  return Boolean(im && im.complete && im.naturalWidth > 0);
+}
+
+// Analytical blueprint drafting grid (Cyan / Prussian Navy)
+function drawBlueprintGrid(ctx, x0, y0, x1, y1) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.075)';
+  ctx.lineWidth = 1.2;
+  for (let gx = x0; gx <= x1; gx += 40) {
+    ctx.beginPath(); ctx.moveTo(gx, y0); ctx.lineTo(gx, y1); ctx.stroke();
+  }
+  for (let gy = y0; gy <= y1; gy += 40) {
+    ctx.beginPath(); ctx.moveTo(x0, gy); ctx.lineTo(x1, gy); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.20)';
+  ctx.lineWidth = 2;
+  for (let gx = x0; gx <= x1; gx += 160) {
+    ctx.beginPath(); ctx.moveTo(gx, y0); ctx.lineTo(gx, y1); ctx.stroke();
+  }
+  for (let gy = y0; gy <= y1; gy += 160) {
+    ctx.beginPath(); ctx.moveTo(x0, gy); ctx.lineTo(x1, gy); ctx.stroke();
+  }
+  // Drafting registration crosshairs
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.34)';
+  ctx.lineWidth = 1.5;
+  for (let gx = x0 + 160; gx < x1; gx += 320) {
+    for (let gy = y0 + 160; gy < y1; gy += 320) {
+      ctx.beginPath();
+      ctx.moveTo(gx - 10, gy); ctx.lineTo(gx + 10, gy);
+      ctx.moveTo(gx, gy - 10); ctx.lineTo(gx, gy + 10);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// Technical cyan wireframe schematic of Apollo Lunar Module
+function drawLmBlueprintWireframe(ctx, cx, cy, s, prog) {
+  const u = easeOut(clamp01(prog));
+  if (u <= 0) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  ctx.globalAlpha = u;
+  ctx.strokeStyle = '#38BDF8';
+  ctx.fillStyle = 'rgba(14, 165, 233, 0.08)';
+  ctx.lineWidth = 2.6;
+
+  // Ascent stage octagon
+  ctx.beginPath();
+  ctx.moveTo(-62, -96); ctx.lineTo(62, -96); ctx.lineTo(92, -48);
+  ctx.lineTo(84, 16); ctx.lineTo(-84, 16); ctx.lineTo(-92, -48);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // Triangular observation windows
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.beginPath(); ctx.moveTo(-48, -58); ctx.lineTo(-16, -50); ctx.lineTo(-34, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(48, -58); ctx.lineTo(16, -50); ctx.lineTo(34, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // Top radar dish + mast
+  ctx.beginPath();
+  ctx.moveTo(0, -96); ctx.lineTo(0, -132);
+  ctx.arc(0, -148, 22, Math.PI * 0.15, Math.PI * 0.85, false);
+  ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -148, 5, 0, Math.PI * 2); ctx.stroke();
+
+  // Descent stage box + internal cross-bracing
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.07)';
+  ctx.fillRect(-98, 22, 196, 86);
+  ctx.strokeRect(-98, 22, 196, 86);
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-98, 22); ctx.lineTo(98, 108);
+  ctx.moveTo(98, 22); ctx.lineTo(-98, 108);
+  ctx.stroke();
+
+  // Landing struts + footpads
+  ctx.strokeStyle = '#7DD3FC';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-98, 42); ctx.lineTo(-158, 148);
+  ctx.moveTo(-98, 92); ctx.lineTo(-142, 120);
+  ctx.moveTo(-178, 148); ctx.lineTo(-138, 148);
+  ctx.moveTo(98, 42); ctx.lineTo(158, 148);
+  ctx.moveTo(98, 92); ctx.lineTo(142, 120);
+  ctx.moveTo(138, 148); ctx.lineTo(178, 148);
+  ctx.moveTo(0, 108); ctx.lineTo(0, 166);
+  ctx.moveTo(-22, 166); ctx.lineTo(22, 166);
+  ctx.stroke();
+
+  // Descent engine bell
+  ctx.beginPath();
+  ctx.moveTo(-22, 108); ctx.lineTo(-34, 140); ctx.lineTo(34, 140); ctx.lineTo(22, 108);
+  ctx.stroke();
+
+  // Technical dimension line
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath();
+  ctx.moveTo(-195, -148); ctx.lineTo(-195, 166);
+  ctx.moveTo(-205, -148); ctx.lineTo(-185, -148);
+  ctx.moveTo(-205, 166); ctx.lineTo(-185, 166);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#BAE6FD';
+  ctx.font = '700 16px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('LM-5 EAGLE • PGNS', 0, 198);
+  ctx.restore();
+}
+
+// Apollo Guidance Computer DSKY Display Unit (Hero Center Target for Scene 0 to T37 Scale-Through)
+function drawDskyUnit(ctx, cx, cy, scale, localT, time) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  // Outer aerospace aluminum housing + cast shadow
+  ctx.shadowColor = 'rgba(2, 6, 23, 0.82)';
+  ctx.shadowBlur = 44;
+  ctx.shadowOffsetY = 18;
+  rrect(ctx, -285, -245, 570, 490, 22);
+  ctx.fillStyle = '#141B26';
+  ctx.fill();
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+  // Cyan technical blueprint outer border
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+
+  // Corner mounting bolts
+  [[-260, -220], [260, -220], [-260, 220], [260, 220]].forEach(([bx, by]) => {
+    ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#334155'; ctx.fill();
+    ctx.strokeStyle = '#64748B'; ctx.lineWidth = 1.5; ctx.stroke();
+  });
+
+  // Top plate header
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = '700 18px Consolas, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('AGC BLOCK II • DSKY INTERFACE', -245, -206);
+  ctx.fillStyle = '#38BDF8';
+  ctx.textAlign = 'right';
+  ctx.fillText('0.043 MHz', 245, -206);
+
+  // Left Annunciator Status Lamp Panel
+  rrect(ctx, -248, -180, 206, 392, 10);
+  ctx.fillStyle = '#0B1018';
+  ctx.fill();
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const lamps = [
+    ['UPLINK ACTY', false, '#E2E8F0'],
+    ['TEMP', false, '#FACC15'],
+    ['NO ATT', false, '#E2E8F0'],
+    ['GIMBAL LOCK', false, '#FACC15'],
+    ['STBY', false, '#E2E8F0'],
+    ['PROG', localT > 3.1 && Math.floor(time * 6) % 2 === 0, '#FACC15'],
+    ['KEY REL', false, '#E2E8F0'],
+    ['RESTART', false, '#FACC15'],
+    ['OPR ERR', false, '#E2E8F0'],
+    ['TRACKER', false, '#FACC15']
+  ];
+  lamps.forEach(([lbl, lit, col], idx) => {
+    const colIdx = idx % 2;
+    const rowIdx = Math.floor(idx / 2);
+    const lx = -236 + colIdx * 94;
+    const ly = -164 + rowIdx * 74;
+    rrect(ctx, lx, ly, 86, 62, 6);
+    ctx.fillStyle = lit ? col : '#161E2B';
+    ctx.fill();
+    ctx.strokeStyle = lit ? '#FEF08A' : '#263245';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = lit ? '#0F172A' : '#475569';
+    ctx.font = '700 12px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const parts = lbl.split(' ');
+    if (parts.length > 1) {
+      ctx.fillText(parts[0], lx + 43, ly + 23);
+      ctx.fillText(parts[1], lx + 43, ly + 41);
+    } else {
+      ctx.fillText(lbl, lx + 43, ly + 32);
+    }
+  });
+
+  // Right Glowing Phosphor-Green Electroluminescent Telemetry Display (T37 Dive Portal)
+  rrect(ctx, -20, -180, 268, 392, 12);
+  const crtGrad = ctx.createRadialGradient(114, 16, 15, 114, 16, 240);
+  crtGrad.addColorStop(0, '#092B1B');
+  crtGrad.addColorStop(0.75, '#04170E');
+  crtGrad.addColorStop(1, '#020B07');
+  ctx.fillStyle = crtGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#22C55E';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.save();
+  rrect(ctx, -18, -178, 264, 388, 10);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(74, 222, 128, 0.06)';
+  for (let sy = -176; sy < 212; sy += 6) ctx.fillRect(-18, sy, 264, 2);
+
+  // COMP ACTY + PROG
+  const compBlink = Math.floor(time * 5.5) % 2 === 0;
+  rrect(ctx, -4, -162, 108, 66, 6);
+  ctx.fillStyle = compBlink ? '#22C55E' : '#0B3A22';
+  ctx.fill();
+  ctx.fillStyle = compBlink ? '#03150B' : '#4ADE80';
+  ctx.font = '900 15px Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('COMP', 50, -138);
+  ctx.fillText('ACTY', 50, -118);
+
+  ctx.fillStyle = '#4ADE80';
+  ctx.font = '700 15px Consolas, monospace';
+  ctx.fillText('PROG', 178, -150);
+  ctx.shadowColor = 'rgba(74, 222, 128, 0.75)';
+  ctx.shadowBlur = 12;
+  ctx.font = '900 44px Consolas, monospace';
+  ctx.fillText('64', 178, -116);
+
+  // VERB / NOUN
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#86EFAC';
+  ctx.font = '700 14px Consolas, monospace';
+  ctx.fillText('VERB', 50, -72);
+  ctx.fillText('NOUN', 178, -72);
+  ctx.shadowColor = 'rgba(74, 222, 128, 0.72)';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#4ADE80';
+  ctx.font = '900 42px Consolas, monospace';
+  ctx.fillText('06', 50, -38);
+  ctx.fillText('68', 178, -38);
+
+  // Register divider hairlines
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(74, 222, 128, 0.32)';
+  ctx.lineWidth = 2;
+  [-6, 64, 134].forEach(ry => {
+    ctx.beginPath(); ctx.moveTo(0, ry); ctx.lineTo(228, ry); ctx.stroke();
+  });
+
+  // Live 5-digit Telemetry Registers
+  const altNum = Math.max(30000, Math.round(lerp(42800, 30000, clamp01(localT / 4.2))));
+  const altStr = '+' + String(altNum).padStart(5, '0');
+  ctx.shadowColor = 'rgba(74, 222, 128, 0.85)';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = '#4ADE80';
+  ctx.font = '900 46px Consolas, monospace';
+  ctx.textAlign = 'right';
+  ctx.fillText(altStr, 224, 34);
+  ctx.fillText('-00075', 224, 104);
+  ctx.fillText('+00124', 224, 174);
+  ctx.restore();
+
+  // Dive-through reticle pulsing around green DSKY right before T37 scale-through
+  const diveCue = clamp01((localT - 3.0) / 1.3);
+  if (diveCue > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(74, 222, 128, ${(diveCue * 0.92).toFixed(2)})`;
+    ctx.lineWidth = 4;
+    const pad = lerp(34, 8, easeOut(diveCue));
+    const bx = -20 - pad, by = -180 - pad, bw = 268 + pad * 2, bh = 392 + pad * 2;
+    const c = 28;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + c); ctx.lineTo(bx, by); ctx.lineTo(bx + c, by);
+    ctx.moveTo(bx + bw - c, by); ctx.lineTo(bx + bw, by); ctx.lineTo(bx + bw, by + c);
+    ctx.moveTo(bx + bw, by + bh - c); ctx.lineTo(bx + bw, by + bh); ctx.lineTo(bx + bw - c, by + bh);
+    ctx.moveTo(bx + c, by + bh); ctx.lineTo(bx, by + bh); ctx.lineTo(bx, by + bh - c);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+// Simulated 3D Perspective Card Tilt helper (K15: zero ctx.filter, cast shadow + specular sweep)
+function drawPerspectiveCard(ctx, cx, cy, w, h, tiltX, tiltY, sheenPos, drawContent) {
+  ctx.save();
+  // Directional cast shadow shifted by tilt angle
+  ctx.save();
+  ctx.transform(1, tiltY, tiltX, 0.95 - Math.abs(tiltY) * 0.25, cx + 22 - tiltX * 45, cy + 34);
+  rrect(ctx, -w / 2, -h / 2, w, h, 20);
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.58)';
+  ctx.fill();
+  ctx.restore();
+
+  // Tilted 3D perspective card plane
+  ctx.transform(1, tiltY, tiltX, 0.95 - Math.abs(tiltY) * 0.25, cx, cy);
+  drawContent();
+
+  // Sweeping diagonal specular reflection following K15 tilt
+  ctx.save();
+  rrect(ctx, -w / 2, -h / 2, w, h, 20);
+  ctx.clip();
+  const sx = lerp(-w * 0.8, w * 0.8, sheenPos);
+  const sg = ctx.createLinearGradient(sx - 140, -h / 2, sx + 140, h / 2);
+  sg.addColorStop(0, 'rgba(255,255,255,0)');
+  sg.addColorStop(0.5, 'rgba(186,230,253,0.12)');
+  sg.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sg;
+  ctx.fillRect(-w / 2, -h / 2, w, h);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+// Harsh airless-sunlight lunar crater
+function drawLunarCrater(ctx, x, y, rx, ry) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x + 4, y + 3, rx * 1.06, ry * 1.08, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.24)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#0F172A';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x + rx * 0.14, y + ry * 0.12, rx * 0.82, ry * 0.74, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(51, 65, 85, 0.72)';
+  ctx.fill();
+  ctx.restore();
+}
+
+mountEditorialPreview({
+  title: '02. Apollo 11 AGC (1969): 72 KB ke Bulan',
+  presetBadge: 'SPACE & TECH • TECHNICAL BLUEPRINT',
+  moodLabel: 'SUASANA: SAINS & TEKNIS • K16 / K14 / K15 / K10 / K02 • T37 / T25 / T05 / T11',
+  summary: 'Juli 1969, komputer Apollo 11 dengan memori 72 KB kelebihan beban tiga menit sebelum mendarat di Bulan. Kode prioritas tim Margaret Hamilton membuang tugas radar dan menjaga mesin Eagle tetap bekerja.',
+  scenes: SCENES,
+  defaultBgm: 'assets/bgm_2_cinematic.mp3',
+  lightScenes: [],
+  extraAssets: {
+    apollo: 'assets/apollo_cutout.png',
+    punchcard: 'assets/punchcard_cutout.png',
+    engineer: 'assets/engineer_1962.jpg'
+  },
+
+  renderScene(ctx, id, p, time, IMG, CACHE, HT, localT) {
+    const st10 = stepped(time, 10);
+    let cam = { x: 0, y: 0, zoom: 1.0, roll: 0 };
+
+    // =========================================================================
+    // SCENE 0 (0.0-4.6s): 01 72KB Blueprint (K16 Top-Down Blueprint Pan)
+    // =========================================================================
+    if (id === 0) {
+      const u = clamp01(localT / 4.6);
+      // K16 smooth analytical glide: Upper-Left 72KB Spec to Upper-Right LM Schematic to Lock Center on DSKY green screen
+      const leg1 = easeInOut(clamp01(u / 0.44));
+      const leg2 = easeInOut(clamp01((u - 0.44) / 0.42));
+      const divePush = easeIn(clamp01((u - 0.80) / 0.20));
+
+      cam.zoom = lerp(1.24, 1.22, leg1) * lerp(1.0, 1.06, leg2) + divePush * 0.10;
+      const targetDskyX = 121 * cam.zoom;
+      const targetDskyY = 57 * cam.zoom;
+      cam.x = lerp(lerp(-120, 140, leg1), targetDskyX, leg2);
+      cam.y = lerp(lerp(-210, -180, leg1), targetDskyY, leg2);
+
+      // Depth 0.45: Deep Prussian-Navy Blueprint Stock + Major/Minor Technical Grid
+      withCam(ctx, cam, 0.45, () => {
+        const bg = ctx.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 1450);
+        bg.addColorStop(0, '#0D2B52');
+        bg.addColorStop(0.65, '#071B36');
+        bg.addColorStop(1, '#040F20');
+        ctx.fillStyle = bg;
+        ctx.fillRect(-1200, -1200, W + 2400, H + 2400);
+        drawCover(ctx, IMG.texPaper, 0, 0, 1.9, 0.08);
+        drawBlueprintGrid(ctx, -960, -960, W + 960, H + 960);
+      });
+
+      // Depth 1.00: Analytical Blueprint Callouts, Wireframe, & DSKY Center Focus
+      withCam(ctx, cam, 1.00, () => {
+        // Outer Blueprint Drafting Border
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-260, -240, W + 520, H + 480);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-246, -226, W + 492, H + 452);
+        ctx.restore();
+
+        // --- ZONE A (Upper-Left): 72 KB ROM vs SMARTWATCH SPEC BOX (Visible from t = 0) ---
+        ctx.save();
+        rrect(ctx, 48, 175, 560, 480, 14);
+        ctx.fillStyle = 'rgba(5, 22, 46, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Top technical header bar
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(48, 175, 560, 44);
+        ctx.fillStyle = '#041428';
+        ctx.font = '900 22px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('FIG 01 • MEMORY SPEC COMPARISON', 68, 198);
+
+        // Hero 72 KB figure
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '900 124px Impact, "Arial Black", sans-serif';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText('72 KB', 74, 344);
+        ctx.fillStyle = '#7DD3FC';
+        ctx.font = '700 24px Consolas, monospace';
+        ctx.fillText('APOLLO GUIDANCE COMPUTER (1969)', 76, 382);
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '700 20px Consolas, monospace';
+        ctx.fillText('HAND-WOVEN COPPER CORE ROPE ROM', 76, 412);
+
+        // Analytical Comparison Bars: 72 KB AGC vs Modern Smartwatch
+        const barP = lerp(0.32, 1.0, easeOutQuart(clamp01(localT / 1.15)));
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '700 18px Consolas, monospace';
+        ctx.fillText('AGC ROM (1969)', 76, 462);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.fillRect(76, 474, 495, 24);
+        ctx.fillStyle = '#4ADE80';
+        ctx.fillRect(76, 474, Math.max(8, 12 * barP), 24);
+        ctx.fillStyle = '#4ADE80';
+        ctx.textAlign = 'right';
+        ctx.fillText('72 KB', 571, 462);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.fillText('MODERN SMARTWATCH', 76, 536);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.fillRect(76, 548, 495, 24);
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillRect(76, 548, 495 * barP, 24);
+        ctx.fillStyle = '#FACC15';
+        ctx.textAlign = 'right';
+        ctx.fillText('32,000,000 KB (444,000×)', 571, 536);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FDE047';
+        ctx.font = '700 22px Consolas, monospace';
+        ctx.fillText('4 KB RAM • 72 KB ROM • 32 KG', 76, 622);
+        ctx.restore();
+
+        // --- ZONE B (Upper-Right): LM-5 EAGLE BLUEPRINT WIREFRAME ---
+        drawLmBlueprintWireframe(ctx, 845, 425, 1.08, lerp(0.55, 1.0, clamp01(localT / 0.85)));
+
+        // Schematic bus lines connecting Spec Box & LM Wireframe to DSKY Unit
+        const traceP = lerp(0.35, 1.0, easeOut(clamp01(localT / 1.6)));
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(328, 655);
+        ctx.lineTo(328, lerp(655, 760, traceP));
+        ctx.lineTo(lerp(328, 420, traceP), lerp(655, 760, traceP));
+        ctx.moveTo(845, 640);
+        ctx.lineTo(845, lerp(640, 760, traceP));
+        ctx.lineTo(lerp(845, 710, traceP), lerp(640, 760, traceP));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // --- ZONE C (Center Hero Target): APOLLO DSKY INTERFACE ---
+        // Green CRT screen center lands pixel-exact at (W/2, H/2) as cam locks for T37_objectScaleThrough
+        drawDskyUnit(ctx, W / 2, H / 2 + 40, 1.06, localT, time);
+
+        // Diegetic Callout Badges
+        drawTapeReveal(ctx, 'AGC BLOCK II • 1969', 150, 1320, lerp(0.35, 1.0, (localT - 0.8) / 0.8), '#0284C7', '#F8FAFC', 0, 26, 'left');
+        drawTapeReveal(ctx, 'DSKY DISPLAY • PROG 64', W / 2 + 120, 1335, (localT - 2.1) / 0.7, '#16A34A', '#04120A', 0, 28, 'center');
+
+        // Lower Blueprint Engineering Title Block
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.fillStyle = 'rgba(4, 18, 38, 0.85)';
+        ctx.fillRect(62, 1455, 956, 152);
+        ctx.strokeRect(62, 1455, 956, 152);
+        ctx.beginPath();
+        ctx.moveTo(560, 1455); ctx.lineTo(560, 1607);
+        ctx.moveTo(560, 1531); ctx.lineTo(1018, 1531);
+        ctx.stroke();
+
+        ctx.fillStyle = '#7DD3FC';
+        ctx.font = '700 20px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('MIT INSTRUMENTATION LABORATORY', 86, 1497);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '900 34px "Segoe UI", Impact, sans-serif';
+        ctx.fillText('APOLLO 11 FLIGHT SOFTWARE', 86, 1545);
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '700 18px Consolas, monospace';
+        ctx.fillText('WEIGHT: 32 KG  •  RAM: 4 KB  •  ROM: 72 KB', 86, 1583);
+
+        ctx.fillStyle = '#7DD3FC';
+        ctx.font = '700 18px Consolas, monospace';
+        ctx.fillText('DWG NO. 2003100-B', 584, 1501);
+        ctx.fillStyle = '#4ADE80';
+        ctx.fillText('STATUS: APPROACH PROG 64', 584, 1577);
+        ctx.restore();
+      });
+
+      drawSource(ctx, 'Source: MIT Instrumentation Lab • AGC Block II Schematic, 1969', true);
+    }
+
+    // =========================================================================
+    // SCENE 1 (4.6-9.6s): 02 Z-Space Descent (K14 Z-Space Typography Descent)
+    // =========================================================================
+    else if (id === 1) {
+      const u = clamp01(localT / 5.0);
+      const alarmTime = localT - 3.22;
+      const alarmActive = alarmTime >= 0;
+      const alarmFlash = alarmActive ? (Math.sin(alarmTime * 22) > -0.15 ? 1 : 0.25) : 0;
+      const shake = alarmActive ? impactShake(alarmTime, 22, 6.5, 16) : { x: 0, y: 0, roll: 0 };
+
+      cam.zoom = lerp(1.02, 1.18, easeInOut(u));
+      cam.x = Math.sin(u * Math.PI * 1.5) * 32;
+      cam.y = lerp(24, -18, u);
+      cam.shakeX = shake.x;
+      cam.shakeY = shake.y;
+      cam.roll = shake.roll * 0.4;
+
+      // Depth 0.35: Phosphor Green to Warning Amber 3D Tunnel Space
+      withCam(ctx, cam, 0.35, () => {
+        const bg = ctx.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, 1280);
+        if (alarmActive) {
+          bg.addColorStop(0, `rgba(120, 48, 8, ${(0.42 + alarmFlash * 0.22).toFixed(2)})`);
+          bg.addColorStop(0.55, '#0F1419');
+          bg.addColorStop(1, '#030609');
+        } else {
+          bg.addColorStop(0, '#09341F');
+          bg.addColorStop(0.55, '#041710');
+          bg.addColorStop(1, '#020907');
+        }
+        ctx.fillStyle = bg;
+        ctx.fillRect(-600, -600, W + 1200, H + 1200);
+
+        // 3D Vanishing-Point Corridor Rays
+        ctx.save();
+        ctx.strokeStyle = alarmActive ? 'rgba(245, 158, 11, 0.20)' : 'rgba(74, 222, 128, 0.18)';
+        ctx.lineWidth = 2;
+        for (let a = 0; a < 16; a++) {
+          const ang = (a / 16) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(W / 2 + Math.cos(ang) * 45, H / 2 + Math.sin(ang) * 45);
+          ctx.lineTo(W / 2 + Math.cos(ang) * 1450, H / 2 + Math.sin(ang) * 1450);
+          ctx.stroke();
+        }
+        // Receding Z-Tunnel Depth Frames (continuous Z-axis motion)
+        for (let r = 0; r < 9; r++) {
+          const zCycle = ((r / 9) + (localT * 0.42)) % 1.0;
+          const sc = Math.pow(zCycle, 2.2) * 2.4;
+          if (sc < 0.05) continue;
+          const rw = 620 * sc, rh = 920 * sc;
+          const alpha = Math.sin(zCycle * Math.PI) * 0.36;
+          ctx.strokeStyle = alarmActive
+            ? `rgba(251, 191, 36, ${alpha.toFixed(2)})`
+            : `rgba(74, 222, 128, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = 1.5 + sc * 2.2;
+          ctx.strokeRect(W / 2 - rw / 2, H / 2 - rh / 2, rw, rh);
+        }
+        ctx.restore();
+      });
+
+      // Depth 1.00: 4 Sequential Depth-Scaled Altitude Planes flying past the camera
+      withCam(ctx, cam, 1.00, () => {
+        const planes = [
+          {
+            title: '30,000 FT',
+            tag: 'ALTITUDE GATE 01 • PROG 63',
+            sub: 'POWERED DESCENT INITIATED',
+            tPeak: 0.72, stopAtLens: false,
+            accent: '#4ADE80', border: '#22C55E', ox: -40, oy: -45
+          },
+          {
+            title: '6,000 FT',
+            tag: 'ALTITUDE GATE 02 • HIGH GATE',
+            sub: 'APPROACHING SEA OF TRANQUILITY',
+            tPeak: 1.75, stopAtLens: false,
+            accent: '#38BDF8', border: '#0EA5E9', ox: 42, oy: 25
+          },
+          {
+            title: '30 SEC FUEL',
+            tag: 'LOW QUANTITY WARNING • BINGO',
+            sub: 'ABORT THRESHOLD APPROACHING',
+            tPeak: 2.74, stopAtLens: false,
+            accent: '#FDE047', border: '#EAB308', ox: -28, oy: -20
+          },
+          {
+            title: 'ALARM 1202',
+            tag: 'PROGRAM ALARM • EXECUTIVE OVERFLOW',
+            sub: 'TASK QUEUE FULL • RADAR OVERFLOW',
+            tPeak: 3.55, stopAtLens: true,
+            accent: '#FACC15', border: '#EF4444', ox: 0, oy: 0
+          }
+        ];
+
+        planes.forEach((pl) => {
+          const dt = localT - pl.tPeak;
+          let z;
+          if (pl.stopAtLens) {
+            if (localT < 2.92) return;
+            const approach = easeOutQuart(clamp01((localT - 2.95) / 0.58));
+            z = lerp(4.6, 0.94, approach);
+          } else {
+            if (dt < -1.15 || dt > 1.05) return;
+            if (dt < 0) {
+              const a = clamp01((dt + 1.15) / 1.15);
+              z = lerp(4.4, 1.0, easeOutQuart(a));
+            } else {
+              const b = clamp01(dt / 1.05);
+              const fly = b < 0.28 ? b * 0.22 : 0.062 + Math.pow((b - 0.28) / 0.72, 2.1) * 0.938;
+              z = lerp(1.0, 0.24, fly);
+            }
+          }
+
+          const sc = 1.0 / z;
+          let alpha = 1.0;
+          if (z > 1.65) alpha = clamp01(1 - (z - 1.65) / 2.6);
+          else if (z < 0.68) alpha = clamp01((z - 0.26) / 0.42);
+          if (alpha <= 0.01) return;
+
+          const px = W / 2 + pl.ox * (sc - 0.35);
+          const py = H / 2 + pl.oy * (sc - 0.35);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(px, py);
+          ctx.scale(sc, sc);
+
+          const isAlarm = pl.stopAtLens;
+          const bw = isAlarm ? 870 : 810;
+          const bh = isAlarm ? 430 : 350;
+
+          // Translucent HUD depth plane card
+          rrect(ctx, -bw / 2, -bh / 2, bw, bh, 18);
+          ctx.fillStyle = isAlarm
+            ? `rgba(42, 12, 6, ${(0.88 + alarmFlash * 0.1).toFixed(2)})`
+            : 'rgba(4, 24, 18, 0.86)';
+          ctx.fill();
+
+          ctx.strokeStyle = isAlarm
+            ? (alarmFlash > 0.5 ? '#FACC15' : '#EF4444')
+            : pl.border;
+          ctx.lineWidth = isAlarm ? 7 : 4;
+          ctx.stroke();
+
+          // Technical HUD corner brackets
+          ctx.strokeStyle = pl.accent;
+          ctx.lineWidth = 6;
+          const c = 34;
+          ctx.beginPath();
+          ctx.moveTo(-bw/2 - 14, -bh/2 + c); ctx.lineTo(-bw/2 - 14, -bh/2 - 14); ctx.lineTo(-bw/2 + c, -bh/2 - 14);
+          ctx.moveTo(bw/2 - c, -bh/2 - 14); ctx.lineTo(bw/2 + 14, -bh/2 - 14); ctx.lineTo(bw/2 + 14, -bh/2 + c);
+          ctx.moveTo(bw/2 + 14, bh/2 - c); ctx.lineTo(bw/2 + 14, bh/2 + 14); ctx.lineTo(bw/2 - c, bh/2 + 14);
+          ctx.moveTo(-bw/2 + c, bh/2 + 14); ctx.lineTo(-bw/2 - 14, bh/2 + 14); ctx.lineTo(-bw/2 - 14, bh/2 - c);
+          ctx.stroke();
+
+          // Top status tag
+          ctx.fillStyle = isAlarm ? '#FCA5A5' : '#94A3B8';
+          ctx.font = '700 24px Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(pl.tag, 0, -bh / 2 + 52);
+
+          // Main Hero Z-Space Typography
+          ctx.shadowColor = isAlarm ? 'rgba(250, 204, 21, 0.85)' : 'rgba(74, 222, 128, 0.55)';
+          ctx.shadowBlur = isAlarm ? 28 : 18;
+          ctx.fillStyle = isAlarm
+            ? (alarmFlash > 0.5 ? '#FEF08A' : '#F59E0B')
+            : pl.accent;
+          ctx.font = `900 ${isAlarm ? 132 : 124}px Impact, "Arial Black", sans-serif`;
+          ctx.fillText(pl.title, 0, 12);
+          ctx.shadowBlur = 0;
+
+          // Sub-telemetry readout
+          ctx.fillStyle = isAlarm ? '#F8FAFC' : '#CBD5E1';
+          ctx.font = '700 25px Consolas, monospace';
+          ctx.fillText(pl.sub, 0, bh / 2 - 54);
+
+          // Flashing amber warning bars on ALARM 1202
+          if (isAlarm) {
+            ctx.fillStyle = alarmFlash > 0.5 ? '#F59E0B' : '#7F1D1D';
+            ctx.fillRect(-bw / 2 + 28, -bh / 2 + 16, bw - 56, 10);
+            ctx.fillRect(-bw / 2 + 28, bh / 2 - 26, bw - 56, 10);
+          }
+
+          ctx.restore();
+        });
+
+        // Side HUD Altitude Ladder Ticks (Diegetic inside withCam)
+        ctx.save();
+        const hudCol = alarmActive ? 'rgba(251, 191, 36, 0.55)' : 'rgba(74, 222, 128, 0.45)';
+        ctx.strokeStyle = hudCol;
+        ctx.fillStyle = hudCol;
+        ctx.lineWidth = 2.5;
+        ctx.font = '700 18px Consolas, monospace';
+        const scrollOff = (localT * 240) % 80;
+        for (let ty = 220; ty <= 1680; ty += 80) {
+          const yPos = ty + scrollOff - 40;
+          ctx.beginPath();
+          ctx.moveTo(42, yPos); ctx.lineTo(74, yPos);
+          ctx.moveTo(W - 42, yPos); ctx.lineTo(W - 74, yPos);
+          ctx.stroke();
+        }
+        ctx.textAlign = 'left';
+        ctx.fillText(alarmActive ? 'DSKY: 1202 OVERFLOW' : 'DSKY: DESCENT TELEMETRY', 56, 166);
+        ctx.textAlign = 'right';
+        const liveAlt = Math.max(480, Math.round(lerp(30000, 1800, easeOut(u))));
+        ctx.fillText(`ALT ${String(liveAlt).padStart(5, '0')} FT`, W - 56, 166);
+        ctx.restore();
+      });
+
+      drawSource(ctx, 'Source: Apollo 11 Lunar Descent Loop • July 20, 1969', true);
+    }
+
+    // =========================================================================
+    // SCENE 2 (9.6-14.6s): 03 Priority Code (K15 3D Perspective Card Tilt)
+    // =========================================================================
+    else if (id === 2) {
+      const u = clamp01(localT / 5.0);
+      const sweep = easeInOut(u);
+      cam.x = lerp(-36, 36, sweep);
+      cam.y = lerp(-24, 14, sweep);
+      cam.zoom = lerp(1.04, 1.09, easeOut(u));
+      cam.roll = lerp(-0.012, 0.010, sweep);
+
+      // Depth 0.40: Dark Engineering Desk + Blueprint Drafting Mat (oversized for zero empty corners)
+      withCam(ctx, cam, 0.40, () => {
+        ctx.fillStyle = '#071324';
+        ctx.fillRect(-600, -600, W + 1200, H + 1200);
+        drawCover(ctx, IMG.texWood, 0, 0, 1.45, 0.40);
+        const matGrad = ctx.createRadialGradient(W / 2, 720, 100, W / 2, 960, 1300);
+        matGrad.addColorStop(0, 'rgba(12, 42, 78, 0.72)');
+        matGrad.addColorStop(1, 'rgba(5, 12, 24, 0.94)');
+        ctx.fillStyle = matGrad;
+        ctx.fillRect(-600, -600, W + 1200, H + 1200);
+        drawBlueprintGrid(ctx, -480, -480, W + 480, H + 480);
+      });
+
+      // Depth 1.00: K15 3D Tilted Perspective Cards + Grounded Keyboard & Typing Hands
+      withCam(ctx, cam, 1.00, () => {
+        // --- CARD 1 (Upper Plane): Tilted IBM 5081 Punchcard ---
+        const c1In = easeOutQuart(clamp01(localT / 0.75));
+        const c1TiltX = lerp(-0.075, 0.055, sweep);
+        const c1TiltY = lerp(-0.055, -0.02, sweep);
+        drawPerspectiveCard(
+          ctx,
+          W / 2 - 36,
+          lerp(225, 368, c1In),
+          810,
+          380,
+          c1TiltX,
+          c1TiltY,
+          u,
+          () => {
+            if (imgReady(IMG.punchcard)) {
+              const pw = 790;
+              const ph = Math.round(pw * (IMG.punchcard.naturalHeight / IMG.punchcard.naturalWidth));
+              ctx.drawImage(IMG.punchcard, -pw / 2, -ph / 2, pw, ph);
+              // Cyan optical card-reader scan bar sweeping horizontally across punched holes
+              const scanX = lerp(-pw / 2 + 20, pw / 2 - 20, (localT * 0.48) % 1);
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+              ctx.fillRect(scanX - 18, -ph / 2 + 12, 36, ph - 24);
+              ctx.fillStyle = '#38BDF8';
+              ctx.fillRect(scanX - 2, -ph / 2 + 12, 4, ph - 24);
+            }
+          }
+        );
+
+        drawTapeReveal(ctx, 'IBM 5081 • LUMINARY 099 CODE', 88, 152, (localT - 0.14) / 0.65, '#0284C7', '#F8FAFC', -0.012, 25, 'left');
+
+        // --- CARD 2 (Center Hero Plane): K15 Tilted "PRIORITY EXECUTIVE" Routine Card ---
+        const c2In = easeOutBack(clamp01((localT - 0.20) / 0.72));
+        const c2TiltX = lerp(0.085, -0.065, sweep);
+        const c2TiltY = lerp(0.048, -0.032, sweep);
+        const dropProg = easeOut(clamp01((localT - 1.65) / 0.75));
+        const keepPulse = 0.7 + 0.3 * Math.sin(time * 7);
+
+        drawPerspectiveCard(
+          ctx,
+          W / 2 + 16,
+          lerp(945, 820, clamp01(c2In)),
+          880,
+          450,
+          c2TiltX,
+          c2TiltY,
+          1 - u,
+          () => {
+            const cw = 880, ch = 450;
+            rrect(ctx, -cw / 2, -ch / 2, cw, ch, 20);
+            const cg = ctx.createLinearGradient(-cw / 2, -ch / 2, cw / 2, ch / 2);
+            cg.addColorStop(0, '#0C1E38');
+            cg.addColorStop(1, '#071122');
+            ctx.fillStyle = cg;
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // Header bar
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+            rrect(ctx, -cw / 2 + 16, -ch / 2 + 16, cw - 32, 66, 12);
+            ctx.fill();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '900 32px Consolas, monospace';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('PRIORITY EXECUTIVE', -cw / 2 + 38, -ch / 2 + 50);
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 22px Consolas, monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('MARGARET HAMILTON', cw / 2 - 38, -ch / 2 + 50);
+
+            // 3 Priority Task Rows
+            const rows = [
+              { id: 'P1', name: 'LANDING RADAR & THRUST', status: 'KEEP', col: '#22C55E', dropped: false, y: -60 },
+              { id: 'P2', name: 'ATTITUDE STABILIZATION', status: 'KEEP', col: '#38BDF8', dropped: false, y: 34 },
+              { id: 'P9', name: 'RENDEZVOUS RADAR SPAM',  status: 'DROP', col: '#EF4444', dropped: true,  y: 128 }
+            ];
+
+            rows.forEach((r, idx) => {
+              const rowAlpha = r.dropped ? lerp(1.0, 0.48, dropProg) : 1.0;
+              ctx.save();
+              ctx.globalAlpha = rowAlpha;
+              rrect(ctx, -cw / 2 + 30, r.y - 36, cw - 60, 72, 12);
+              ctx.fillStyle = r.dropped
+                ? 'rgba(127, 29, 29, 0.36)'
+                : (idx === 0 ? `rgba(22, 163, 74, ${(0.22 * keepPulse).toFixed(2)})` : 'rgba(14, 165, 233, 0.16)');
+              ctx.fill();
+              ctx.strokeStyle = r.col;
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+
+              rrect(ctx, -cw / 2 + 44, r.y - 22, 70, 44, 8);
+              ctx.fillStyle = r.col;
+              ctx.fill();
+              ctx.fillStyle = '#04101C';
+              ctx.font = '900 24px Consolas, monospace';
+              ctx.textAlign = 'center';
+              ctx.fillText(r.id, -cw / 2 + 79, r.y + 1);
+
+              ctx.fillStyle = '#F8FAFC';
+              ctx.font = '700 27px Consolas, monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(r.name, -cw / 2 + 134, r.y + 1);
+
+              ctx.fillStyle = r.col;
+              ctx.font = '900 26px Consolas, monospace';
+              ctx.textAlign = 'right';
+              ctx.fillText(r.dropped && dropProg > 0.35 ? '✕ DROPPED' : '✓ ACTIVE', cw / 2 - 52, r.y + 1);
+              ctx.restore();
+
+              if (r.dropped && dropProg > 0) {
+                ctx.save();
+                ctx.strokeStyle = '#EF4444';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(-cw / 2 + 130, r.y + 2);
+                ctx.lineTo(lerp(-cw / 2 + 130, cw / 2 - 210, dropProg), r.y + 2);
+                ctx.stroke();
+                ctx.restore();
+              }
+            });
+          }
+        );
+
+        drawTapeReveal(ctx, 'RADAR DIBUANG • MESIN TETAP JALAN', W / 2, 1122, (localT - 1.90) / 0.75, '#FACC15', '#0B1120', 0, 28, 'center');
+
+        // --- GROUNDED KEYBOARD + TYPING HANDS (LOCKED TOGETHER IN SAME DEPTH LAYER) ---
+        const kbY = 1495;
+        const kbW = 950;
+        if (imgReady(IMG.keyboard)) {
+          const kbH = Math.round(kbW * (IMG.keyboard.naturalHeight / IMG.keyboard.naturalWidth));
+          ctx.save();
+          ctx.translate(W / 2, kbY);
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+          ctx.shadowBlur = 42;
+          ctx.shadowOffsetY = 20;
+          ctx.drawImage(IMG.keyboard, -kbW / 2, -kbH / 2, kbW, kbH);
+          ctx.restore();
+        }
+
+        // Tactile alternating keystroke cadence (stepped 10fps editorial rhythm)
+        const tapL = Math.sin(st10 * 28);
+        const tapR = Math.cos(st10 * 31 + 0.9);
+
+        // Key-press feedback glow directly on the QWERTY keys beneath fingertips
+        ctx.save();
+        if (tapL > 0.45) {
+          const gl = ctx.createRadialGradient(345, kbY + 12, 6, 345, kbY + 12, 68);
+          gl.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
+          gl.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = gl;
+          ctx.fillRect(260, kbY - 70, 170, 160);
+        }
+        if (tapR > 0.45) {
+          const gr = ctx.createRadialGradient(645, kbY + 8, 6, 645, kbY + 8, 68);
+          gr.addColorStop(0, 'rgba(74, 222, 128, 0.52)');
+          gr.addColorStop(1, 'rgba(74, 222, 128, 0)');
+          ctx.fillStyle = gr;
+          ctx.fillRect(560, kbY - 70, 170, 160);
+        }
+        ctx.restore();
+
+        const handEnter = easeOutQuart(clamp01((localT - 0.12) / 0.55));
+        const enterOff = (1 - handEnter) * 260;
+
+        if (imgReady(IMG.handL)) {
+          const hW = 355;
+          const hH = Math.round(hW * (IMG.handL.naturalHeight / IMG.handL.naturalWidth));
+          ctx.save();
+          // Fingertips land directly over Q-W-E-R-T / A-S-D-F keys; wrist extends off bottom edge
+          ctx.translate(310 + Math.sin(st10 * 14) * 14, 1765 + enterOff + tapL * 11);
+          ctx.rotate(0.05 + Math.cos(st10 * 24) * 0.025);
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.68)';
+          ctx.shadowBlur = 24;
+          ctx.shadowOffsetY = 14;
+          ctx.drawImage(IMG.handL, -hW / 2, -hH * 0.58, hW, hH);
+          ctx.restore();
+        }
+        if (imgReady(IMG.handR)) {
+          const hW = 355;
+          const hH = Math.round(hW * (IMG.handR.naturalHeight / IMG.handR.naturalWidth));
+          ctx.save();
+          // Fingertips land directly over U-I-O-P / J-K-L keys; wrist extends off bottom edge
+          ctx.translate(670 + Math.cos(st10 * 16) * 14, 1770 + enterOff * 1.08 + tapR * 12);
+          ctx.rotate(-0.05 + Math.sin(st10 * 26 + 0.6) * 0.025);
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.68)';
+          ctx.shadowBlur = 24;
+          ctx.shadowOffsetY = 14;
+          ctx.drawImage(IMG.handR, -hW / 2, -hH * 0.58, hW, hH);
+          ctx.restore();
+        }
+
+        // Subtle radar alignment ring priming T05_matchCut into Lunar Module silhouette
+        const matchCue = clamp01((localT - 4.35) / 0.55);
+        if (matchCue > 0) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(250, 204, 21, ${(matchCue * 0.55).toFixed(2)})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(W / 2, 835, lerp(290, 235, easeOut(matchCue)), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      drawSource(ctx, 'Source: MIT Draper Lab • Luminary 099 Priority Executive', true);
+    }
+
+    // =========================================================================
+    // SCENE 3 (14.6-19.0s): 04 Eagle Lands (K10 Dolly In 2.5D Z-Axis)
+    // =========================================================================
+    else if (id === 3) {
+      const u = clamp01(localT / 4.4);
+      const touchU = clamp01(localT / 2.65);
+      const landed = localT >= 2.65;
+      const touchShake = landed ? impactShake(localT - 2.65, 10, 9.0, 14) : { x: 0, y: 0, roll: 0 };
+
+      // K10 True 2.5D Z-Axis Dolly In separating 0.25x stars, 0.70x horizon, 1.00x Eagle, 1.55x dust/silhouettes
+      cam.zoom = lerp(1.00, 1.38, easeInOut(u));
+      cam.y = lerp(42, -26, easeOut(u));
+      cam.x = lerp(-14, 10, u);
+      cam.shakeX = touchShake.x;
+      cam.shakeY = touchShake.y;
+
+      // --- DEPTH 0.25: Deep Space Starfield + Distant Crescent Earth ---
+      withCam(ctx, cam, 0.25, () => {
+        const sky = ctx.createLinearGradient(0, -400, 0, H + 400);
+        sky.addColorStop(0, '#02040A');
+        sky.addColorStop(0.62, '#060D1C');
+        sky.addColorStop(1, '#0F172A');
+        ctx.fillStyle = sky;
+        ctx.fillRect(-600, -600, W + 1200, H + 1200);
+
+        for (let i = 0; i < 110; i++) {
+          const sx = seeded(i * 11.3 + 4) * (W + 400) - 200;
+          const sy = seeded(i * 17.9 + 9) * 1260 - 150;
+          const sr = 1.0 + seeded(i * 5.7) * 2.4;
+          const sa = 0.35 + seeded(i * 23.1) * 0.65;
+          ctx.fillStyle = i % 7 === 0
+            ? `rgba(186, 230, 253, ${sa.toFixed(2)})`
+            : `rgba(248, 250, 252, ${sa.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Distant Pale Blue Crescent Earth
+        ctx.save();
+        const ex = 835, ey = 325, er = 56;
+        const eGlow = ctx.createRadialGradient(ex, ey, er * 0.7, ex, ey, er * 2.6);
+        eGlow.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+        eGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = eGlow;
+        ctx.beginPath(); ctx.arc(ex, ey, er * 2.6, 0, Math.PI * 2); ctx.fill();
+
+        ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2);
+        const earthG = ctx.createLinearGradient(ex - er, ey - er, ex + er, ey + er);
+        earthG.addColorStop(0, '#7DD3FC');
+        earthG.addColorStop(0.45, '#2563EB');
+        earthG.addColorStop(1, '#082F49');
+        ctx.fillStyle = earthG;
+        ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + 22, ey + 14, er * 0.96, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(2, 6, 16, 0.88)';
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // --- DEPTH 0.70: Textured Lunar Horizon & Craters ---
+      withCam(ctx, cam, 0.70, () => {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-500, 1340);
+        ctx.quadraticCurveTo(W / 2, 1140, W + 500, 1340);
+        ctx.lineTo(W + 500, H + 600);
+        ctx.lineTo(-500, H + 600);
+        ctx.closePath();
+
+        const moonGrad = ctx.createLinearGradient(0, 1140, 0, H + 200);
+        moonGrad.addColorStop(0, '#64748B');
+        moonGrad.addColorStop(0.14, '#334155');
+        moonGrad.addColorStop(0.48, '#1E293B');
+        moonGrad.addColorStop(1, '#090D16');
+        ctx.fillStyle = moonGrad;
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.clip();
+        drawCover(ctx, IMG.texPaper, 0, 520, 1.75, 0.22);
+
+        drawLunarCrater(ctx, 220, 1330, 118, 30);
+        drawLunarCrater(ctx, 845, 1310, 145, 34);
+        drawLunarCrater(ctx, 515, 1510, 175, 42);
+        drawLunarCrater(ctx, 130, 1560, 88, 24);
+        drawLunarCrater(ctx, 945, 1525, 110, 28);
+        drawLunarCrater(ctx, 690, 1270, 56, 15);
+        ctx.restore();
+      });
+
+      // --- DEPTH 1.00: Hero Apollo Lunar Module Descending to Touchdown + Telemetry ---
+      withCam(ctx, cam, 1.00, () => {
+        const descEase = easeOutQuart(touchU);
+        const lmW = 620;
+        const lmH = imgReady(IMG.apollo)
+          ? Math.round(lmW * (IMG.apollo.naturalHeight / IMG.apollo.naturalWidth))
+          : 534;
+
+        const hoverMicro = landed ? 0 : Math.sin(time * 6.5) * 6 * (1 - touchU);
+        const lmCenterX = W / 2 + lerp(-24, 0, descEase);
+        const lmTopY = lerp(355, 815, descEase) + hoverMicro;
+        const lmBottomY = lmTopY + lmH;
+        const touchGroundY = 815 + lmH - 22;
+
+        // Ground contact shadow expanding & sharpening as Eagle nears touchdown
+        const shadowScale = lerp(0.42, 1.0, descEase);
+        const shadowAlpha = lerp(0.18, 0.78, descEase);
+        ctx.save();
+        ctx.fillStyle = `rgba(2, 6, 16, ${shadowAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(lmCenterX, touchGroundY, 290 * shadowScale, 42 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Descent Engine Exhaust Plume + Radial Lunar Dust Spray
+        if (!landed || localT < 2.85) {
+          const thrustFade = landed ? clamp01(1 - (localT - 2.65) / 0.2) : 1.0;
+          const flicker = 0.88 + 0.12 * Math.sin(time * 48);
+          const nozzleY = lmBottomY - 95;
+          const plumeH = Math.max(40, (touchGroundY - nozzleY) + 35);
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          const pg = ctx.createLinearGradient(lmCenterX, nozzleY, lmCenterX, nozzleY + plumeH);
+          pg.addColorStop(0, `rgba(254, 240, 138, ${(0.88 * thrustFade * flicker).toFixed(2)})`);
+          pg.addColorStop(0.42, `rgba(251, 146, 60, ${(0.48 * thrustFade * flicker).toFixed(2)})`);
+          pg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.moveTo(lmCenterX - 36, nozzleY);
+          ctx.lineTo(lmCenterX + 36, nozzleY);
+          ctx.lineTo(lmCenterX + 165, nozzleY + plumeH);
+          ctx.lineTo(lmCenterX - 165, nozzleY + plumeH);
+          ctx.closePath();
+          ctx.fill();
+
+          const sprayIntensity = clamp01((touchU - 0.35) / 0.65) * thrustFade;
+          if (sprayIntensity > 0) {
+            const dg = ctx.createRadialGradient(lmCenterX, touchGroundY, 20, lmCenterX, touchGroundY, 460);
+            dg.addColorStop(0, `rgba(226, 232, 240, ${(0.44 * sprayIntensity).toFixed(2)})`);
+            dg.addColorStop(0.55, `rgba(148, 163, 184, ${(0.18 * sprayIntensity).toFixed(2)})`);
+            dg.addColorStop(1, 'rgba(148, 163, 184, 0)');
+            ctx.fillStyle = dg;
+            ctx.beginPath();
+            ctx.ellipse(lmCenterX, touchGroundY, 460, 74, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Hero Apollo Lunar Module Cutout
+        if (imgReady(IMG.apollo)) {
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+          ctx.shadowBlur = 32;
+          ctx.drawImage(IMG.apollo, lmCenterX - lmW / 2, lmTopY, lmW, lmH);
+          ctx.restore();
+        }
+
+        // Diegetic Aerospace Descent Telemetry HUD
+        const liveFeet = Math.max(0, Math.round(lerp(120, 0, descEase)));
+        ctx.save();
+        rrect(ctx, 84, 185, 420, 128, 12);
+        ctx.fillStyle = 'rgba(4, 15, 30, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = landed ? '#22C55E' : '#38BDF8';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '700 18px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText('TRANQUILITY BASE • 20:17 UTC', 108, 220);
+
+        ctx.fillStyle = landed ? '#4ADE80' : '#F8FAFC';
+        ctx.font = '900 44px Consolas, monospace';
+        ctx.fillText(landed ? 'CONTACT LIGHT' : `ALT: ${String(liveFeet).padStart(3, '0')} FT`, 108, 276);
+
+        ctx.beginPath();
+        ctx.arc(468, 262, 12, 0, Math.PI * 2);
+        ctx.fillStyle = landed ? '#4ADE80' : '#1E293B';
+        ctx.fill();
+        ctx.restore();
+
+        // Editorial Touchdown Callout (real Neil Armstrong quote preserved intact)
+        drawTapeReveal(ctx, 'KOMPUTER STABIL • EAGLE MENDARAT', W / 2, 1468, (localT - 2.35) / 0.65, '#FACC15', '#0B1120', 0, 27, 'center');
+        drawSerifPunch(
+          ctx,
+          [['The Eagle has landed.', '#F8FAFC']],
+          W / 2,
+          1585,
+          (localT - 2.70) / 0.85,
+          { size: 68, lineHeight: 76, shadow: true }
+        );
+      });
+
+      // --- DEPTH 1.55: Foreground Lunar Silhouettes & Drifting Backlit Regolith Dust ---
+      withCam(ctx, cam, 1.55, () => {
+        ctx.save();
+        ctx.fillStyle = '#050811';
+        // Left lunar crater rim silhouette
+        ctx.beginPath();
+        ctx.moveTo(-320, H + 350);
+        ctx.lineTo(-320, 1580);
+        ctx.lineTo(-90, 1555);
+        ctx.lineTo(95, 1665);
+        ctx.lineTo(245, 1795);
+        ctx.lineTo(310, H + 350);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Right lunar crater rim silhouette
+        ctx.beginPath();
+        ctx.moveTo(W + 320, H + 350);
+        ctx.lineTo(W + 320, 1560);
+        ctx.lineTo(W + 40, 1595);
+        ctx.lineTo(W - 140, 1705);
+        ctx.lineTo(W - 260, 1830);
+        ctx.lineTo(W - 310, H + 350);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Drifting backlit dust wisps separating fast via Z-dolly
+        for (let d = 0; d < 24; d++) {
+          const dir = d % 2 === 0 ? -1 : 1;
+          const speed = 110 + seeded(d * 9.3) * 190;
+          const dx = W / 2 + dir * ((localT * speed + seeded(d * 3.1) * 420) % 720);
+          const dy = 1480 + seeded(d * 13.7) * 420;
+          const dr = 3 + seeded(d * 7.1) * 7;
+          ctx.fillStyle = `rgba(203, 213, 225, ${(0.12 + seeded(d * 4.5) * 0.16).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      drawSource(ctx, 'Source: NASA Apollo 11 • Sea of Tranquility, July 20, 1969', true);
+    }
+
+    // =========================================================================
+    // SCENE 4 (19.0-23.0s): 05 1969 Mission Control (K02 Pull Out Archival Closure)
+    // =========================================================================
+    else if (id === 4) {
+      const u = clamp01(localT / 4.0);
+      const pull = easeOutQuart(u);
+
+      // K02 Calm Archival Pull Out
+      cam.zoom = lerp(1.34, 1.02, pull);
+      cam.x = lerp(55, 0, pull);
+      cam.y = lerp(-40, 0, pull);
+
+      // Depth 0.45: Warm Dark Archival Backdrop
+      withCam(ctx, cam, 0.45, () => {
+        ctx.fillStyle = '#070A10';
+        ctx.fillRect(-500, -500, W + 1000, H + 1000);
+        drawCover(ctx, IMG.texPaper, 0, 0, 1.35, 0.08);
+      });
+
+      // Depth 0.72: Pre-baked High-Contrast B&W Archival Photo (CACHE.engineer_bw)
+      withCam(ctx, cam, 0.72, () => {
+        const photo = (CACHE.engineer_bw && CACHE.engineer_bw.width > 0) ? CACHE.engineer_bw : IMG.engineer;
+        if (photo) {
+          drawCover(ctx, photo, -35, 25, 1.14, 0.90);
+        }
+
+        // Subtle archival slate wash + top/bottom legibility scrims preserving center portrait
+        ctx.fillStyle = 'rgba(12, 24, 42, 0.22)';
+        ctx.fillRect(-400, -400, W + 800, H + 800);
+
+        const topScrim = ctx.createLinearGradient(0, -100, 0, 620);
+        topScrim.addColorStop(0, 'rgba(5, 9, 16, 0.90)');
+        topScrim.addColorStop(0.62, 'rgba(5, 9, 16, 0.56)');
+        topScrim.addColorStop(1, 'rgba(5, 9, 16, 0)');
+        ctx.fillStyle = topScrim;
+        ctx.fillRect(-400, -100, W + 800, 720);
+
+        const botScrim = ctx.createLinearGradient(0, 1180, 0, H + 180);
+        botScrim.addColorStop(0, 'rgba(5, 9, 16, 0)');
+        botScrim.addColorStop(0.42, 'rgba(5, 9, 16, 0.78)');
+        botScrim.addColorStop(1, 'rgba(5, 9, 16, 0.96)');
+        ctx.fillStyle = botScrim;
+        ctx.fillRect(-400, 1180, W + 800, 920);
+      });
+
+      // Depth 0.90: Anchored "1969" + Cyan Blueprint Divider
+      withCam(ctx, cam, 0.90, () => {
+        drawAnchoredYear(ctx, '1969', 1.0, 455, 'rgba(248, 250, 252, 0.94)', false, 305);
+
+        const lineP = easeOut(clamp01((localT - 0.25) / 0.85));
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 2.5;
+        const halfW = 360 * lineP;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 - halfW, 495);
+        ctx.lineTo(W / 2 + halfW, 495);
+        ctx.stroke();
+        ctx.restore();
+
+        drawTapeReveal(ctx, 'MISSION CONTROL • APOLLO 11 AGC', W / 2, 545, (localT - 0.35) / 0.75, '#0F172A', '#7DD3FC', 0, 24, 'center');
+      });
+
+      // Depth 1.00: Concrete Archival Closure Punchline (zero AI epigram)
+      withCam(ctx, cam, 1.00, () => {
+        drawSerifPunch(
+          ctx,
+          [
+            ['Tugas radar dibuang.', '#F8FAFC'],
+            ['Sisa bahan bakar 30 detik.', '#FDE047']
+          ],
+          W / 2,
+          1520,
+          (localT - 0.55) / 1.05,
+          { size: 62, lineHeight: 80, shadow: true }
+        );
+
+        const footAlpha = easeOut(clamp01((localT - 1.35) / 0.85));
+        ctx.save();
+        ctx.globalAlpha = footAlpha * 0.78;
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '700 21px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('72 KB ROM  •  ALARM 1202 RECOVERED  •  JULY 20, 1969', W / 2, 1738);
+        ctx.restore();
+      });
+
+      drawSource(ctx, 'Source: NASA Mission Control Archive, July 1969', true);
+    }
+
+    return cam;
+  }
+});
+</script></body></html>

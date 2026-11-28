@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="stylesheet" href="preview.css" /></head><body>
+<script src="editorial_engine.js"></script>
+<script>
+const { W, H, clamp01, easeOut, easeOutQuart, easeIn, easeInOut, easeOutBack, lerp, seeded,
+        impactShake, withCam, drawCover, drawRectCover, drawAnchoredYear, drawTapeReveal,
+        drawSerifPunch, drawSource, mountEditorialPreview } = window.EM;
+
+const SCENES = [
+  {
+    id: 0, start: 0.0, dur: 4.2,
+    name: '01 The Empty Wall (K01+T03)',
+    camLabel: 'K01 Ultra-Slow Push In + Internal T03 Smash Cut',
+    trans: null, transDur: 0, sfx: null,
+    narration: 'Senin pagi, 21 Agustus 1911, saat Louvre tutup, Mona Lisa raib dari Salon Carré.'
+  },
+  {
+    id: 1, start: 4.2, dur: 5.0,
+    name: '02 28 Hours Vertigo (K18)',
+    camLabel: 'K18 Dolly Zoom (Vertigo Effect, 1x Climax)',
+    trans: 'T12_dipToBlack', transDur: 0.55, sfx: 'boom',
+    narration: 'Anehnya, baru 28 jam kemudian petugas sadar. Mereka mengira lukisannya sedang difoto.'
+  },
+  {
+    id: 2, start: 9.2, dur: 5.0,
+    name: '03 Escape Route (K27 Path)',
+    camLabel: 'K27 Path Follow / Route Tracking',
+    trans: 'T27_radialWipe', transDur: 0.48, sfx: 'whoosh',
+    narration: 'Pelakunya melepas bingkai di tangga belakang, menyelipkan kanvas di balik baju kerja, lalu keluar begitu saja.'
+  },
+  {
+    id: 3, start: 14.2, dur: 4.6,
+    name: '04 Rack Focus Clue (K19)',
+    camLabel: 'K19 Rack Focus (FG / BG Focus Pull)',
+    trans: 'T12_dipToBlack', transDur: 0.45, sfx: 'paper',
+    narration: 'Dua tahun kemudian, Vincenzo Peruggia tertangkap di Florence. Ia bekas tukang kaca Louvre sendiri.'
+  },
+  {
+    id: 4, start: 18.8, dur: 4.2,
+    name: '05 Silent Film 1911 (K06)',
+    camLabel: 'K06 Ken Burns + T26 Silent-Film Iris',
+    trans: 'T26_irisWipe', transDur: 0.55, sfx: 'pop',
+    narration: 'Sebelum dicuri, Mona Lisa bukan lukisan terpopuler di sana. Dinding kosong itu justru membuatnya mendunia.'
+  }
+];
+
+// ============================================================================
+// PRE-COMPUTED ROUTE GEOMETRY (Scene 2: 1911 Louvre Floorplan Escape Path)
+// ============================================================================
+const ROUTE_PTS = [
+  { x: 265, y: 455 },  // 0: SALON CARRÉ
+  { x: 525, y: 455 },  // doorway east
+  { x: 525, y: 695 },  // Grande Galerie south turn
+  { x: 750, y: 695 },  // service stairwell entry
+  { x: 750, y: 865 },  // 1: SERVICE STAIR (frame discarded)
+  { x: 750, y: 1065 }, // lower stair landing
+  { x: 350, y: 1065 }, // ground corridor west
+  { x: 350, y: 1245 }, // 2: WHITE SMOCK (cloakroom)
+  { x: 350, y: 1450 }, // south hall
+  { x: 730, y: 1450 }, // turn toward exit
+  { x: 730, y: 1605 }  // 3: EXIT (Quai du Louvre)
+];
+
+const ROUTE_CUM = [0];
+for (let i = 1; i < ROUTE_PTS.length; i++) {
+  const dx = ROUTE_PTS[i].x - ROUTE_PTS[i - 1].x;
+  const dy = ROUTE_PTS[i].y - ROUTE_PTS[i - 1].y;
+  ROUTE_CUM.push(ROUTE_CUM[i - 1] + Math.hypot(dx, dy));
+}
+const ROUTE_LEN = ROUTE_CUM[ROUTE_CUM.length - 1];
+
+function sampleRoute(u) {
+  const target = clamp01(u) * ROUTE_LEN;
+  for (let i = 1; i < ROUTE_CUM.length; i++) {
+    if (target <= ROUTE_CUM[i] || i === ROUTE_CUM.length - 1) {
+      const segLen = Math.max(0.001, ROUTE_CUM[i] - ROUTE_CUM[i - 1]);
+      const local = clamp01((target - ROUTE_CUM[i - 1]) / segLen);
+      const a = ROUTE_PTS[i - 1], b = ROUTE_PTS[i];
+      return { x: lerp(a.x, b.x, local), y: lerp(a.y, b.y, local), seg: i - 1 };
+    }
+  }
+  const last = ROUTE_PTS[ROUTE_PTS.length - 1];
+  return { x: last.x, y: last.y, seg: ROUTE_PTS.length - 2 };
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+// ============================================================================
+// PIXEL-ALIGNED PRE-BAKED BLUR DRAW (ZERO ctx.filter!)
+// ============================================================================
+function drawBlurAligned(ctx, blurCv, x, y, w, h, alpha = 1.0, pad = 26) {
+  if (!blurCv || !blurCv.width || alpha <= 0.004) return;
+  const cw = Math.max(1, blurCv.width - pad * 2);
+  const ch = Math.max(1, blurCv.height - pad * 2);
+  const sx = w / cw, sy = h / ch;
+  ctx.save();
+  ctx.globalAlpha *= clamp01(alpha);
+  ctx.drawImage(blurCv, x - pad * sx, y - pad * sy, blurCv.width * sx, blurCv.height * sy);
+  ctx.restore();
+}
+
+function drawMuseumFrame(ctx, IMG, CACHE, cx, cy, fw, fh, opts = {}) {
+  const { showPainting = true, useBw = true, blur = 0, shadowAlpha = 0.55 } = opts;
+  const sharpA = 1 - clamp01(blur);
+  const blurA = clamp01(blur);
+  const fx = cx - fw / 2, fy = cy - fh / 2;
+  const pw = fw * 0.562, ph = fh * 0.652;
+  const px = cx - pw / 2, py = cy - ph / 2;
+
+  ctx.save();
+  if (shadowAlpha > 0) {
+    ctx.fillStyle = `rgba(0,0,0,${(shadowAlpha * (0.75 + sharpA * 0.25)).toFixed(3)})`;
+    ctx.fillRect(fx + 18, fy + 24, fw - 12, fh - 12);
+  }
+
+  if (sharpA > 0.004 && IMG.frame && IMG.frame.complete) {
+    ctx.save();
+    ctx.globalAlpha *= sharpA;
+    ctx.drawImage(IMG.frame, fx, fy, fw, fh);
+    if (showPainting && IMG.mona && IMG.mona.complete) {
+      const srcImg = useBw ? (CACHE.mona_bw || IMG.mona) : IMG.mona;
+      drawRectCover(ctx, srcImg, px, py, pw, ph, 1.0);
+      if (useBw) {
+        ctx.fillStyle = 'rgba(180, 152, 108, 0.09)';
+        ctx.fillRect(px, py, pw, ph);
+      }
+      const ig = ctx.createLinearGradient(px, py, px, py + 44);
+      ig.addColorStop(0, 'rgba(0,0,0,0.62)'); ig.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ig; ctx.fillRect(px, py, pw, 44);
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 6;
+      ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+    }
+    ctx.restore();
+  }
+
+  if (blurA > 0.004) {
+    if (CACHE.frame_blur) {
+      drawBlurAligned(ctx, CACHE.frame_blur, fx, fy, fw, fh, blurA, 26);
+    } else if (IMG.frame && IMG.frame.complete) {
+      ctx.save(); ctx.globalAlpha *= blurA * 0.8; ctx.drawImage(IMG.frame, fx, fy, fw, fh); ctx.restore();
+    }
+    if (showPainting && CACHE.mona_blur) {
+      drawBlurAligned(ctx, CACHE.mona_blur, px, py, pw, ph, blurA * 0.96, 26);
+    }
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// ONE-TIME PRE-BAKED FOREGROUND PARIS POLICE DOSSIER (Sharp + Optical Bokeh)
+// Built via downscale-upscale multi-tap (ZERO ctx.filter!)
+// ============================================================================
+let DOSSIER_CACHE = null;
+function getDossierCanvases() {
+  if (DOSSIER_CACHE) return DOSSIER_CACHE;
+  const dw = 720, dh = 840;
+  const sharp = document.createElement('canvas');
+  sharp.width = dw; sharp.height = dh;
+  const c = sharp.getContext('2d');
+
+  // Folder back & manila tab
+  c.fillStyle = '#C9B896';
+  roundRectPath(c, 18, 46, dw - 36, dh - 64, 10);
+  c.fill();
+
+  c.fillStyle = '#E6DAC0';
+  c.beginPath();
+  c.moveTo(28, 66); c.lineTo(44, 18); c.lineTo(314, 18); c.lineTo(334, 66);
+  c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(68,55,38,0.35)'; c.lineWidth = 2; c.stroke();
+
+  c.fillStyle = '#3B3024';
+  c.font = '800 20px Consolas, "Courier New", monospace';
+  c.fillText('DOSSIER N° 1911-409', 62, 49);
+
+  // Main aged archival dossier sheet
+  c.fillStyle = '#EDE3CE';
+  roundRectPath(c, 24, 62, dw - 48, dh - 86, 6);
+  c.fill();
+  c.strokeStyle = 'rgba(58,46,32,0.38)'; c.lineWidth = 3; c.stroke();
+
+  for (let i = 0; i < 420; i++) {
+    c.fillStyle = i % 2 === 0 ? 'rgba(84,65,42,0.06)' : 'rgba(255,252,240,0.09)';
+    c.fillRect(36 + seeded(i * 3.1) * (dw - 72), 76 + seeded(i * 7.3) * (dh - 110), 4 + seeded(i * 1.9) * 14, 2);
+  }
+  c.strokeStyle = 'rgba(100,82,60,0.16)'; c.lineWidth = 1.5;
+  for (let y = 175; y < dh - 60; y += 44) {
+    c.beginPath(); c.moveTo(56, y); c.lineTo(dw - 56, y); c.stroke();
+  }
+
+  // Masthead
+  c.fillStyle = '#1E1B18';
+  c.font = '700 23px Georgia, "Times New Roman", serif';
+  c.fillText('PRÉFECTURE DE POLICE • PARIS', 58, 122);
+  c.fillStyle = '#6B5B47';
+  c.font = '700 18px Consolas, monospace';
+  c.fillText('AFFAIRE LA JOCONDE  •  ARCHIVE CONFIDENTIELLE', 58, 152);
+  c.fillStyle = '#1E1B18';
+  c.fillRect(56, 166, dw - 112, 4);
+
+  // Diagonal crimson rubber stamp (cleanly spaced right of PERUGGIA)
+  c.save();
+  c.translate(556, 224); c.rotate(-0.13);
+  c.strokeStyle = 'rgba(185, 28, 28, 0.84)'; c.lineWidth = 5;
+  c.strokeRect(-102, -29, 204, 58);
+  c.strokeRect(-95, -22, 190, 44);
+  c.fillStyle = 'rgba(185, 28, 28, 0.90)';
+  c.font = '900 26px Impact, sans-serif';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('INSIDE JOB', 0, 2);
+  c.restore();
+
+  // Primary Suspect: PERUGGIA • LOUVRE HANDYMAN
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  c.fillStyle = '#645544';
+  c.font = '700 20px Consolas, monospace';
+  c.fillText('PRIMARY SUSPECT:', 58, 232);
+
+  c.fillStyle = '#111111';
+  c.font = '900 90px Impact, "Arial Black", sans-serif';
+  c.fillText('PERUGGIA', 56, 324);
+
+  c.fillStyle = '#B91C1C';
+  c.fillRect(56, 346, 548, 60);
+  c.fillStyle = '#FAF6EB';
+  c.font = '900 32px "Segoe UI", Impact, sans-serif';
+  c.fillText('PERUGGIA • LOUVRE HANDYMAN', 72, 387);
+
+  const notes = [
+    ['FULL NAME:', 'Vincenzo Peruggia (Italian glazier)'],
+    ['ACCESS:',    'Installed glass case at Louvre, 1910'],
+    ['DISGUISE:',  'White museum worker smock'],
+    ['HIDEOUT:',   'Stairwell closet overnight, Aug 20'],
+    ['ESCAPE:',    'Walked past guards at 07:30 AM']
+  ];
+  notes.forEach(([k, v], idx) => {
+    const ny = 470 + idx * 56;
+    c.fillStyle = '#78350F';
+    c.font = '800 20px Consolas, monospace';
+    c.fillText(k, 58, ny);
+    c.fillStyle = '#1C1917';
+    c.font = '700 22px Georgia, "Times New Roman", serif';
+    c.fillText(v, 204, ny);
+  });
+
+  // Hand-drawn red ink underline
+  c.strokeStyle = '#B91C1C'; c.lineWidth = 5.5; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(200, 536); c.quadraticCurveTo(410, 543, 622, 534); c.stroke();
+
+  // Fingerprint evidence whorl (bottom right, above footer note)
+  c.save();
+  c.translate(598, 668);
+  c.strokeStyle = 'rgba(41,37,36,0.28)'; c.lineWidth = 2.2;
+  for (let r = 7; r <= 36; r += 6) {
+    c.beginPath(); c.ellipse(0, 0, r * 0.72, r, 0.15, 0.2, Math.PI * 1.85); c.stroke();
+  }
+  c.fillStyle = '#57534E';
+  c.font = '700 14px Consolas, monospace'; c.textAlign = 'center';
+  c.fillText('PRINT #04-A', 0, 52);
+  c.restore();
+
+  c.textAlign = 'left';
+  c.fillStyle = '#44403C';
+  c.font = 'italic 700 19px Georgia, serif';
+  c.fillText('"Suspect fitted the glass case in 1910; knew all 4 wall hooks."', 58, 774);
+
+  // Optical bokeh blur via multi-step downscale-upscale (ZERO ctx.filter!)
+  const tmp1 = document.createElement('canvas'); tmp1.width = 144; tmp1.height = 168;
+  const t1 = tmp1.getContext('2d');
+  t1.imageSmoothingEnabled = true; t1.imageSmoothingQuality = 'high';
+  t1.drawImage(sharp, 0, 0, tmp1.width, tmp1.height);
+
+  const tmp2 = document.createElement('canvas'); tmp2.width = 44; tmp2.height = 52;
+  const t2 = tmp2.getContext('2d');
+  t2.imageSmoothingEnabled = true; t2.imageSmoothingQuality = 'high';
+  t2.drawImage(tmp1, 0, 0, tmp2.width, tmp2.height);
+
+  const pad = 44;
+  const blurred = document.createElement('canvas');
+  blurred.width = dw + pad * 2; blurred.height = dh + pad * 2;
+  const bc = blurred.getContext('2d');
+  bc.imageSmoothingEnabled = true; bc.imageSmoothingQuality = 'high';
+  const taps = [[0, 0, 0.44], [-9, 0, 0.14], [9, 0, 0.14], [0, -9, 0.14], [0, 9, 0.14]];
+  taps.forEach(([ox, oy, a]) => {
+    bc.globalAlpha = a;
+    bc.drawImage(tmp2, pad + ox, pad + oy, dw, dh);
+  });
+  bc.globalAlpha = 1;
+
+  DOSSIER_CACHE = { sharp, blurred, w: dw, h: dh, pad };
+  return DOSSIER_CACHE;
+}
+
+// ============================================================================
+// SCENE 0 HELPER: 4 IRON WALL HOOKS ON BARE LOUVRE WALL
+// ============================================================================
+function drawIronHook(ctx, x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.58)';
+  ctx.beginPath(); ctx.ellipse(7, 16, 12, 22, 0.18, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#27272A';
+  ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2.5;
+  roundRectPath(ctx, -11, -18, 22, 34, 4); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#52525B';
+  ctx.beginPath(); ctx.arc(0, -10, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 8, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#18181B';
+  roundRectPath(ctx, -5, -4, 10, 22, 5); ctx.fill();
+  ctx.fillStyle = '#A1A1AA';
+  ctx.beginPath(); ctx.arc(-1, 11, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// ============================================================================
+// SCENE 2 HELPER: WAYPOINT PILL CALLOUT ON FLOORPLAN
+// ============================================================================
+function drawMapCallout(ctx, x, y, title, sub, prog, accent = '#1C1917', textCol = '#FAF6EB') {
+  const u = easeOutBack(clamp01(prog));
+  if (u <= 0.01) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(lerp(0.76, 1.0, u), lerp(0.76, 1.0, u));
+  ctx.globalAlpha = clamp01(prog * 2.2);
+
+  ctx.font = '900 25px "Segoe UI", Impact, sans-serif';
+  const tw = ctx.measureText(title).width;
+  ctx.font = '700 17px Consolas, monospace';
+  const sw = ctx.measureText(sub).width;
+  const bw = Math.max(tw, sw, 195) + 42, bh = 74;
+
+  ctx.shadowColor = 'rgba(28,25,23,0.34)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
+  ctx.fillStyle = accent;
+  roundRectPath(ctx, -bw / 2, -bh / 2, bw, bh, 6); ctx.fill();
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+  ctx.fillStyle = textCol;
+  ctx.font = '900 25px "Segoe UI", Impact, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(title, 0, -4);
+
+  ctx.fillStyle = accent === '#B91C1C' ? '#FEF08A' : '#D6D3D1';
+  ctx.font = '700 17px Consolas, monospace';
+  ctx.fillText(sub, 0, 23);
+  ctx.restore();
+}
+
+// ============================================================================
+// MOUNT EDITORIAL MOTION v9 SHOWCASE
+// ============================================================================
+mountEditorialPreview({
+  title: '03. Pencurian Mona Lisa (1911): Hilang di Siang Bolong',
+  presetBadge: 'CRIME & MYSTERY • 1911 ARCHIVAL',
+  moodLabel: 'SUASANA: KETEGANGAN & MISTERI • K01 / K18 / K27 / K19 / K06 • T03 / T12 / T27 / T26',
+  summary: 'Kisah pencurian Mona Lisa dari Louvre pada 21 Agustus 1911: hilang 28 jam tanpa disadari, dibawa keluar di balik baju kerja oleh bekas tukang kaca museum.',
+  scenes: SCENES,
+  defaultBgm: 'assets/bgm_3_suspense.mp3',
+  lightScenes: [2],
+  extraAssets: { frame: 'assets/mona_frame_cutout.png', mona: 'assets/mona_lisa_painting.jpg' },
+
+  renderScene(ctx, id, p, time, IMG, CACHE, HT, localT) {
+    let cam = { x: 0, y: 0, zoom: 1.0, roll: 0 };
+
+    // ========================================================================
+    // SCENE 0 (0.0-4.2s): 01 The Empty Wall (K01 Ultra-Slow Push In + Internal T03 Smash Cut)
+    // ========================================================================
+    if (id === 0) {
+      const isGone = p >= 0.52;
+      const hitSec = isGone ? (p - 0.52) * 4.2 : -1;
+      const shk = isGone ? impactShake(hitSec, 18, 12, 24) : { x: 0, y: 0, roll: 0 };
+      const creep = easeInOut(clamp01(p / 0.96));
+
+      cam.zoom = lerp(1.00, 1.18, creep);
+      cam.y = lerp(12, -24, creep);
+      cam.shakeX = shk.x;
+      cam.shakeY = shk.y;
+      cam.roll = shk.roll * 0.35;
+
+      withCam(ctx, cam, 0.50, () => {
+        ctx.fillStyle = '#1B1A18';
+        ctx.fillRect(-500, -500, W + 1000, H + 1000);
+        drawCover(ctx, IMG.texPaper, 0, 0, 1.45, 0.13);
+
+        // Louvre Salon Carré paneling & wainscot
+        ctx.strokeStyle = 'rgba(255,255,255,0.055)'; ctx.lineWidth = 4;
+        ctx.strokeRect(72, 215, W - 144, 1245);
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 3;
+        ctx.strokeRect(86, 229, W - 172, 1217);
+
+        ctx.fillStyle = '#141311';
+        ctx.fillRect(-500, 1485, W + 1000, 900);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(-500, 1485, W + 1000, 4);
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(-500, 1489, W + 1000, 12);
+
+        const spot = ctx.createRadialGradient(W / 2, 780, 70, W / 2, 920, 760);
+        spot.addColorStop(0, isGone ? 'rgba(226,232,240,0.16)' : 'rgba(248,244,232,0.22)');
+        spot.addColorStop(0.55, 'rgba(200,200,195,0.06)');
+        spot.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = spot;
+        ctx.fillRect(-300, -300, W + 600, H + 600);
+      });
+
+      withCam(ctx, cam, 1.00, () => {
+        const cx = W / 2, cy = 895;
+        const fw = 610, fh = 750;
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = 'rgba(226,232,240,0.72)';
+        ctx.font = '800 24px Consolas, monospace';
+        ctx.fillText('MUSÉE DU LOUVRE  •  SALON CARRÉ', cx, 295);
+
+        ctx.fillStyle = isGone ? '#EF4444' : '#CBD5E1';
+        ctx.font = '700 26px Georgia, "Times New Roman", serif';
+        ctx.fillText(isGone ? '21 AOÛT 1911 • 07:30 AM' : '21 AOÛT 1911 • 07:15 AM', cx, 342);
+
+        // Overhead museum gallery picture lamp bar
+        ctx.fillStyle = '#3F3A32';
+        ctx.fillRect(cx - 115, 408, 230, 12);
+        ctx.fillStyle = '#78716C';
+        ctx.fillRect(cx - 108, 410, 216, 4);
+
+        if (!isGone) {
+          ctx.strokeStyle = 'rgba(212,212,216,0.26)'; ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(cx - 190, 225); ctx.lineTo(cx - 190, cy - fh / 2 + 40);
+          ctx.moveTo(cx + 190, 225); ctx.lineTo(cx + 190, cy - fh / 2 + 40);
+          ctx.stroke();
+
+          drawMuseumFrame(ctx, IMG, CACHE, cx, cy, fw, fh, { showPainting: true, useBw: true, blur: 0, shadowAlpha: 0.62 });
+        } else {
+          // INTERNAL T03 SMASH CUT: BOTH painting AND frame VANISH!
+          const gx = cx - fw / 2 + 12, gy = cy - fh / 2 + 12, gw = fw - 24, gh = fh - 24;
+          ctx.fillStyle = 'rgba(8, 8, 9, 0.44)';
+          ctx.fillRect(gx - 8, gy - 8, gw + 16, gh + 16);
+          ctx.fillStyle = '#252320';
+          ctx.fillRect(gx, gy, gw, gh);
+          ctx.strokeStyle = 'rgba(12, 11, 10, 0.72)'; ctx.lineWidth = 10;
+          ctx.strokeRect(gx, gy, gw, gh);
+          ctx.strokeStyle = 'rgba(245, 240, 225, 0.14)'; ctx.lineWidth = 2;
+          ctx.strokeRect(gx + 10, gy + 10, gw - 20, gh - 20);
+
+          // 4 bare iron hooks on the empty Louvre wall
+          drawIronHook(ctx, cx - 195, cy - 235);
+          drawIronHook(ctx, cx + 195, cy - 235);
+          drawIronHook(ctx, cx - 195, cy + 235);
+          drawIronHook(ctx, cx + 195, cy + 235);
+
+          // Sharp crimson archival stamp "GONE."
+          const stampP = easeOutBack(clamp01((p - 0.52) / 0.085));
+          ctx.save();
+          ctx.translate(cx, cy + 8);
+          ctx.rotate(-0.055);
+          ctx.scale(lerp(1.42, 1.0, stampP), lerp(1.42, 1.0, stampP));
+          ctx.globalAlpha = clamp01((p - 0.52) / 0.03);
+
+          ctx.fillStyle = 'rgba(15, 13, 12, 0.68)';
+          ctx.fillRect(-258, -108, 516, 206);
+          ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 10;
+          ctx.strokeRect(-258, -108, 516, 206);
+          ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)'; ctx.lineWidth = 3;
+          ctx.strokeRect(-244, -94, 488, 178);
+
+          ctx.fillStyle = '#EF4444';
+          ctx.font = '900 156px Impact, "Arial Black", sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(0,0,0,0.72)'; ctx.shadowBlur = 18;
+          ctx.fillText('GONE.', 4, 4);
+          ctx.restore();
+        }
+
+        // Brass museum placard remains on wall beneath
+        ctx.fillStyle = '#574B36';
+        ctx.fillRect(cx - 148, 1326, 296, 56);
+        ctx.strokeStyle = '#A88E56'; ctx.lineWidth = 2.5;
+        ctx.strokeRect(cx - 148, 1326, 296, 56);
+        ctx.fillStyle = '#F5E6C4';
+        ctx.font = '700 20px Georgia, "Times New Roman", serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText('LA JOCONDE • L. DA VINCI', cx, 1361);
+
+        if (!isGone) {
+          drawSerifPunch(ctx, [['Senin, 21 Agustus 1911.', '#E2E8F0'], ['Louvre tutup untuk perawatan.', '#A8A29E']], cx, 1605, (p - 0.08) * 3.0, { size: 54, lineHeight: 70, shadow: true });
+        } else {
+          drawSerifPunch(ctx, [['Empat kait besi kosong.', '#F8FAFC'], ['Ia keluar lewat pintu belakang.', '#EF4444']], cx, 1605, (p - 0.54) * 3.8, { size: 54, lineHeight: 70, shadow: true });
+        }
+      });
+
+      if (p >= 0.52 && p < 0.56) {
+        const flash = 1 - (p - 0.52) / 0.04;
+        ctx.fillStyle = `rgba(255,252,245,${(flash * 0.62).toFixed(3)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      drawSource(ctx, 'Source: Musée du Louvre Archives, Aug 1911', true);
+    }
+
+    // ========================================================================
+    // SCENE 1 (4.2-9.2s): 02 28 Hours Vertigo (K18 Dolly Zoom, 1x Climax)
+    // ========================================================================
+    else if (id === 1) {
+      const v = easeInOut(clamp01((p - 0.07) / 0.80));
+      // Different scale curves: BG stretches massively (depth 1.25) while center empty frame stays 1.00x constant (depth 0.00)!
+      cam.zoom = lerp(0.86, 1.84, v);
+      cam.y = lerp(16, -14, v);
+
+      // Plane A (depth 1.25): Museum gallery wall & archival grid stretching dramatically behind subject
+      withCam(ctx, cam, 1.25, () => {
+        ctx.fillStyle = '#0D0E11';
+        ctx.fillRect(-900, -1100, W + 1800, H + 2200);
+        drawCover(ctx, IMG.texPaper, 0, 0, 1.8, 0.09);
+
+        const vpx = W / 2, vpy = 910;
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.09)'; ctx.lineWidth = 2;
+        for (let i = 0; i < 24; i++) {
+          const ang = (i / 24) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(vpx + Math.cos(ang) * 240, vpy + Math.sin(ang) * 240);
+          ctx.lineTo(vpx + Math.cos(ang) * 1900, vpy + Math.sin(ang) * 1900);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.075)'; ctx.lineWidth = 2;
+        for (let gx = -640; gx <= W + 640; gx += 120) {
+          ctx.beginPath(); ctx.moveTo(gx, -900); ctx.lineTo(gx, H + 900); ctx.stroke();
+        }
+        for (let gy = -800; gy <= H + 800; gy += 120) {
+          ctx.beginPath(); ctx.moveTo(-700, gy); ctx.lineTo(W + 700, gy); ctx.stroke();
+        }
+
+        const drawGhostFrame = (gx, gy, gw, gh) => {
+          ctx.fillStyle = '#18191D';
+          ctx.fillRect(gx, gy, gw, gh);
+          ctx.strokeStyle = 'rgba(161, 142, 102, 0.28)'; ctx.lineWidth = 8;
+          ctx.strokeRect(gx, gy, gw, gh);
+          ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 3;
+          ctx.strokeRect(gx + 16, gy + 16, gw - 32, gh - 32);
+        };
+        drawGhostFrame(-195, 580, 250, 320);
+        drawGhostFrame(-195, 960, 250, 300);
+        drawGhostFrame(W - 55, 580, 250, 320);
+        drawGhostFrame(W - 55, 960, 250, 300);
+
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.13)'; ctx.lineWidth = 4;
+        ctx.strokeRect(110, 290, W - 220, 1240);
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.08)';
+        ctx.fillRect(-700, 1485, W + 1400, 3);
+      });
+
+      // Plane B (depth 0.65): Secondary vertigo corridor parallax
+      withCam(ctx, cam, 0.65, () => {
+        const gL = ctx.createLinearGradient(-120, 0, 90, 0);
+        gL.addColorStop(0, '#07080A'); gL.addColorStop(1, 'rgba(7,8,10,0)');
+        ctx.fillStyle = gL; ctx.fillRect(-260, -500, 350, H + 1000);
+
+        const gR = ctx.createLinearGradient(W + 120, 0, W - 90, 0);
+        gR.addColorStop(0, '#07080A'); gR.addColorStop(1, 'rgba(7,8,10,0)');
+        ctx.fillStyle = gR; ctx.fillRect(W - 90, -500, 350, H + 1000);
+
+        const glow = ctx.createRadialGradient(W / 2, 910, 120, W / 2, 910, lerp(440, 680, v));
+        glow.addColorStop(0, 'rgba(220, 38, 38, 0.14)');
+        glow.addColorStop(0.55, 'rgba(250, 204, 21, 0.08)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow; ctx.fillRect(-400, -400, W + 800, H + 800);
+      });
+
+      // Plane C (depth 0.00): LOCKED CONSTANT-SIZE Empty Gold Frame + "28 HOURS / UNNOTICED"
+      withCam(ctx, cam, 0.00, () => {
+        const cx = W / 2, cy = 910;
+        const fw = 650, fh = 800;
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.74)';
+        ctx.font = '800 23px Consolas, monospace';
+        ctx.fillText('MONDAY 07:15 AM  •  TUESDAY 11:15 AM', cx, 355);
+
+        drawMuseumFrame(ctx, IMG, CACHE, cx, cy, fw, fh, { showPainting: false, blur: 0, shadowAlpha: 0.72 });
+
+        // Subtle ticking clock dial etched inside the dark velvet recess
+        const sweep = easeOut(clamp01((p - 0.10) / 0.65)) * Math.PI * 2;
+        ctx.save();
+        ctx.translate(cx, cy - 18);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.18)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, 152, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.65)'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(0, 0, 152, -Math.PI / 2, -Math.PI / 2 + sweep); ctx.stroke();
+        ctx.restore();
+
+        // Stacked stark "28 / HOURS / UNNOTICED" fitted cleanly inside 365px dark velvet recess
+        const hrs = Math.max(1, Math.round(lerp(1, 28, easeOutQuart(clamp01((p - 0.10) / 0.44)))));
+        ctx.save();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.shadowColor = 'rgba(0,0,0,0.88)'; ctx.shadowBlur = 24;
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '900 166px Impact, "Arial Black", sans-serif';
+        ctx.fillText(`${hrs}`, cx, cy - 12);
+        ctx.font = '900 56px Impact, "Arial Black", sans-serif';
+        ctx.fillStyle = '#E2E8F0';
+        ctx.fillText('HOURS', cx, cy + 52);
+        ctx.restore();
+
+        drawTapeReveal(ctx, 'UNNOTICED', cx, cy + 122, (p - 0.24) * 3.8, '#B91C1C', '#FFFFFF', 0, 38);
+
+        drawSerifPunch(ctx, [['Petugas mengira lukisan', '#E2E8F0'], ['sedang dibawa berfoto.', '#FDE047']], cx, 1490, (p - 0.34) * 2.8, { size: 58, lineHeight: 74, shadow: true });
+      });
+
+      drawSource(ctx, 'Source: Musée du Louvre Security Inquiry, Aug 1911', true);
+    }
+
+    // ========================================================================
+    // SCENE 2 (9.2-14.2s): 03 Escape Route (K27 Path Follow / Route Tracking)
+    // ========================================================================
+    else if (id === 2) {
+      const routeU = easeInOut(clamp01((p - 0.06) / 0.68));
+      const easeOutEnd = easeInOut(clamp01((p - 0.75) / 0.18));
+      const tip = sampleRoute(routeU);
+
+      // Zoom 1.75x tracking animated red ink route point-by-point, then easing out slightly at exit
+      cam.zoom = lerp(1.75, 1.16, easeOutEnd);
+      cam.x = lerp(tip.x - W / 2, 0, easeOutEnd);
+      cam.y = lerp(tip.y - H / 2, 40, easeOutEnd);
+
+      withCam(ctx, cam, 0.88, () => {
+        ctx.fillStyle = '#EAE1CC';
+        ctx.fillRect(-1100, -1200, W + 2200, H + 2400);
+        drawCover(ctx, IMG.texPaper, 0, 0, 2.4, 0.48);
+
+        ctx.strokeStyle = 'rgba(68, 56, 42, 0.09)'; ctx.lineWidth = 1.5;
+        for (let gx = -900; gx <= W + 900; gx += 45) {
+          ctx.beginPath(); ctx.moveTo(gx, -1000); ctx.lineTo(gx, H + 1000); ctx.stroke();
+        }
+        for (let gy = -1000; gy <= H + 1000; gy += 45) {
+          ctx.beginPath(); ctx.moveTo(-900, gy); ctx.lineTo(W + 900, gy); ctx.stroke();
+        }
+      });
+
+      withCam(ctx, cam, 1.00, () => {
+        ctx.strokeStyle = '#3F352A'; ctx.lineWidth = 6;
+        ctx.strokeRect(84, 210, W - 168, 1540);
+        ctx.strokeStyle = 'rgba(63,53,42,0.45)'; ctx.lineWidth = 2;
+        ctx.strokeRect(96, 222, W - 192, 1516);
+
+        ctx.fillStyle = '#292524';
+        ctx.font = '800 22px Consolas, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('PLAN DU LOUVRE • 1911: ESCAPE ROUTE', 124, 266);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#78716C';
+        ctx.fillText('ÉCHELLE 1:200  •  N ↑', W - 124, 266);
+
+        const drawRoom = (rx, ry, rw, rh, label, sub = '') => {
+          ctx.fillStyle = 'rgba(247, 242, 230, 0.72)';
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.strokeStyle = '#292524'; ctx.lineWidth = 10;
+          ctx.strokeRect(rx, ry, rw, rh);
+          ctx.strokeStyle = '#EAE1CC'; ctx.lineWidth = 3;
+          ctx.strokeRect(rx, ry, rw, rh);
+          ctx.fillStyle = 'rgba(41, 37, 36, 0.46)';
+          ctx.font = '800 22px Georgia, serif'; ctx.textAlign = 'center';
+          ctx.fillText(label, rx + rw / 2, ry + 42);
+          if (sub) {
+            ctx.font = '700 15px Consolas, monospace';
+            ctx.fillText(sub, rx + rw / 2, ry + 66);
+          }
+        };
+
+        drawRoom(130, 315, 315, 290, 'SALON CARRÉ', 'GALLERY IV');
+        drawRoom(600, 315, 345, 290, "GALERIE D'APOLLON", 'CLOSED MON');
+        drawRoom(130, 650, 315, 340, 'GRANDE GALERIE', 'ITALIAN WING');
+        drawRoom(635, 650, 230, 445, 'SERVICE STAIR', 'BACK STAIRWELL');
+        drawRoom(165, 1125, 365, 255, 'CLOAKROOM', 'STAFF SMOCKS');
+        drawRoom(575, 1125, 365, 255, 'COUR VISCONTI', 'INNER COURT');
+        drawRoom(560, 1485, 340, 195, 'QUAI EXIT', 'DOOR UNGUARDED');
+
+        // Architectural stair treads
+        ctx.strokeStyle = 'rgba(41, 37, 36, 0.45)'; ctx.lineWidth = 2.5;
+        for (let sy = 755; sy <= 1045; sy += 24) {
+          ctx.beginPath(); ctx.moveTo(655, sy); ctx.lineTo(845, sy); ctx.stroke();
+        }
+
+        // Doorway cutouts
+        ctx.fillStyle = '#EAE1CC';
+        ctx.fillRect(435, 425, 24, 62);
+        ctx.fillRect(625, 668, 24, 54);
+        ctx.fillRect(720, 1085, 62, 22);
+        ctx.fillRect(320, 1114, 60, 24);
+        ctx.fillRect(320, 1368, 60, 24);
+        ctx.fillRect(698, 1474, 64, 24);
+
+        // Swinging double exit door arcs
+        ctx.strokeStyle = '#57534E'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(698, 1605, 34, 0, Math.PI * 0.5); ctx.stroke();
+        ctx.beginPath(); ctx.arc(762, 1605, 34, Math.PI * 0.5, Math.PI); ctx.stroke();
+
+        // Faint dashed full route preview
+        ctx.save();
+        ctx.strokeStyle = 'rgba(185, 28, 28, 0.18)'; ctx.lineWidth = 6; ctx.setLineDash([12, 10]);
+        ctx.beginPath();
+        ROUTE_PTS.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+        ctx.stroke();
+        ctx.restore();
+
+        // Animated red ink escape route
+        const targetDist = routeU * ROUTE_LEN;
+        ctx.save();
+        ctx.strokeStyle = '#B91C1C'; ctx.lineWidth = 11; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.shadowColor = 'rgba(185, 28, 28, 0.28)'; ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(ROUTE_PTS[0].x, ROUTE_PTS[0].y);
+        for (let i = 1; i < ROUTE_PTS.length; i++) {
+          if (targetDist >= ROUTE_CUM[i]) {
+            ctx.lineTo(ROUTE_PTS[i].x, ROUTE_PTS[i].y);
+          } else if (targetDist > ROUTE_CUM[i - 1]) {
+            const frac = (targetDist - ROUTE_CUM[i - 1]) / (ROUTE_CUM[i] - ROUTE_CUM[i - 1]);
+            ctx.lineTo(lerp(ROUTE_PTS[i - 1].x, ROUTE_PTS[i].x, frac), lerp(ROUTE_PTS[i - 1].y, ROUTE_PTS[i].y, frac));
+            break;
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // 4 Milestone Waypoints: SALON CARRÉ -> SERVICE STAIR -> WHITE SMOCK -> EXIT
+        const stops = [
+          { idx: 0,  trig: 0.00, cx: 285, cy: 535, title: 'SALON CARRÉ',   sub: '07:15 • LIFTED OFF WALL',   bg: '#1C1917' },
+          { idx: 4,  trig: 0.30, cx: 750, cy: 950, title: 'SERVICE STAIR', sub: '07:22 • FRAME ABANDONED',   bg: '#1C1917' },
+          { idx: 7,  trig: 0.61, cx: 350, cy: 1320,title: 'WHITE SMOCK',   sub: '07:26 • TUCKED UNDER COAT', bg: '#1C1917' },
+          { idx: 10, trig: 0.92, cx: 730, cy: 1680,title: 'EXIT',          sub: '07:30 • WALKED INTO PARIS', bg: '#B91C1C' }
+        ];
+        stops.forEach(st => {
+          const pt = ROUTE_PTS[st.idx];
+          const vis = clamp01((routeU - st.trig) / 0.08);
+          if (vis <= 0) return;
+          ctx.fillStyle = st.bg === '#B91C1C' ? '#B91C1C' : '#1C1917';
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 13 * easeOutBack(vis), 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#FAF6EB';
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 5 * vis, 0, Math.PI * 2); ctx.fill();
+          drawMapCallout(ctx, st.cx, st.cy, st.title, st.sub, vis, st.bg);
+        });
+
+        // Live crimson ink nib marker at route tip
+        if (routeU > 0.01 && routeU < 0.995) {
+          const pulse = 1 + Math.sin(time * 14) * 0.16;
+          ctx.save();
+          ctx.translate(tip.x, tip.y);
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.26)';
+          ctx.beginPath(); ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#DC2626';
+          ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      });
+
+      drawSource(ctx, 'Source: Plan du Louvre • Police Reconstruction, 1911', false);
+    }
+
+    // ========================================================================
+    // SCENE 3 (14.2-18.8s): 04 Rack Focus Clue (K19 FG / BG Focus Pull, 1 Continuous Shot!)
+    // ========================================================================
+    else if (id === 3) {
+      const focusPull = easeInOut(clamp01((p - 0.45) / 0.23));
+      const drift = easeInOut(clamp01(p / 0.92));
+
+      cam.zoom = lerp(1.00, 1.06, drift);
+      cam.x = lerp(-12, 16, drift);
+      cam.y = lerp(10, -14, drift);
+
+      // Background: Ornate Frame + Mona Lisa (starts defocused via CACHE.*_blur -> snaps crystal sharp!)
+      withCam(ctx, cam, 0.55, () => {
+        ctx.fillStyle = '#141312';
+        ctx.fillRect(-450, -450, W + 900, H + 900);
+        drawCover(ctx, IMG.texWood, 0, 0, 1.4, 0.14);
+
+        const fx = W / 2 + 88, fy = 740;
+        const key = ctx.createRadialGradient(fx, fy, 40, fx, fy, 640);
+        key.addColorStop(0, `rgba(250, 224, 155, ${(lerp(0.11, 0.28, focusPull)).toFixed(3)})`);
+        key.addColorStop(0.6, 'rgba(180, 130, 60, 0.05)');
+        key.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = key; ctx.fillRect(-350, -350, W + 700, H + 700);
+
+        drawMuseumFrame(ctx, IMG, CACHE, fx, fy, 600, 740, {
+          showPainting: true,
+          useBw: false,
+          blur: 1 - focusPull,
+          shadowAlpha: 0.65
+        });
+
+        if (focusPull < 0.99) {
+          ctx.fillStyle = `rgba(10, 10, 12, ${((1 - focusPull) * 0.34).toFixed(3)})`;
+          ctx.fillRect(-450, -450, W + 900, H + 900);
+        }
+
+        // Background archival clue header snaps sharp cleanly ABOVE the ornate frame (zero FG overlap!)
+        if (focusPull > 0.22) {
+          const bgTxtA = easeOut(clamp01((focusPull - 0.22) / 0.62));
+          ctx.save();
+          ctx.globalAlpha = bgTxtA;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+          ctx.fillStyle = '#FDE68A';
+          ctx.font = '800 24px Consolas, monospace';
+          ctx.fillText('RECOVERED • FLORENCE, DEC 1913', fx, 258);
+
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = 'italic 700 42px Georgia, "Times New Roman", serif';
+          ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 16;
+          ctx.fillText('Disembunyikan 2 tahun di koper kayu.', fx, 322);
+          ctx.restore();
+        }
+      });
+
+      // Foreground: Paris Police Dossier (starts crisp & sharp -> cross-fades to optical bokeh & recedes!)
+      withCam(ctx, cam, 1.15, () => {
+        const dos = getDossierCanvases();
+        const dx = 415 - focusPull * 64;
+        const dy = 1320 + focusPull * 95;
+        const sc = lerp(0.96, 1.07, focusPull);
+        const rot = lerp(-0.042, -0.068, focusPull);
+
+        ctx.save();
+        ctx.translate(dx, dy);
+        ctx.rotate(rot);
+        ctx.scale(sc, sc);
+
+        ctx.fillStyle = `rgba(0,0,0,${(lerp(0.54, 0.24, focusPull)).toFixed(3)})`;
+        ctx.fillRect(-dos.w / 2 + 22, -dos.h / 2 + 28, dos.w - 18, dos.h - 24);
+
+        const sharpA = 1 - focusPull;
+        if (sharpA > 0.005) {
+          ctx.globalAlpha = sharpA;
+          ctx.drawImage(dos.sharp, -dos.w / 2, -dos.h / 2, dos.w, dos.h);
+        }
+        const blurA = focusPull * 0.72;
+        if (blurA > 0.005) {
+          ctx.globalAlpha = blurA;
+          ctx.drawImage(dos.blurred, -dos.w / 2 - dos.pad, -dos.h / 2 - dos.pad, dos.blurred.width, dos.blurred.height);
+        }
+        ctx.restore();
+      });
+
+      drawSource(ctx, 'Source: Préfecture de Police de Paris, Dec 1913', true);
+    }
+
+    // ========================================================================
+    // SCENE 4 (18.8-23.0s): 05 Silent Film 1911 (K06 Ken Burns + T26 Iris Wipe)
+    // ========================================================================
+    else if (id === 4) {
+      const kb = easeInOut(clamp01(p / 0.92));
+      cam.zoom = lerp(1.25, 1.02, kb);
+      cam.y = lerp(-135, 26, kb);
+      cam.x = lerp(22, -12, kb);
+
+      withCam(ctx, cam, 0.78, () => {
+        ctx.fillStyle = '#090908';
+        ctx.fillRect(-450, -450, W + 900, H + 900);
+
+        const monoImg = CACHE.mona_bw || IMG.mona;
+        if (monoImg) {
+          drawCover(ctx, monoImg, 0, -35, 1.12, 0.94);
+        }
+        ctx.fillStyle = 'rgba(198, 174, 128, 0.09)';
+        ctx.fillRect(-450, -450, W + 900, H + 900);
+
+        const topG = ctx.createLinearGradient(0, 0, 0, 560);
+        topG.addColorStop(0, 'rgba(8,8,9,0.84)');
+        topG.addColorStop(1, 'rgba(8,8,9,0)');
+        ctx.fillStyle = topG; ctx.fillRect(-450, -250, W + 900, 810);
+
+        const botG = ctx.createLinearGradient(0, 1220, 0, H + 250);
+        botG.addColorStop(0, 'rgba(8,8,9,0)');
+        botG.addColorStop(0.55, 'rgba(8,8,9,0.78)');
+        botG.addColorStop(1, 'rgba(8,8,9,0.96)');
+        ctx.fillStyle = botG; ctx.fillRect(-450, 1220, W + 900, 950);
+      });
+
+      withCam(ctx, cam, 0.30, () => {
+        ctx.strokeStyle = 'rgba(245, 236, 214, 0.36)'; ctx.lineWidth = 3;
+        ctx.strokeRect(58, 124, W - 116, H - 220);
+        ctx.strokeStyle = 'rgba(245, 236, 214, 0.16)'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(72, 138, W - 144, H - 248);
+
+        const corners = [[72, 138, 1, 1], [W - 72, 138, -1, 1], [72, H - 110, 1, -1], [W - 72, H - 110, -1, -1]];
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.62)'; ctx.lineWidth = 3;
+        corners.forEach(([cx0, cy0, sx, sy]) => {
+          ctx.beginPath();
+          ctx.moveTo(cx0, cy0 + sy * 34); ctx.lineTo(cx0, cy0); ctx.lineTo(cx0 + sx * 34, cy0);
+          ctx.stroke();
+        });
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = 'rgba(245, 236, 214, 0.72)';
+        ctx.font = '700 22px Consolas, monospace';
+        ctx.fillText('LA JOCONDE  •  MUSÉE DU LOUVRE', W / 2, 198);
+
+        drawAnchoredYear(ctx, '1911', p, 368, 'rgba(248, 244, 232, 0.90)', false, 186);
+
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.52)'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(148, 304); ctx.lineTo(320, 304);
+        ctx.moveTo(W - 320, 304); ctx.lineTo(W - 148, 304);
+        ctx.stroke();
+
+        drawSerifPunch(ctx, [
+          ['Sebelum dicuri,', '#F8F4E8'],
+          ['ia nyaris tak dikenal.', '#FDE047']
+        ], W / 2, 1525, (p - 0.14) * 2.5, { size: 70, lineHeight: 86, shadow: true });
+
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.62)';
+        ctx.font = '700 20px Consolas, monospace';
+        ctx.fillText('DITEMUKAN DI FLORENCE, DESEMBER 1913 • 2 TAHUN HILANG', W / 2, 1690);
+      });
+
+      drawSource(ctx, 'Source: Musée du Louvre • Archival Monograph', true);
+    }
+
+    return cam;
+  }
+});
+</script></body></html>

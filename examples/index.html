@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Editorial Motion v9: 5 Demo Dokumenter Interaktif</title>
+<style>
+  :root {
+    --bg: #070A0F;
+    --panel: #101622;
+    --panel-hover: #141C2B;
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --soft: #CBD5E1;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background:
+      radial-gradient(900px 420px at 12% -10%, rgba(56, 189, 248, 0.09), transparent 60%),
+      radial-gradient(800px 380px at 88% -8%, rgba(250, 204, 21, 0.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    padding: 26px 22px 30px;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+
+  .top-badges {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin-bottom: 10px;
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: rgba(250, 204, 21, 0.13); color: #FDE047;
+    border: 1px solid rgba(250, 204, 21, 0.38);
+    font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+    padding: 4px 11px; border-radius: 99px;
+  }
+  .eyebrow-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: #FACC15; box-shadow: 0 0 8px #FACC15;
+  }
+  .sub-badge {
+    display: inline-flex; align-items: center;
+    background: rgba(148, 163, 184, 0.1); color: #CBD5E1;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    padding: 4px 10px; border-radius: 99px;
+  }
+  h1 {
+    font-size: 27px; font-weight: 800; letter-spacing: -0.02em;
+    line-height: 1.2; margin-bottom: 8px;
+  }
+  .lead {
+    color: var(--muted); font-size: 13.5px; line-height: 1.5;
+    max-width: 860px; margin-bottom: 20px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 14px;
+  }
+
+  .card {
+    --accent: #38BDF8;
+    --accent-bg: rgba(56, 189, 248, 0.13);
+    --accent-bd: rgba(56, 189, 248, 0.32);
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(255,255,255,0.025) 0%, rgba(255,255,255,0) 42%), var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 15px 16px 14px;
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  }
+  .card::before {
+    content: "";
+    position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: var(--accent);
+    opacity: 0.85;
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    background: var(--panel-hover);
+    border-color: var(--accent);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
+  }
+
+  .c-tulip       { --accent: #FB7185; --accent-bg: rgba(251, 113, 133, 0.14); --accent-bd: rgba(251, 113, 133, 0.36); }
+  .c-apollo      { --accent: #38BDF8; --accent-bg: rgba(56, 189, 248, 0.14);  --accent-bd: rgba(56, 189, 248, 0.36); }
+  .c-monalisa    { --accent: #F59E0B; --accent-bg: rgba(245, 158, 11, 0.14);  --accent-bd: rgba(245, 158, 11, 0.36); }
+  .c-blockbuster { --accent: #C084FC; --accent-bg: rgba(192, 132, 252, 0.14); --accent-bd: rgba(192, 132, 252, 0.36); }
+  .c-voyager     { --accent: #FDE047; --accent-bg: rgba(253, 224, 71, 0.13);  --accent-bd: rgba(253, 224, 71, 0.34); }
+
+  .meta {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .pill {
+    padding: 3px 9px; border-radius: 99px;
+    background: var(--accent-bg); color: var(--accent);
+    border: 1px solid var(--accent-bd);
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .yr {
+    font-family: Consolas, "SFMono-Regular", monospace;
+    color: var(--soft); font-size: 12px; font-weight: 700;
+    background: rgba(255, 255, 255, 0.06);
+    padding: 2px 7px; border-radius: 6px;
+  }
+  .card h2 {
+    font-size: 16.5px; font-weight: 750; line-height: 1.28; letter-spacing: -0.01em;
+  }
+  .desc {
+    font-size: 12px; color: var(--muted); line-height: 1.44;
+  }
+
+  .grammar {
+    display: flex; flex-direction: column; gap: 7px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    margin-top: auto;
+  }
+  .g-row { display: flex; flex-direction: column; gap: 4px; }
+  .g-label {
+    font-size: 9.5px; font-weight: 800; letter-spacing: 0.09em;
+    text-transform: uppercase; color: #64748B;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10.5px; line-height: 1.2;
+    padding: 3px 6.5px; border-radius: 6px;
+    white-space: nowrap;
+  }
+  .chip b {
+    font-family: Consolas, "SFMono-Regular", monospace;
+    font-weight: 700; font-size: 10px;
+  }
+  .k-chip {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #E2E8F0;
+  }
+  .k-chip b { color: var(--accent); }
+  .t-chip {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px dashed rgba(148, 163, 184, 0.3);
+    color: #CBD5E1;
+  }
+  .t-chip b { color: #94A3B8; }
+
+  .cta-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .cta { font-size: 12px; font-weight: 750; color: var(--accent); }
+  .file-tag {
+    font-family: Consolas, "SFMono-Regular", monospace;
+    font-size: 10.5px; color: #64748B;
+  }
+
+  .note {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: rgba(30, 58, 138, 0.14);
+    border: 1px solid rgba(59, 130, 246, 0.32);
+    font-size: 12.5px; color: #BFDBFE; line-height: 1.5;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .note strong { color: #EFF6FF; }
+  code {
+    background: rgba(255, 255, 255, 0.09);
+    padding: 1.5px 5.5px; border-radius: 5px;
+    font-family: Consolas, "SFMono-Regular", monospace;
+    font-size: 11.5px; color: #E2E8F0;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-badges">
+    <span class="eyebrow"><span class="eyebrow-dot"></span>EDITORIAL MOTION v9 • SHOWCASE</span>
+    <span class="sub-badge">Panduan Camera Movement (K) &amp; Transisi 2D (T)</span>
+    <span class="sub-badge">5 Topik Dokumenter • 5 Paket Kamera &amp; Transisi</span>
+  </div>
+  <h1>5 Demo Editorial Motion v9: Mood, Kamera &amp; Transisi Unik</h1>
+  <p class="lead">
+    Lima cerita sejarah dengan susunan kamera, transisi, dan naskah suara sendiri di atas <code>editorial_engine.js</code>. Tiap demo memuat tipografi langsung di dalam adegan, 5 pilihan BGM, serta efek suara interaktif.
+  </p>
+
+  <div class="grid">
+    <a class="card c-tulip" href="01_tulip_mania.html">
+      <div class="meta">
+        <span class="pill">Finance • Kekacauan &amp; Krisis</span>
+        <span class="yr">1637</span>
+      </div>
+      <h2>01. Tulip Mania: Satu Bunga Seharga Rumah</h2>
+      <p class="desc">Tangga harga buku besar Amsterdam 1637, crash zoom 5.200 gulden, ruang lelang Haarlem yang miring, sampai grafik jatuh 99%.</p>
+      <div class="grammar">
+        <div class="g-row">
+          <span class="g-label">Kamera (K-Codes)</span>
+          <div class="chips">
+            <span class="chip k-chip"><b>K28</b> Scroll Ladder</span>
+            <span class="chip k-chip"><b>K21</b> Crash Zoom</span>
+            <span class="chip k-chip"><b>K07</b> Roll</span>
+            <span class="chip k-chip"><b>K25</b> Impact</span>
+            <span class="chip k-chip"><b>K04</b> Tilt Down</span>
+          </div>
+        </div>
+        <div class="g-row">
+          <span class="g-label">Transisi (T-Codes)</span>
+          <div class="chips">
+            <span class="chip t-chip"><b>T20</b> Paper Tear</span>
+            <span class="chip t-chip"><b>T03</b> Smash Cut</span>
+            <span class="chip t-chip"><b>T13</b> Flash</span>
+            <span class="chip t-chip"><b>T01</b> Hard Cut</span>
+          </div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <span class="cta">Buka Preview 01</span>
+        <span class="file-tag">01_tulip_mania.html</span>
+      </div>
+    </a>
+
+    <a class="card c-apollo" href="02_apollo_11_code.html">
+      <div class="meta">
+        <span class="pill">Space &amp; Tech • Sains &amp; Teknis</span>
+        <span class="yr">1969</span>
+      </div>
+      <h2>02. Apollo 11: Kode Tulis Tangan Margaret Hamilton</h2>
+      <p class="desc">Blueprint Apollo Guidance Computer 72 KB, tumpukan kode cetak Margaret Hamilton, 3D tilt kartu berlubang, dan pendaratan 1969.</p>
+      <div class="grammar">
+        <div class="g-row">
+          <span class="g-label">Kamera (K-Codes)</span>
+          <div class="chips">
+            <span class="chip k-chip"><b>K16</b> Top-Down Blueprint</span>
+            <span class="chip k-chip"><b>K14</b> Z-Space Descent</span>
+            <span class="chip k-chip"><b>K15</b> 3D Tilt</span>
+            <span class="chip k-chip"><b>K10</b> Dolly 2.5D</span>
+            <span class="chip k-chip"><b>K02</b> Pull Out</span>
+          </div>
+        </div>
+        <div class="g-row">
+          <span class="g-label">Transisi (T-Codes)</span>
+          <div class="chips">
+            <span class="chip t-chip"><b>T37</b> Scale-Through</span>
+            <span class="chip t-chip"><b>T25</b> Linear Wipe</span>
+            <span class="chip t-chip"><b>T05</b> Match Cut</span>
+            <span class="chip t-chip"><b>T11</b> Dissolve</span>
+          </div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <span class="cta">Buka Preview 02</span>
+        <span class="file-tag">02_apollo_11_code.html</span>
+      </div>
+    </a>
+
+    <a class="card c-monalisa" href="03_mona_lisa_heist.html">
+      <div class="meta">
+        <span class="pill">Crime &amp; Mystery • Ketegangan</span>
+        <span class="yr">1911</span>
+      </div>
+      <h2>03. Pencurian Mona Lisa di Siang Bolong</h2>
+      <p class="desc">Empat kait kosong di Louvre, efek dolly zoom, rute pelarian peta Paris 1911, rack focus jam 28 jam, dan foto arsip.</p>
+      <div class="grammar">
+        <div class="g-row">
+          <span class="g-label">Kamera (K-Codes)</span>
+          <div class="chips">
+            <span class="chip k-chip"><b>K01</b> Slow Push In</span>
+            <span class="chip k-chip"><b>K18</b> Dolly Zoom (Vertigo)</span>
+            <span class="chip k-chip"><b>K27</b> Path Follow Map</span>
+            <span class="chip k-chip"><b>K19</b> Rack Focus</span>
+            <span class="chip k-chip"><b>K06</b> Ken Burns</span>
+          </div>
+        </div>
+        <div class="g-row">
+          <span class="g-label">Transisi (T-Codes)</span>
+          <div class="chips">
+            <span class="chip t-chip"><b>T03</b> Smash Cut</span>
+            <span class="chip t-chip"><b>T12</b> Dip to Black</span>
+            <span class="chip t-chip"><b>T27</b> Clock Wipe</span>
+            <span class="chip t-chip"><b>T26</b> Iris Wipe</span>
+          </div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <span class="cta">Buka Preview 03</span>
+        <span class="file-tag">03_mona_lisa_heist.html</span>
+      </div>
+    </a>
+
+    <a class="card c-blockbuster" href="04_blockbuster_netflix.html">
+      <div class="meta">
+        <span class="pill">Business • Energik &amp; VHS</span>
+        <span class="yr">2000</span>
+      </div>
+      <h2>04. Rapat $50 Juta: Blockbuster vs Netflix</h2>
+      <p class="desc">Kaset VHS Dallas 2000, crash zoom tawaran $50 juta, whip pan denda telat vs pos, grafik balapan 2000 sampai bangkrut 2010.</p>
+      <div class="grammar">
+        <div class="g-row">
+          <span class="g-label">Kamera (K-Codes)</span>
+          <div class="chips">
+            <span class="chip k-chip"><b>K05</b> Drift</span>
+            <span class="chip k-chip"><b>K21</b> Crash Zoom</span>
+            <span class="chip k-chip"><b>K08</b> Whip Pan</span>
+            <span class="chip k-chip"><b>K03</b> Timeline Pan</span>
+            <span class="chip k-chip"><b>K25</b> Impact</span>
+          </div>
+        </div>
+        <div class="g-row">
+          <span class="g-label">Transisi (T-Codes)</span>
+          <div class="chips">
+            <span class="chip t-chip"><b>T36</b> VHS Static</span>
+            <span class="chip t-chip"><b>T16</b> Whip Pan</span>
+            <span class="chip t-chip"><b>T29</b> Slice Blinds</span>
+            <span class="chip t-chip"><b>T34</b> RGB Split</span>
+          </div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <span class="cta">Buka Preview 04</span>
+        <span class="file-tag">04_blockbuster_netflix.html</span>
+      </div>
+    </a>
+
+    <a class="card c-voyager" href="05_voyager_golden_record.html">
+      <div class="meta">
+        <span class="pill">Cosmos &amp; Bio • Reflektif</span>
+        <span class="yr">1977</span>
+      </div>
+      <h2>05. Voyager Golden Record: Pesan di Luar Tata Surya</h2>
+      <p class="desc">Crane-up piringan emas 1977, fly-through alur 55 bahasa dan musik, orbit peta 14 pulsar, hingga jarak 15 miliar mil dari Bumi.</p>
+      <div class="grammar">
+        <div class="g-row">
+          <span class="g-label">Kamera (K-Codes)</span>
+          <div class="chips">
+            <span class="chip k-chip"><b>K17</b> Crane Up 2.5D</span>
+            <span class="chip k-chip"><b>K12</b> Fly-Through</span>
+            <span class="chip k-chip"><b>K11</b> Orbit 2.5D</span>
+            <span class="chip k-chip"><b>K02</b> Pull Out</span>
+            <span class="chip k-chip"><b>K24</b> Breathing</span>
+          </div>
+        </div>
+        <div class="g-row">
+          <span class="g-label">Transisi (T-Codes)</span>
+          <div class="chips">
+            <span class="chip t-chip"><b>T23</b> Film Burn</span>
+            <span class="chip t-chip"><b>T31</b> Light Leak</span>
+            <span class="chip t-chip"><b>T30</b> Defocus Blur</span>
+            <span class="chip t-chip"><b>T14</b> Additive Dissolve</span>
+          </div>
+        </div>
+      </div>
+      <div class="cta-row">
+        <span class="cta">Buka Preview 05</span>
+        <span class="file-tag">05_voyager_golden_record.html</span>
+      </div>
+    </a>
+  </div>
+
+  <div class="note">
+    <div>
+      <strong>Buka langsung via <code>file:///</code>:</strong> Semua 5 demo memuat <code>editorial_engine.js</code> lokal sehingga dapat langsung dibuka lewat klik-ganda tanpa server tambahan (<code>open_showcase.bat</code> opsional).
+    </div>
+  </div>
+</div>
+</body>
+</html>

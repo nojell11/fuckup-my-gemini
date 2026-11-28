@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="stylesheet" href="preview.css" /></head><body>
+<script src="editorial_engine.js"></script>
+<script>
+const {
+  W, H, clamp01, easeOut, easeOutQuart, easeIn, easeInOut,
+  lerp, seeded, withCam, drawCover, mountEditorialPreview
+} = window.EM;
+
+// ============================================================================
+// PRE-BAKED COSMIC SPRITES & MULTI-PLANE STARFIELDS (ZERO per-frame ctx.filter)
+// ============================================================================
+function makeRadialSprite(size, stops) {
+  const cv = document.createElement('canvas');
+  cv.width = size; cv.height = size;
+  const cx = cv.getContext('2d');
+  const r = size / 2;
+  const g = cx.createRadialGradient(r, r, 0, r, r, r);
+  stops.forEach(([pos, col]) => g.addColorStop(pos, col));
+  cx.fillStyle = g;
+  cx.fillRect(0, 0, size, size);
+  return cv;
+}
+
+function makeBokehRingSprite(size) {
+  const cv = document.createElement('canvas');
+  cv.width = size; cv.height = size;
+  const cx = cv.getContext('2d');
+  const r = size / 2;
+  const g = cx.createRadialGradient(r, r, r * 0.18, r, r, r);
+  g.addColorStop(0.00, 'rgba(254, 240, 138, 0.03)');
+  g.addColorStop(0.55, 'rgba(251, 191, 36, 0.08)');
+  g.addColorStop(0.76, 'rgba(253, 224, 71, 0.34)');
+  g.addColorStop(0.86, 'rgba(255, 251, 235, 0.42)');
+  g.addColorStop(0.93, 'rgba(245, 158, 11, 0.16)');
+  g.addColorStop(1.00, 'rgba(245, 158, 11, 0)');
+  cx.fillStyle = g;
+  cx.fillRect(0, 0, size, size);
+  return cv;
+}
+
+const SPRITE_GOLD_GLOW = makeRadialSprite(256, [
+  [0.00, 'rgba(255, 251, 235, 0.95)'],
+  [0.16, 'rgba(253, 224, 71, 0.58)'],
+  [0.45, 'rgba(217, 119, 6, 0.18)'],
+  [1.00, 'rgba(217, 119, 6, 0)']
+]);
+
+const SPRITE_BLUE_GLOW = makeRadialSprite(256, [
+  [0.00, 'rgba(240, 249, 255, 0.98)'],
+  [0.14, 'rgba(125, 211, 252, 0.72)'],
+  [0.42, 'rgba(56, 189, 248, 0.22)'],
+  [1.00, 'rgba(14, 165, 233, 0)']
+]);
+
+const SPRITE_BOKEH_RING = makeBokehRingSprite(256);
+
+const SPRITE_BOKEH_SOFT = makeRadialSprite(256, [
+  [0.00, 'rgba(254, 243, 199, 0.26)'],
+  [0.52, 'rgba(250, 204, 21, 0.14)'],
+  [0.82, 'rgba(217, 119, 6, 0.04)'],
+  [1.00, 'rgba(217, 119, 6, 0)']
+]);
+
+function generateStarLayer(count, seedBase, rMin, rMax, aMin, aMax) {
+  const arr = [];
+  for (let i = 0; i < count; i++) {
+    const s = seedBase + i * 13.37;
+    const tintRoll = seeded(s + 4.1);
+    let col = '#F8F4EC';
+    if (tintRoll < 0.28) col = '#FDE68A';
+    else if (tintRoll < 0.44) col = '#BAE6FD';
+    else if (tintRoll < 0.56) col = '#FED7AA';
+    arr.push({
+      x: lerp(-650, W + 650, seeded(s + 0.7)),
+      y: lerp(-950, H + 950, seeded(s + 1.9)),
+      r: lerp(rMin, rMax, Math.pow(seeded(s + 2.3), 1.8)),
+      alpha: lerp(aMin, aMax, seeded(s + 3.1)),
+      phase: seeded(s + 5.7) * Math.PI * 2,
+      speed: lerp(0.8, 2.6, seeded(s + 6.9)),
+      col,
+      sparkle: seeded(s + 8.3) > 0.93
+    });
+  }
+  return arr;
+}
+
+const STARS_FAR  = generateStarLayer(220, 101, 0.7, 1.9, 0.22, 0.65);
+const STARS_MID  = generateStarLayer(135, 407, 1.1, 2.7, 0.32, 0.82);
+const STARS_NEAR = generateStarLayer(64,  809, 1.5, 3.6, 0.42, 0.96);
+
+const BOKEH_FIELD = Array.from({ length: 14 }, (_, i) => ({
+  x: lerp(-120, W + 120, seeded(910 + i * 7.1)),
+  y: lerp(80, H - 80, seeded(950 + i * 11.3)),
+  size: lerp(110, 290, seeded(990 + i * 5.7)),
+  alpha: lerp(0.18, 0.44, seeded(1030 + i * 3.9)),
+  speedX: lerp(-24, 24, seeded(1070 + i * 6.3)),
+  speedY: lerp(-36, -12, seeded(1110 + i * 4.7)),
+  isRing: seeded(1150 + i * 9.1) > 0.34
+}));
+
+// 14 galactic pulsar rays radiating outward with binary frequency hash ticks
+const PULSAR_RAYS = Array.from({ length: 14 }, (_, i) => {
+  const baseAng = (i / 14) * Math.PI * 2 - Math.PI * 0.56;
+  const jitter = (seeded(200 + i * 9.7) - 0.5) * 0.22;
+  const ang = baseAng + jitter;
+  const len = lerp(390, 680, seeded(300 + i * 13.1));
+  const ticks = [];
+  const tickCount = 6 + Math.floor(seeded(400 + i * 5.3) * 7);
+  for (let k = 0; k < tickCount; k++) {
+    const frac = lerp(0.50, 0.92, (k + 0.5) / tickCount);
+    ticks.push({
+      frac,
+      isOne: seeded(500 + i * 31 + k * 7.7) > 0.42,
+      size: lerp(7, 16, seeded(600 + i * 19 + k * 3.3))
+    });
+  }
+  return {
+    ang,
+    len,
+    ticks,
+    pulseFreq: lerp(1.2, 3.4, seeded(700 + i * 11.1)),
+    phase: seeded(750 + i * 4.3) * Math.PI * 2
+  };
+});
+
+// ============================================================================
+// DRAWING HELPERS (DEEP SPACE & ARCHIVAL GOLD)
+// ============================================================================
+function drawTrackedText(ctx, text, x, y, tracking = 4, align = 'center') {
+  const chars = Array.from(text);
+  const widths = chars.map(ch => ctx.measureText(ch).width);
+  const totalW = widths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, chars.length - 1);
+  let curX = align === 'center' ? x - totalW / 2 : (align === 'right' ? x - totalW : x);
+  const prevAlign = ctx.textAlign;
+  ctx.textAlign = 'left';
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], curX, y);
+    curX += widths[i] + tracking;
+  }
+  ctx.textAlign = prevAlign;
+}
+
+function drawSpaceVoid(ctx, IMG, warmShift = 0) {
+  const g = ctx.createLinearGradient(0, -500, 0, H + 500);
+  g.addColorStop(0.00, '#02040A');
+  g.addColorStop(0.45, '#070B16');
+  g.addColorStop(0.78, '#0B0F1A');
+  g.addColorStop(1.00, '#03050B');
+  ctx.fillStyle = g;
+  ctx.fillRect(-750, -950, W + 1500, H + 1900);
+
+  // Subtle archival deep-space nebula haze
+  const neb = ctx.createRadialGradient(W * 0.5 + warmShift, H * 0.44, 60, W * 0.5, H * 0.5, 1180);
+  neb.addColorStop(0.0, 'rgba(180, 130, 52, 0.11)');
+  neb.addColorStop(0.42, 'rgba(42, 62, 110, 0.09)');
+  neb.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = neb;
+  ctx.fillRect(-750, -950, W + 1500, H + 1900);
+
+  if (IMG.texPaper && IMG.texPaper.complete) {
+    drawCover(ctx, IMG.texPaper, 0, 0, 1.55, 0.045);
+  }
+}
+
+function drawStarLayer(ctx, stars, time, alphaScale = 1.0) {
+  ctx.save();
+  for (let i = 0; i < stars.length; i++) {
+    const s = stars[i];
+    const tw = 0.62 + 0.38 * Math.sin(time * s.speed + s.phase);
+    const a = s.alpha * tw * alphaScale;
+    if (a <= 0.01) continue;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = s.col;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+    if (s.sparkle && tw > 0.78) {
+      const sp = s.r * 3.8 * tw;
+      ctx.globalAlpha = a * 0.48;
+      ctx.strokeStyle = s.col;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(s.x - sp, s.y); ctx.lineTo(s.x + sp, s.y);
+      ctx.moveTo(s.x, s.y - sp); ctx.lineTo(s.x, s.y + sp);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawGoldenDisc(ctx, IMG, cx, cy, radius, rotAngle, opts = {}) {
+  const {
+    glowAlpha = 0.45,
+    glowScale = 2.65,
+    specularShift = null,
+    specularAlpha = 0.32,
+    horizonRim = false,
+    alpha = 1.0
+  } = opts;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Ambient gold glow behind disc
+  if (glowAlpha > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = alpha * glowAlpha;
+    const gs = radius * glowScale;
+    ctx.drawImage(SPRITE_GOLD_GLOW, cx - gs, cy - gs, gs * 2, gs * 2);
+    ctx.restore();
+  }
+
+  // Crisp etched Golden Record
+  if (IMG.voyager && IMG.voyager.complete && IMG.voyager.naturalWidth) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotAngle);
+    ctx.drawImage(IMG.voyager, -radius, -radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+
+  // Sweeping metallic specular sheen clipped cleanly to disc
+  if (specularShift !== null) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.985, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.42 + specularShift * 0.26);
+    const sx = specularShift * radius * 1.45;
+    const sg = ctx.createLinearGradient(sx - radius * 0.48, 0, sx + radius * 0.48, 0);
+    sg.addColorStop(0.00, 'rgba(255, 251, 235, 0)');
+    sg.addColorStop(0.42, `rgba(254, 243, 199, ${(specularAlpha * 0.65).toFixed(3)})`);
+    sg.addColorStop(0.50, `rgba(255, 255, 250, ${specularAlpha.toFixed(3)})`);
+    sg.addColorStop(0.58, `rgba(253, 224, 71, ${(specularAlpha * 0.55).toFixed(3)})`);
+    sg.addColorStop(1.00, 'rgba(253, 224, 71, 0)');
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = sg;
+    ctx.fillRect(-radius * 1.6, -radius * 1.6, radius * 3.2, radius * 3.2);
+    ctx.restore();
+  }
+
+  // Warm upper-rim highlight
+  if (horizonRim) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.52)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.992, -Math.PI * 0.82, -Math.PI * 0.18);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawArchivalLayerPlate(ctx, uLocal, time, cfg) {
+  // uLocal in [0, 1]: approaches from deep Z, focuses crisply at 0.45, expands & dissolves past lens
+  if (uLocal <= 0 || uLocal >= 1) return;
+
+  const scale = 0.44 + Math.pow(uLocal, 1.55) * 2.05;
+  const fadeIn  = easeOut(clamp01(uLocal / 0.24));
+  const fadeOut = 1 - easeIn(clamp01((uLocal - 0.64) / 0.36));
+  const alpha = fadeIn * fadeOut;
+  if (alpha <= 0.01) return;
+
+  const driftY = lerp(80, -110, uLocal) + (cfg.yOff || 0);
+  const driftX = (cfg.xOff || 0) * lerp(0.5, 1.35, uLocal);
+
+  ctx.save();
+  ctx.translate(W / 2 + driftX, H * 0.48 + driftY);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = alpha;
+
+  const pw = 870, ph = 390;
+
+  // Soft warm ambient halo behind translucent archival plate
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = alpha * 0.32;
+  ctx.drawImage(SPRITE_GOLD_GLOW, -520, -290, 1040, 580);
+  ctx.restore();
+
+  // Translucent dark-gold archival plate
+  const pg = ctx.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
+  pg.addColorStop(0, 'rgba(12, 15, 24, 0.68)');
+  pg.addColorStop(0.5, 'rgba(22, 18, 12, 0.56)');
+  pg.addColorStop(1, 'rgba(10, 13, 22, 0.72)');
+  ctx.fillStyle = pg;
+  ctx.fillRect(-pw / 2, -ph / 2, pw, ph);
+
+  // Delicate etched gold border & corner registration marks
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(-pw / 2, -ph / 2, pw, ph);
+
+  const cLen = 22;
+  ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+  ctx.lineWidth = 2.4;
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
+    const bx = sx * pw / 2, by = sy * ph / 2;
+    ctx.beginPath();
+    ctx.moveTo(bx - sx * cLen, by); ctx.lineTo(bx, by); ctx.lineTo(bx, by - sy * cLen);
+    ctx.stroke();
+  });
+
+  // Subtle decorative audio/groove motif unique to each archival layer
+  ctx.save();
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.28)';
+  ctx.lineWidth = 1.8;
+  if (cfg.motif === 'voice') {
+    for (let i = -18; i <= 18; i++) {
+      const env = Math.cos((i / 18) * Math.PI * 0.5);
+      const h = (12 + 34 * env * (0.45 + 0.55 * Math.abs(Math.sin(i * 0.72 + time * 2.8))));
+      ctx.beginPath();
+      ctx.moveTo(i * 15, -72 - h * 0.5);
+      ctx.lineTo(i * 15, -72 + h * 0.5);
+      ctx.stroke();
+    }
+  } else if (cfg.motif === 'music') {
+    for (let l = -2; l <= 2; l++) {
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.14)';
+      ctx.beginPath(); ctx.moveTo(-340, -72 + l * 10); ctx.lineTo(340, -72 + l * 10); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let x = -340; x <= 340; x += 10) {
+      const env = Math.cos((x / 340) * Math.PI * 0.5);
+      const y = -72 + Math.sin(x * 0.032 - time * 3.1) * 20 * env;
+      if (x === -340) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  } else if (cfg.motif === 'heartbeat') {
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.68)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let x = -340; x <= 340; x += 6) {
+      const cycle = ((x + 340 - time * 140) % 240 + 240) % 240;
+      let y = 0;
+      if (cycle > 96 && cycle < 110) y = -10 * Math.sin(((cycle - 96) / 14) * Math.PI);
+      else if (cycle >= 116 && cycle < 126) y = 14 * Math.sin(((cycle - 116) / 10) * Math.PI);
+      else if (cycle >= 126 && cycle < 140) y = -44 * Math.sin(((cycle - 126) / 14) * Math.PI);
+      else if (cycle >= 140 && cycle < 152) y = 20 * Math.sin(((cycle - 140) / 12) * Math.PI);
+      else if (cycle >= 166 && cycle < 194) y = -13 * Math.sin(((cycle - 166) / 28) * Math.PI);
+      const env = Math.cos((x / 340) * Math.PI * 0.5);
+      if (x === -340) ctx.moveTo(x, -72 + y * env); else ctx.lineTo(x, -72 + y * env);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Archival Track Index
+  ctx.fillStyle = 'rgba(253, 224, 71, 0.80)';
+  ctx.font = '600 22px Consolas, "Courier New", monospace';
+  ctx.textBaseline = 'middle';
+  drawTrackedText(ctx, cfg.kicker, 0, -138, 4.5, 'center');
+
+  // Hero Layer Headline
+  ctx.fillStyle = '#FDFBF7';
+  ctx.font = `700 ${cfg.titleSize || 62}px Georgia, "Times New Roman", serif`;
+  ctx.shadowColor = 'rgba(250, 204, 21, 0.30)';
+  ctx.shadowBlur = 24;
+  drawTrackedText(ctx, cfg.title, 0, 28, cfg.tracking || 4, 'center');
+  ctx.shadowBlur = 0;
+
+  // Delicate divider line
+  ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(-140, 82); ctx.lineTo(140, 82); ctx.stroke();
+
+  // Concrete archival sub-caption
+  ctx.fillStyle = 'rgba(226, 220, 208, 0.86)';
+  ctx.font = 'italic 26px Georgia, "Times New Roman", serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(cfg.sub, 0, 130);
+
+  ctx.restore();
+}
+
+// ============================================================================
+// SCENE TIMELINE (23.0s - REFLEKTIF, NOSTALGIA & PERJALANAN KOSMIK)
+// ============================================================================
+const SCENES = [
+  {
+    id: 0, start: 0.0, dur: 4.6,
+    name: '01 Golden Horizon (K17 Crane)',
+    camLabel: 'K17 Crane Up 2.5D (Pedestal Lift)',
+    trans: null, transDur: 0, sfx: null,
+    narration: 'Agustus dan September 1977, NASA memasang piringan tembaga berlapis emas di badan Voyager.'
+  },
+  {
+    id: 1, start: 4.6, dur: 5.0,
+    name: '02 Inside Grooves (K12 Fly)',
+    camLabel: 'K12 Fly-Through (Multi-Layer)',
+    trans: 'T23_filmBurn', transDur: 0.50, sfx: 'whoosh',
+    narration: 'Di dalam alurnya tersimpan 90 menit musik, detak jantung Ann Druyan, dan salam 55 bahasa, termasuk Indonesia.'
+  },
+  {
+    id: 2, start: 9.6, dur: 5.0,
+    name: '03 Pulsar Address (K11 Orbit)',
+    camLabel: 'K11 Orbit / Arc Shot 2.5D',
+    trans: 'T31_lightLeak', transDur: 0.50, sfx: 'pop',
+    narration: 'Di sampulnya terukir peta 14 pulsar, petunjuk lokasi Bumi jika suatu hari ada yang menemukannya.'
+  },
+  {
+    id: 3, start: 14.6, dur: 4.4,
+    name: '04 15B Miles Solitude (K02)',
+    camLabel: 'K02 Pull Out (Cosmic Solitude)',
+    trans: 'T30_defocusBlur', transDur: 0.52, sfx: 'boom',
+    narration: 'Sekarang Voyager 1 berjarak lebih dari 15 miliar mil. Sinyal radionya butuh 22 jam untuk sampai ke sini.'
+  },
+  {
+    id: 4, start: 19.0, dur: 4.0,
+    name: '05 Still Sailing (K24 Float)',
+    camLabel: 'K24 Floating / Breathing Camera',
+    trans: 'T14_additiveDissolve', transDur: 0.55, sfx: 'paper',
+    narration: 'Carl Sagan menyebutnya botol yang dilempar ke samudra kosmik. Hingga hari ini, piringan itu masih melaju.'
+  }
+];
+
+mountEditorialPreview({
+  title: '05. Voyager Golden Record (1977): Piringan Emas di Luar Tata Surya',
+  presetBadge: 'SCIENCE & COSMOS • ARCHIVAL GOLD',
+  moodLabel: 'SUASANA: REFLEKTIF & KOSMIK • K17 / K12 / K11 / K02 / K24 • T23 / T31 / T30 / T14',
+  summary: 'Piringan tembaga berlapis emas Voyager 1 (1977): terbit dari tepian logam (K17 Crane Up), masuk ke alur 55 bahasa dan musik (K12 Fly-Through), mengorbit peta 14 pulsar penunjuk Bumi (K11 Orbit), menjauh hingga 15,4 miliar mil (K02 Pull Out), sampai kutipan Carl Sagan (K24 Float).',
+  scenes: SCENES,
+  defaultBgm: 'assets/bgm_4_calm.mp3',
+  lightScenes: [],
+  extraAssets: { voyager: 'assets/voyager_cutout.png' },
+
+  renderScene(ctx, id, p, time, IMG, CACHE, HT, localT) {
+    const cam = { x: 0, y: 0, zoom: 1.0, roll: 0 };
+
+    // ========================================================================
+    // SCENE 0 (0.0-4.6s): 01 Golden Horizon - K17 Crane Up 2.5D (Pedestal Lift)
+    // ========================================================================
+    if (id === 0) {
+      const u = clamp01(localT / 4.6);
+      const lift = easeInOut(clamp01(u / 0.88));
+      const settle = easeOutQuart(u);
+
+      // Start tight & low on etched golden arc at bottom; pedestal/crane smoothly upward
+      cam.y = lerp(-695, -18, lift);
+      cam.zoom = lerp(1.56, 1.00, lift);
+      cam.x = Math.sin(u * Math.PI) * -14;
+
+      // Deep cosmos + Starfield Plane 1 (depth 0.25x)
+      withCam(ctx, cam, 0.25, () => {
+        drawSpaceVoid(ctx, IMG, lerp(-60, 40, u));
+        drawStarLayer(ctx, STARS_FAR, time, 0.85);
+      });
+
+      // Starfield Plane 2 (depth 0.55x) + subtle horizon glow
+      withCam(ctx, cam, 0.55, () => {
+        drawStarLayer(ctx, STARS_MID, time, 0.92);
+        const hGlow = ctx.createRadialGradient(W / 2, 1020, 120, W / 2, 1020, 740);
+        hGlow.addColorStop(0.0, 'rgba(250, 204, 21, 0.18)');
+        hGlow.addColorStop(0.55, 'rgba(180, 110, 20, 0.06)');
+        hGlow.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = hGlow;
+        ctx.fillRect(-400, 100, W + 800, 1800);
+      });
+
+      // Hero Plane (depth 1.0x): full spinning Golden Record + Starfield Plane 3 + Quiet Label
+      withCam(ctx, cam, 1.00, () => {
+        drawStarLayer(ctx, STARS_NEAR, time, 0.85);
+
+        // Delicate orbital compass hairlines behind the record
+        const ringAlpha = easeOut(clamp01((u - 0.22) / 0.45)) * 0.28;
+        if (ringAlpha > 0.01) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(253, 224, 71, ${ringAlpha.toFixed(3)})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(W / 2, 975, 438, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([4, 14]);
+          ctx.beginPath(); ctx.arc(W / 2, 975, 488, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // Spinning 24k brushed gold etched disc
+        drawGoldenDisc(ctx, IMG, W / 2, 975, 388, time * 0.16, {
+          glowAlpha: lerp(0.52, 0.36, settle),
+          glowScale: 2.55,
+          specularShift: lerp(-0.55, 0.48, u),
+          specularAlpha: 0.28,
+          horizonRim: true
+        });
+
+        // Quiet archival label hovering above the rising golden horizon
+        const lblIn = lerp(0.78, 1.0, easeOut(clamp01(u / 0.35)));
+        ctx.save();
+        ctx.globalAlpha = lblIn;
+        ctx.textBaseline = 'middle';
+
+        const ruleW = 96 * lblIn;
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.52)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 - ruleW - 16, 330); ctx.lineTo(W / 2 - 16, 330);
+        ctx.moveTo(W / 2 + 16, 330); ctx.lineTo(W / 2 + ruleW + 16, 330);
+        ctx.stroke();
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath();
+        ctx.moveTo(W / 2, 323); ctx.lineTo(W / 2 + 6, 330);
+        ctx.lineTo(W / 2, 337); ctx.lineTo(W / 2 - 6, 330);
+        ctx.closePath(); ctx.fill();
+
+        // Primary quiet label: VOYAGER 1 • 1977
+        ctx.fillStyle = '#FDFBF5';
+        ctx.font = '600 34px Georgia, "Times New Roman", serif';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.72)'; ctx.shadowBlur = 18;
+        drawTrackedText(ctx, 'VOYAGER 1  •  1977', W / 2, 392, 7, 'center');
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = 'rgba(226, 216, 196, 0.68)';
+        ctx.font = '500 18px Consolas, "Courier New", monospace';
+        drawTrackedText(ctx, 'GOLDEN PHONOGRAPH RECORD  •  NASA / JPL', W / 2, 444, 3.5, 'center');
+        ctx.restore();
+
+        // Concrete artifact caption uncovered as camera completes crane up
+        const capIn = easeOut(clamp01((u - 0.52) / 0.34));
+        if (capIn > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = capIn * 0.92;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#F1ECE1';
+          ctx.font = 'italic 36px Georgia, "Times New Roman", serif';
+          ctx.fillText('Piringan tembaga berlapis emas 30 cm, diluncurkan 1977.', W / 2, 1555 + (1 - capIn) * 20);
+          ctx.restore();
+        }
+      });
+    }
+
+    // ========================================================================
+    // SCENE 1 (4.6-9.6s): 02 Inside Grooves - K12 Fly-Through (Multi-Layer)
+    // ========================================================================
+    else if (id === 1) {
+      const u = clamp01(localT / 5.0);
+
+      // Gentle weightless Z-axis fly-through forward motion
+      cam.zoom = lerp(1.00, 1.24, u);
+      cam.x = Math.sin(u * Math.PI * 1.4) * 32;
+      cam.y = lerp(24, -34, u);
+      cam.roll = Math.sin(u * Math.PI) * 0.012;
+
+      // Deep starfield & warm golden analog groove atmosphere (depth 0.25x)
+      withCam(ctx, cam, 0.25, () => {
+        drawSpaceVoid(ctx, IMG, 80);
+        drawStarLayer(ctx, STARS_FAR, time, 0.72);
+
+        // Pre-baked soft blurred Voyager disc glowing deeply behind the grooves (ZERO ctx.filter!)
+        if (CACHE.voyager_blur) {
+          ctx.save();
+          ctx.translate(W / 2, H * 0.52);
+          ctx.rotate(time * 0.11);
+          ctx.globalAlpha = 0.26;
+          ctx.drawImage(CACHE.voyager_blur, -680, -680, 1360, 1360);
+          ctx.restore();
+        }
+      });
+
+      // Concentric glowing vinyl groove tunnel expanding subtly as camera flies through (depth 0.55x)
+      withCam(ctx, cam, 0.55, () => {
+        drawStarLayer(ctx, STARS_MID, time, 0.78);
+        ctx.save();
+        ctx.translate(W / 2, H * 0.50);
+        for (let i = 0; i < 16; i++) {
+          const cycle = ((i / 16) + u * 0.55) % 1;
+          const r = 120 + Math.pow(cycle, 1.75) * 1080;
+          const a = Math.sin(cycle * Math.PI) * 0.24;
+          ctx.strokeStyle = `rgba(251, 191, 36, ${a.toFixed(3)})`;
+          ctx.lineWidth = lerp(1.0, 2.8, cycle);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+
+      // 3 Floating Translucent Archival Z-Layers gliding cleanly past the lens (depth 1.0x)
+      withCam(ctx, cam, 1.00, () => {
+        const layers = [
+          {
+            start: -0.04, end: 0.44,
+            kicker: 'GROOVE 01  •  VOICES OF EARTH',
+            title: '55 LANGUAGES',
+            titleSize: 70, tracking: 6,
+            sub: 'Akkadian kuno hingga bahasa Indonesia: "Selamat malam"',
+            motif: 'voice', xOff: -18, yOff: 12
+          },
+          {
+            start: 0.26, end: 0.74,
+            kicker: 'GROOVE 02  •  90 MINUTES OF SOUND',
+            title: 'BACH • MOZART • CHUCK BERRY',
+            titleSize: 40, tracking: 2.5,
+            sub: 'Brandenburg Concertos, Queen of the Night & Johnny B. Goode',
+            motif: 'music', xOff: 16, yOff: -6
+          },
+          {
+            start: 0.54, end: 1.06,
+            kicker: 'GROOVE 03  •  HUMAN PRESENCE',
+            title: 'ONE HUMAN HEARTBEAT',
+            titleSize: 52, tracking: 4,
+            sub: 'Detak jantung & rekaman EEG Ann Druyan, Juni 1977',
+            motif: 'heartbeat', xOff: -10, yOff: 8
+          }
+        ];
+
+        for (let i = 0; i < layers.length; i++) {
+          const L = layers[i];
+          const uLocal = (u - L.start) / (L.end - L.start);
+          drawArchivalLayerPlate(ctx, uLocal, time, L);
+        }
+
+        // Quiet archival section index at top inside camera space
+        const hdrA = easeOut(clamp01(u / 0.18)) * (1 - easeIn(clamp01((u - 0.88) / 0.12)));
+        ctx.save();
+        ctx.globalAlpha = hdrA * 0.65;
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = '500 20px Consolas, "Courier New", monospace';
+        ctx.textBaseline = 'middle';
+        drawTrackedText(ctx, 'INSIDE THE ETCHED GROOVES  •  SIDE A', W / 2, 195, 5, 'center');
+        ctx.restore();
+      });
+
+      // Foreground Parallax (depth 1.38x): Soft warm gold bokeh rings gliding past the lens
+      withCam(ctx, cam, 1.38, () => {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = 0; i < BOKEH_FIELD.length; i++) {
+          const b = BOKEH_FIELD[i];
+          const bx = b.x + b.speedX * localT;
+          const by = ((b.y + b.speedY * localT + H + 300) % (H + 400)) - 200;
+          const pulse = 0.82 + 0.18 * Math.sin(time * 1.4 + i);
+          ctx.globalAlpha = b.alpha * pulse;
+          const sp = b.isRing ? SPRITE_BOKEH_RING : SPRITE_BOKEH_SOFT;
+          ctx.drawImage(sp, bx - b.size / 2, by - b.size / 2, b.size, b.size);
+        }
+        ctx.restore();
+      });
+    }
+
+    // ========================================================================
+    // SCENE 2 (9.6-14.6s): 03 Pulsar Address - K11 Orbit / Arc Shot 2.5D
+    // ========================================================================
+    else if (id === 2) {
+      const u = clamp01(localT / 5.0);
+      const orbitAng = lerp(-0.56, 0.56, easeInOut(u));
+
+      // K11 Orbit / Arc Shot: curved lateral + vertical arc + slight orbital bank
+      cam.x = Math.sin(orbitAng) * 190;
+      cam.y = (1 - Math.cos(orbitAng)) * 140 - 38;
+      cam.zoom = 1.05 + Math.cos(orbitAng * 1.4) * 0.11;
+      cam.roll = Math.sin(orbitAng) * 0.026;
+
+      // Deep starfield plane (depth 0.22x)
+      withCam(ctx, cam, 0.22, () => {
+        drawSpaceVoid(ctx, IMG, Math.sin(orbitAng) * 120);
+        drawStarLayer(ctx, STARS_FAR, time, 0.88);
+      });
+
+      // Mid starfield + faint celestial coordinate rings (depth 0.52x)
+      withCam(ctx, cam, 0.52, () => {
+        drawStarLayer(ctx, STARS_MID, time, 0.90);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.12)';
+        ctx.lineWidth = 1.2;
+        [440, 580, 720].forEach(rad => {
+          ctx.beginPath(); ctx.arc(W / 2, 930, rad, 0, Math.PI * 2); ctx.stroke();
+        });
+        ctx.restore();
+      });
+
+      // Disc Plane (depth 1.00x): Spinning Golden Record with sweeping metallic specular band
+      withCam(ctx, cam, 1.00, () => {
+        const cx = W / 2, cy = 930;
+
+        drawGoldenDisc(ctx, IMG, cx, cy, 305, time * 0.20, {
+          glowAlpha: 0.44,
+          glowScale: 2.55,
+          specularShift: Math.sin(orbitAng * 1.45),
+          specularAlpha: 0.44,
+          horizonRim: false
+        });
+      });
+
+      // Foreground Telemetry Plane (depth 1.16x): 14 Glowing Galactic Pulsar Rays + EARTH Address
+      withCam(ctx, cam, 1.16, () => {
+        const cx = W / 2, cy = 930;
+
+        // 14 Galactic Pulsar Rays radiating outward with binary distance/period ticks
+        ctx.save();
+        for (let i = 0; i < PULSAR_RAYS.length; i++) {
+          const ray = PULSAR_RAYS[i];
+          const localGrow = easeOutQuart(clamp01((u - 0.04 - i * 0.018) / 0.36));
+          if (localGrow <= 0.01) continue;
+
+          const rStart = 316;
+          const rEnd = lerp(rStart, ray.len, localGrow);
+          const cosA = Math.cos(ray.ang), sinA = Math.sin(ray.ang);
+          const x1 = cx + cosA * rStart, y1 = cy + sinA * rStart;
+          const x2 = cx + cosA * rEnd,   y2 = cy + sinA * rEnd;
+
+          const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+          grad.addColorStop(0.0, 'rgba(253, 224, 71, 0.72)');
+          grad.addColorStop(0.7, 'rgba(250, 204, 21, 0.42)');
+          grad.addColorStop(1.0, 'rgba(254, 240, 138, 0.90)');
+
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+
+          // Subtle binary hash ticks perpendicular to each pulsar ray
+          const px = -sinA, py = cosA;
+          ctx.strokeStyle = 'rgba(254, 243, 199, 0.65)';
+          ctx.lineWidth = 1.5;
+          for (let k = 0; k < ray.ticks.length; k++) {
+            const tk = ray.ticks[k];
+            const dist = ray.len * tk.frac;
+            if (dist < rStart + 18 || dist > rEnd - 12) continue;
+            const tx = cx + cosA * dist, ty = cy + sinA * dist;
+            const half = tk.isOne ? tk.size * 0.65 : tk.size * 0.30;
+            ctx.beginPath();
+            ctx.moveTo(tx - px * half, ty - py * half);
+            ctx.lineTo(tx + px * half, ty + py * half);
+            ctx.stroke();
+          }
+
+          // Pulsing neutron-star beacon at tip of ray
+          const pulse = 0.55 + 0.45 * Math.sin(time * ray.pulseFreq * Math.PI + ray.phase);
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          ctx.globalAlpha = 0.72 * pulse * localGrow;
+          ctx.drawImage(SPRITE_GOLD_GLOW, x2 - 22, y2 - 22, 44, 44);
+          ctx.restore();
+          ctx.fillStyle = '#FFFBEB';
+          ctx.beginPath(); ctx.arc(x2, y2, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        // Luminous EARTH origin reticle & pointer pointing right to the center
+        const earthIn = easeOut(clamp01((u - 0.32) / 0.28));
+        if (earthIn > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = earthIn;
+
+          const ringR = 24 + Math.sin(time * 2.8) * 3;
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.88)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#E0F2FE';
+          ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+          const lx = cx + 220, ly = cy - 395;
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(cx + 16, cy - 22);
+          ctx.lineTo(cx + 135, ly);
+          ctx.lineTo(lx, ly);
+          ctx.stroke();
+
+          ctx.fillStyle = '#BAE6FD';
+          ctx.font = '700 28px Consolas, "Courier New", monospace';
+          ctx.textBaseline = 'middle';
+          drawTrackedText(ctx, 'EARTH', lx + 16, ly - 1, 6, 'left');
+
+          ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+          ctx.font = '500 17px Consolas, "Courier New", monospace';
+          drawTrackedText(ctx, 'SOL • ORIGIN', lx + 16, ly + 28, 3, 'left');
+          ctx.restore();
+        }
+
+        // Diegetic header & concrete caption
+        const txtIn = easeOut(clamp01((u - 0.12) / 0.28));
+        if (txtIn > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = txtIn;
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.82)';
+          ctx.font = '600 22px Consolas, "Courier New", monospace';
+          drawTrackedText(ctx, '14 GALACTIC PULSARS  •  BINARY MAP', W / 2, 245, 5, 'center');
+
+          ctx.fillStyle = '#F8F4EC';
+          ctx.font = 'italic 44px Georgia, "Times New Roman", serif';
+          ctx.textAlign = 'center';
+          ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 16;
+          ctx.fillText('Alamat pulang Bumi di Galaksi Bima Sakti.', W / 2, 1620 + (1 - txtIn) * 18);
+          ctx.restore();
+        }
+      });
+    }
+
+    // ========================================================================
+    // SCENE 3 (14.6-19.0s): 04 15B Miles Solitude - K02 Pull Out (Cosmic Solitude)
+    // ========================================================================
+    else if (id === 3) {
+      const u = clamp01(localT / 4.4);
+      const pull = easeOutQuart(u);
+
+      // K02 Pull Out: deep retreat into interstellar space
+      cam.zoom = lerp(1.66, 0.86, pull);
+      cam.y = lerp(-85, 42, easeInOut(u));
+      cam.x = lerp(24, -12, u);
+
+      // Deep background starfield (depth 0.20x)
+      withCam(ctx, cam, 0.20, () => {
+        drawSpaceVoid(ctx, IMG, -40);
+        drawStarLayer(ctx, STARS_FAR, time, 0.92);
+      });
+
+      // Mid starfield + faint diagonal sunbeam intersecting Pale Blue Dot (depth 0.50x)
+      withCam(ctx, cam, 0.50, () => {
+        drawStarLayer(ctx, STARS_MID, time, 0.86);
+
+        const beamIn = easeOut(clamp01((u - 0.16) / 0.45));
+        if (beamIn > 0.01) {
+          ctx.save();
+          ctx.translate(310, 1110);
+          ctx.rotate(-0.48);
+          const bg = ctx.createLinearGradient(-150, 0, 150, 0);
+          bg.addColorStop(0.0, 'rgba(254, 243, 199, 0)');
+          bg.addColorStop(0.45, `rgba(254, 243, 199, ${(0.055 * beamIn).toFixed(4)})`);
+          bg.addColorStop(0.55, `rgba(186, 230, 253, ${(0.065 * beamIn).toFixed(4)})`);
+          bg.addColorStop(1.0, 'rgba(186, 230, 253, 0)');
+          ctx.fillStyle = bg;
+          ctx.fillRect(-150, -1400, 300, 2800);
+          ctx.restore();
+        }
+      });
+
+      // Foreground Cosmic Plane (depth 1.00x): Shrinking Golden Record, Pale Blue Dot & Live Odometer
+      withCam(ctx, cam, 1.00, () => {
+        drawStarLayer(ctx, STARS_NEAR, time, 0.55);
+
+        const dotX = 315, dotY = 1090;
+        const voyX = lerp(W / 2, 760, easeInOut(clamp01(u / 0.82)));
+        const voyY = lerp(860, 625, easeInOut(clamp01(u / 0.82)));
+
+        // Faint curved interstellar trajectory linking Earth to Voyager 1
+        const pathIn = easeOut(clamp01((u - 0.20) / 0.48));
+        if (pathIn > 0.01) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(250, 204, 21, ${(0.34 * pathIn).toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 10]);
+          ctx.beginPath();
+          ctx.moveTo(dotX, dotY);
+          ctx.quadraticCurveTo(490, 760, voyX, voyY);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // Pale Blue Dot (Earth) emerging in lower-left space
+        const earthVis = easeOut(clamp01((u - 0.14) / 0.36));
+        if (earthVis > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = earthVis;
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          const bPulse = 0.85 + 0.15 * Math.sin(time * 2.1);
+          ctx.drawImage(SPRITE_BLUE_GLOW, dotX - 58 * bPulse, dotY - 58 * bPulse, 116 * bPulse, 116 * bPulse);
+          ctx.restore();
+
+          ctx.fillStyle = '#E0F2FE';
+          ctx.beginPath(); ctx.arc(dotX, dotY, 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.52)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(dotX, dotY, 17, 0, Math.PI * 2); ctx.stroke();
+
+          ctx.fillStyle = '#BAE6FD';
+          ctx.font = '600 19px Consolas, "Courier New", monospace';
+          ctx.textBaseline = 'middle';
+          drawTrackedText(ctx, 'PALE BLUE DOT', dotX, dotY + 42, 4, 'center');
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.62)';
+          ctx.font = '500 16px Consolas, "Courier New", monospace';
+          drawTrackedText(ctx, 'EARTH', dotX, dotY + 68, 4, 'center');
+          ctx.restore();
+        }
+
+        // Golden Record shrinking smoothly into a tiny luminous golden speck
+        const shrinkT = easeOutQuart(clamp01(u / 0.86));
+        const discRadius = lerp(215, 12, shrinkT);
+        drawGoldenDisc(ctx, IMG, voyX, voyY, discRadius, time * 0.24, {
+          glowAlpha: lerp(0.45, 0.92, shrinkT),
+          glowScale: lerp(2.5, 6.2, shrinkT),
+          specularShift: null
+        });
+
+        // Delicate reticle & label once Voyager becomes a golden speck in the void
+        const speckLbl = easeOut(clamp01((u - 0.34) / 0.32));
+        if (speckLbl > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = speckLbl;
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.56)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(voyX, voyY, 24, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#FDE68A';
+          ctx.font = '600 19px Consolas, "Courier New", monospace';
+          ctx.textBaseline = 'middle';
+          drawTrackedText(ctx, 'VOYAGER 1', voyX, voyY - 46, 4.5, 'center');
+          ctx.restore();
+        }
+
+        // Live Deep Space Network Telemetry Odometer: 15,400,000,000 MILES FROM HOME
+        const odoIn = easeOut(clamp01((u - 0.06) / 0.28));
+        if (odoIn > 0.01) {
+          const countU = easeOutQuart(clamp01(u / 0.82));
+          const milesNum = Math.round(lerp(15398740000, 15400000000, countU));
+          const milesStr = milesNum.toLocaleString('en-US');
+
+          ctx.save();
+          ctx.globalAlpha = odoIn;
+          ctx.textBaseline = 'middle';
+
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.72)';
+          ctx.font = '600 20px Consolas, "Courier New", monospace';
+          drawTrackedText(ctx, 'INTERSTELLAR SPACE  •  LIVE TELEMETRY', W / 2, 1345, 4.5, 'center');
+
+          ctx.fillStyle = '#FFFDF7';
+          ctx.font = '700 84px Consolas, "Courier New", monospace';
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.34)';
+          ctx.shadowBlur = 24;
+          ctx.textAlign = 'center';
+          ctx.fillText(milesStr, W / 2, 1435);
+          ctx.shadowBlur = 0;
+
+          ctx.fillStyle = '#FDE047';
+          ctx.font = '600 30px Georgia, "Times New Roman", serif';
+          drawTrackedText(ctx, 'MILES FROM HOME', W / 2, 1510, 10, 'center');
+
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.74)';
+          ctx.font = 'italic 28px Georgia, "Times New Roman", serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('22 jam perjalanan dengan kecepatan cahaya.', W / 2, 1575);
+          ctx.restore();
+        }
+      });
+    }
+
+    // ========================================================================
+    // SCENE 4 (19.0-23.0s): 05 Still Sailing - K24 Floating / Breathing Camera
+    // ========================================================================
+    else if (id === 4) {
+      const u = clamp01(localT / 4.0);
+
+      // K24 Floating / Breathing Camera: calm 0.3Hz breathing oscillation (1.00-1.02x)
+      const breath = 0.5 - 0.5 * Math.cos(localT * Math.PI * 2 * 0.30);
+      cam.zoom = 1.00 + breath * 0.02;
+      cam.x = Math.sin(localT * Math.PI * 2 * 0.14) * 14;
+      cam.y = Math.cos(localT * Math.PI * 2 * 0.20) * 10;
+      cam.roll = Math.sin(localT * Math.PI * 2 * 0.11) * 0.0055;
+
+      // Deep quiet starfield (depth 0.25x)
+      withCam(ctx, cam, 0.25, () => {
+        drawSpaceVoid(ctx, IMG, 0);
+        drawStarLayer(ctx, STARS_FAR, time, 0.92);
+      });
+
+      // Mid twinkling cosmos (depth 0.55x)
+      withCam(ctx, cam, 0.55, () => {
+        drawStarLayer(ctx, STARS_MID, time, 0.88);
+      });
+
+      // Foreground Quote & Slowly Rotating Gold Disc Rim (depth 1.00x)
+      withCam(ctx, cam, 1.00, () => {
+        drawStarLayer(ctx, STARS_NEAR, time, 0.62);
+
+        const rimGlow = ctx.createRadialGradient(W / 2, 1660, 80, W / 2, 1660, 760);
+        rimGlow.addColorStop(0.0, 'rgba(250, 204, 21, 0.26)');
+        rimGlow.addColorStop(0.5, 'rgba(217, 119, 6, 0.09)');
+        rimGlow.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = rimGlow;
+        ctx.fillRect(-200, 900, W + 400, 1200);
+
+        // Slowly rotating Golden Record rim framing the bottom horizon
+        drawGoldenDisc(ctx, IMG, W / 2, 1985, 620, time * 0.08, {
+          glowAlpha: 0.42,
+          glowScale: 2.05,
+          specularShift: Math.sin(localT * 0.55) * 0.38,
+          specularAlpha: 0.26,
+          horizonRim: true
+        });
+
+        // Carl Sagan's real quote (Murmurs of Earth, 1978) over the dark starfield
+        const line1In = easeOut(clamp01((u - 0.06) / 0.30));
+        const line2In = easeOut(clamp01((u - 0.22) / 0.32));
+        const attrIn  = easeOut(clamp01((u - 0.44) / 0.30));
+
+        if (line1In > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = line1In * 0.85;
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+          ctx.lineWidth = 1.3;
+          const rw = 88 * line1In;
+          ctx.beginPath();
+          ctx.moveTo(W / 2 - rw - 16, 610); ctx.lineTo(W / 2 - 16, 610);
+          ctx.moveTo(W / 2 + 16, 610); ctx.lineTo(W / 2 + rw + 16, 610);
+          ctx.stroke();
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.moveTo(W / 2, 602); ctx.lineTo(W / 2 + 7, 610);
+          ctx.lineTo(W / 2, 618); ctx.lineTo(W / 2 - 7, 610);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+
+        if (line1In > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = line1In;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#FCF9F2';
+          ctx.font = 'italic 400 76px Georgia, "Times New Roman", serif';
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.24)';
+          ctx.shadowBlur = 28;
+          ctx.fillText('"A bottle cast', W / 2, 745 + (1 - line1In) * 22);
+          ctx.restore();
+        }
+
+        if (line2In > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = line2In;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#FDE68A';
+          ctx.font = 'italic 400 76px Georgia, "Times New Roman", serif';
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.34)';
+          ctx.shadowBlur = 32;
+          ctx.fillText('into the cosmic ocean."', W / 2, 845 + (1 - line2In) * 22);
+          ctx.restore();
+        }
+
+        if (attrIn > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = attrIn;
+          ctx.textBaseline = 'middle';
+
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.36)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(W / 2 - 70 * attrIn, 945);
+          ctx.lineTo(W / 2 + 70 * attrIn, 945);
+          ctx.stroke();
+
+          ctx.fillStyle = '#E8DFCF';
+          ctx.font = '600 24px Consolas, "Courier New", monospace';
+          drawTrackedText(ctx, 'CARL SAGAN  •  1977', W / 2, 1005 + (1 - attrIn) * 14, 7, 'center');
+
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.66)';
+          ctx.font = '500 19px Consolas, "Courier New", monospace';
+          drawTrackedText(ctx, 'VOYAGER 1  •  STILL SAILING', W / 2, 1058 + (1 - attrIn) * 10, 5.5, 'center');
+          ctx.restore();
+        }
+      });
+    }
+
+    return cam;
+  }
+});
+</script></body></html>

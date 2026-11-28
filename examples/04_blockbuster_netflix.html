@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="stylesheet" href="preview.css" /></head><body>
+<script src="editorial_engine.js"></script>
+<script>
+const { W, H, clamp01, easeOut, easeOutQuart, easeOutExpo, easeInOut, easeOutBack,
+        lerp, seeded, stepped, impactShake, withCam, drawCover,
+        drawTapeReveal, mountEditorialPreview } = window.EM;
+
+const SCENES = [
+  {
+    id: 0, start: 0.0, dur: 4.0,
+    name: '01 VCR Play 2000 (K05)',
+    camLabel: 'K05 Diagonal Drift (VCR Overlay)',
+    trans: null, transDur: 0, sfx: 'pop',
+    narration: 'September 2000, pendiri Netflix terbang ke Dallas dengan satu tawaran buat Blockbuster.'
+  },
+  {
+    id: 1, start: 4.0, dur: 4.5,
+    name: '02 The $50M Laugh (K21)',
+    camLabel: 'K21 Crash Zoom (Snap Zoom)',
+    trans: 'T36_vhsStatic', transDur: 0.36, sfx: 'whoosh',
+    narration: 'Mereka mau menjual seluruh perusahaan seharga 50 juta dolar. Eksekutif Blockbuster menolaknya sambil tertawa.'
+  },
+  {
+    id: 2, start: 8.5, dur: 5.0,
+    name: '03 Stores vs Mail (K08 Whip)',
+    camLabel: 'K08 In-Scene Whip Pan (Left ↔ Right)',
+    trans: 'T16_whipPan', transDur: 0.32, sfx: 'whoosh',
+    narration: 'Blockbuster punya 9.000 toko dan 800 juta dolar setahun dari denda telat. Netflix justru menghapus denda lewat pos.'
+  },
+  {
+    id: 3, start: 13.5, dur: 4.5,
+    name: '04 2000–2010 Race (K03 Pan)',
+    camLabel: 'K03 Horizontal Panorama Timeline',
+    trans: 'T29_sliceBlinds', transDur: 0.44, sfx: 'pop',
+    narration: 'Saat Netflix meluncurkan streaming tahun 2007, pelanggan kaset mulai pindah dan utang Blockbuster menumpuk.'
+  },
+  {
+    id: 4, start: 18.0, dur: 4.0,
+    name: '05 $0 vs $300B (K25 Impact)',
+    camLabel: 'K25 Impact Shake + Split Punchline',
+    trans: 'T34_rgbSplit', transDur: 0.30, sfx: 'boom',
+    narration: 'Tahun 2010 Blockbuster bangkrut. Netflix kini bernilai ratusan miliar dolar, berawal dari rapat di...'
+  }
+];
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function drawScanlines(ctx, x, y, w, h, alpha = 0.08, step = 10) {
+  ctx.save();
+  ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+  for (let py = y; py < y + h; py += step) ctx.fillRect(x, py, w, 3);
+  ctx.restore();
+}
+
+function drawVhsCutout(ctx, img, cx, cy, targetW, rot = -0.05, alpha = 1.0, shadow = true) {
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const vh = Math.round(targetW * (img.naturalHeight / img.naturalWidth));
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  if (shadow) {
+    ctx.shadowColor = 'rgba(0,0,0,0.62)';
+    ctx.shadowBlur = 44;
+    ctx.shadowOffsetY = 22;
+  }
+  ctx.drawImage(img, -targetW / 2, -vh / 2, targetW, vh);
+  ctx.restore();
+}
+
+function drawRedEnvelope(ctx, cx, cy, w, h, rot = 0.04) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.shadowColor = 'rgba(15,23,42,0.34)';
+  ctx.shadowBlur = 32;
+  ctx.shadowOffsetY = 16;
+
+  drawRoundRect(ctx, -w / 2, -h / 2, w, h, 10);
+  ctx.fillStyle = '#DC2626';
+  ctx.fill();
+  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+  ctx.strokeStyle = 'rgba(127,29,29,0.55)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-w / 2 + 6, -h / 2 + 12);
+  ctx.lineTo(0, -h / 2 + 64);
+  ctx.lineTo(w / 2 - 6, -h / 2 + 12);
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 34px Impact, "Arial Black", sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText('NETFLIX', -w / 2 + 24, -h / 2 + 22);
+  ctx.font = '700 13px Consolas, monospace';
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.fillText('DVD-BY-MAIL • NO LATE FEES', -w / 2 + 24, -h / 2 + 60);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(w / 2 - 86, -h / 2 + 20, 66, 52);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 11px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('FIRST', w / 2 - 53, -h / 2 + 30);
+  ctx.fillText('CLASS', w / 2 - 53, -h / 2 + 44);
+  ctx.fillText('MAIL', w / 2 - 53, -h / 2 + 57);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    const wy = -h / 2 + 32 + i * 11;
+    ctx.moveTo(w / 2 - 142, wy);
+    ctx.quadraticCurveTo(w / 2 - 122, wy - 6, w / 2 - 102, wy);
+    ctx.stroke();
+  }
+
+  drawRoundRect(ctx, -w / 2 + 28, 6, w - 56, h / 2 - 28, 8);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fill();
+  ctx.strokeStyle = '#991B1B';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#E2E8F0';
+  ctx.beginPath();
+  ctx.arc(w / 2 - 74, 44, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#94A3B8';
+  ctx.beginPath();
+  ctx.arc(w / 2 - 74, 44, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#0F172A';
+  ctx.font = '800 18px Consolas, monospace';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText('PRIORITY DELIVERY', -w / 2 + 44, 34);
+  ctx.fillStyle = '#475569';
+  ctx.font = '700 15px Consolas, monospace';
+  ctx.fillText('1 DAY • $0.00 LATE FEE', -w / 2 + 44, 58);
+
+  ctx.restore();
+}
+
+function drawWhipStreaks(ctx, velocity) {
+  if (velocity <= 0.04) return;
+  ctx.save();
+  for (let i = 0; i < 18; i++) {
+    const sy = seeded(i * 13.7 + 5) * H;
+    const sh = 6 + seeded(i * 7.3) * 28;
+    const col = i % 3 === 0 ? `rgba(250,204,21,${(velocity * 0.42).toFixed(2)})`
+              : i % 3 === 1 ? `rgba(255,255,255,${(velocity * 0.34).toFixed(2)})`
+              : `rgba(220,38,38,${(velocity * 0.32).toFixed(2)})`;
+    ctx.fillStyle = col;
+    ctx.fillRect(0, sy, W, sh);
+  }
+  ctx.restore();
+}
+
+mountEditorialPreview({
+  title: '04. Blockbuster vs Netflix (2000): Rapat $50 Juta',
+  presetBadge: 'BUSINESS • HALFTONE VERSUS',
+  moodLabel: 'SUASANA: ENERGIK & VERSUS • K05 / K21 / K08 / K03 / K25 • T36 / T16 / T29 / T34',
+  summary: 'September 2000 di Dallas: Netflix menawarkan seluruh perusahaannya seharga $50 juta dan ditolak sambil ditertawakan, sebelum streaming 2007 membalikkan pasar hingga Blockbuster bangkrut pada 2010.',
+  scenes: SCENES,
+  defaultBgm: 'assets/bgm_5_funky.mp3',
+  lightScenes: [1, 3],
+  extraAssets: { vhs: 'assets/vhs_cutout.png' },
+  renderScene(ctx, id, p, time, IMG, CACHE, HT, localT) {
+    const lt = Math.max(0, localT || 0);
+    const st8 = stepped(time, 8);
+    let cam = { x: 0, y: 0, zoom: 1.0, roll: 0, shakeX: 0, shakeY: 0 };
+
+    // ========================================================================
+    // SCENE 0 (0.0-4.0s): "01 VCR Play 2000 (K05)"
+    // Cobalt Blue Halftone + Crisp Retro VCR HUD + Real vhs_cutout.png
+    // Organic K05 separate-axis diagonal drift + diegetic "DALLAS BOARDROOM"
+    // ========================================================================
+    if (id === 0) {
+      const driftU = clamp01(lt / 4.0);
+      cam.x = lerp(-34, 42, easeInOut(driftU)) + Math.sin(lt * 1.4) * 10;
+      cam.y = lerp(30, -34, easeOut(driftU)) + Math.cos(lt * 0.95) * 12;
+      cam.zoom = lerp(1.06, 1.11, driftU);
+      cam.roll = Math.sin(lt * 0.75) * 0.011;
+
+      withCam(ctx, cam, 0.35, () => {
+        const bgGrad = ctx.createRadialGradient(W / 2, H * 0.48, 120, W / 2, H * 0.5, 1300);
+        bgGrad.addColorStop(0, '#1348F5');
+        bgGrad.addColorStop(0.65, '#0B3BE6');
+        bgGrad.addColorStop(1, '#061B7A');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(-450, -450, W + 900, H + 900);
+
+        ctx.fillStyle = HT;
+        ctx.fillRect(-450, -450, W + 900, H + 900);
+        drawCover(ctx, IMG.texPaper, 0, 0, 1.38, 0.14);
+
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.rotate(-0.22);
+        ctx.fillStyle = 'rgba(250,204,21,0.12)';
+        ctx.fillRect(-900, -420, 1800, 96);
+        ctx.fillRect(-900, 290, 1800, 52);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(-900, -290, 1800, 24);
+        ctx.fillRect(-900, 365, 1800, 18);
+        ctx.restore();
+
+        drawScanlines(ctx, -400, -400, W + 800, H + 800, 0.07, 12);
+      });
+
+      withCam(ctx, cam, 0.70, () => {
+        ctx.save();
+        ctx.translate(W / 2, 955);
+        ctx.rotate(-0.025 + Math.sin(st8 * 2.2) * 0.005);
+        ctx.strokeStyle = 'rgba(250,204,21,0.42)';
+        ctx.lineWidth = 7;
+        drawRoundRect(ctx, -430, -345, 860, 690, 24);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 2;
+        drawRoundRect(ctx, -412, -327, 824, 654, 18);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      withCam(ctx, cam, 1.00, () => {
+        const slide = easeOutQuart(clamp01(lt / 0.95));
+        const vx = lerp(W / 2 + 115, W / 2, slide) + Math.sin(lt * 1.6) * 8;
+        const vy = lerp(1045, 950, slide) + Math.cos(lt * 1.2) * 7;
+        const vRot = lerp(0.03, -0.048, slide) + Math.sin(st8 * 4.2) * 0.011;
+
+        drawVhsCutout(ctx, IMG.vhs, vx, vy, 810, vRot, 1.0, true);
+
+        drawTapeReveal(ctx, 'DALLAS BOARDROOM', W / 2, 545, 1.0, '#FACC15', '#0F172A', -0.022, 38);
+
+        const subReveal = clamp01((lt - 0.35) / 0.45);
+        if (subReveal > 0) {
+          drawTapeReveal(ctx, 'THE $50,000,000 PITCH', W / 2, 1345, subReveal, '#0F172A', '#FDE047', 0.016, 36);
+        }
+
+        const kickU = easeOut(clamp01((lt - 0.85) / 0.55));
+        if (kickU > 0) {
+          ctx.save();
+          ctx.globalAlpha = kickU;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+          ctx.font = '900 42px Impact, "Arial Black", sans-serif';
+          ctx.fillText('REED HASTINGS TERBANG KE DALLAS.', W / 2, 1465 + (1 - kickU) * 16);
+          ctx.fillStyle = '#FDE047';
+          ctx.font = 'italic 700 38px Georgia, serif';
+          ctx.fillText('Minta $50 juta. Ditolak di ruang rapat.', W / 2, 1532 + (1 - kickU) * 16);
+          ctx.restore();
+        }
+      });
+
+      withCam(ctx, cam, 0.92, () => {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+        ctx.lineWidth = 4;
+        const bx1 = 105, bx2 = 975, by1 = 185, by2 = 1735, bl = 38;
+        ctx.beginPath();
+        ctx.moveTo(bx1, by1 + bl); ctx.lineTo(bx1, by1); ctx.lineTo(bx1 + bl, by1);
+        ctx.moveTo(bx2 - bl, by1); ctx.lineTo(bx2, by1); ctx.lineTo(bx2, by1 + bl);
+        ctx.moveTo(bx1, by2 - bl); ctx.lineTo(bx1, by2); ctx.lineTo(bx1 + bl, by2);
+        ctx.moveTo(bx2 - bl, by2); ctx.lineTo(bx2, by2); ctx.lineTo(bx2, by2 - bl);
+        ctx.stroke();
+
+        const secInt = Math.floor(lt);
+        const tc = `00:00:${String(secInt).padStart(2, '0')}`;
+        const blink = Math.floor(lt * 2.5) % 2 === 0;
+
+        ctx.fillStyle = 'rgba(6, 16, 56, 0.72)';
+        drawRoundRect(ctx, 118, 206, 844, 108, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(250,204,21,0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.font = '900 34px Consolas, "Courier New", monospace';
+        ctx.fillStyle = blink ? '#4ADE80' : '#86EFAC';
+        ctx.fillText('PLAY ►', 142, 245);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(tc, 298, 245);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FDE047';
+        ctx.font = '900 28px Consolas, "Courier New", monospace';
+        ctx.fillText('SEP 2000 • DALLAS, TX', 938, 245);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(226,232,240,0.85)';
+        ctx.font = '700 20px Consolas, "Courier New", monospace';
+        ctx.fillText('VHS HI-FI  •  SP MODE  •  CH 03', 142, 290);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#F87171';
+        ctx.fillText('● REC ARCHIVE', 938, 290);
+
+        ctx.fillStyle = 'rgba(6, 16, 56, 0.65)';
+        drawRoundRect(ctx, 118, 1648, 844, 62, 8);
+        ctx.fill();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '700 22px Consolas, "Courier New", monospace';
+        ctx.fillText('TAPE #09-2000  |  AUTO TRACKING', 142, 1680);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FACC15';
+        ctx.fillText('SRC: NETFLIX MEMOIR', 938, 1680);
+        ctx.restore();
+      });
+    }
+
+    // ========================================================================
+    // SCENE 1 (4.0-8.5s): "02 The $50M Laugh (K21)"
+    // T36 VHS Static burst into crisp cream acquisition term sheet
+    // ("OFFER: $50,000,000 FOR NETFLIX") + sudden 5-frame K21 Crash Zoom
+    // (1.0 to 1.62x) onto angry crimson rubber stamp: "LAUGHED OUT"
+    // ========================================================================
+    else if (id === 1) {
+      const crashStart = 1.72;
+      const crashDur = 0.17;
+      const crashU = easeOutExpo(clamp01((lt - crashStart) / crashDur));
+      const postHold = clamp01((lt - (crashStart + crashDur)) / 2.6);
+
+      const sh = impactShake(lt - (crashStart + 0.04), 16, 13.5, 22);
+      cam.zoom = lerp(1.00, 1.62, crashU) + postHold * 0.03;
+      cam.x = Math.sin(lt * 0.9) * 4;
+      cam.y = lerp(0, 65, crashU);
+      cam.shakeX = sh.x;
+      cam.shakeY = sh.y;
+      cam.roll = lerp(-0.008, -0.020, crashU) + sh.roll * 0.50;
+
+      withCam(ctx, cam, 0.35, () => {
+        drawCover(ctx, IMG.texWood, 0, 0, 1.55, 1.0);
+        ctx.fillStyle = 'rgba(8, 12, 22, 0.44)';
+        ctx.fillRect(-550, -550, W + 1100, H + 1100);
+      });
+
+      withCam(ctx, cam, 1.00, () => {
+        ctx.save();
+        ctx.translate(W / 2, 955);
+        ctx.rotate(-0.012);
+
+        const sw = 890, shH = 1480;
+        const sx = -sw / 2, sy = -shH / 2;
+
+        ctx.shadowColor = 'rgba(0,0,0,0.58)';
+        ctx.shadowBlur = 54;
+        ctx.shadowOffsetY = 24;
+        ctx.fillStyle = '#F7F1E3';
+        ctx.fillRect(sx, sy, sw, shH);
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(sx, sy, sw, shH); ctx.clip();
+        if (IMG.texPaper && IMG.texPaper.complete && IMG.texPaper.naturalWidth) {
+          ctx.globalAlpha = 0.34;
+          ctx.drawImage(IMG.texPaper, sx, sy, sw, shH);
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.06)';
+        ctx.lineWidth = 2;
+        for (let gy = sy + 230; gy < sy + shH - 120; gy += 56) {
+          ctx.beginPath(); ctx.moveTo(sx + 48, gy); ctx.lineTo(sx + sw - 48, gy); ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.fillStyle = '#0B3BE6';
+        ctx.fillRect(sx, sy, sw, 22);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(sx, sy + 22, sw, 6);
+
+        ctx.fillStyle = '#0B3BE6';
+        ctx.font = '800 22px Consolas, "Courier New", monospace';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText('CONFIDENTIAL  •  ACQUISITION TERM SHEET', sx + 54, sy + 82);
+
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+        ctx.fillText('PROPOSED SALE OF NETFLIX', sx + 54, sy + 146);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '700 22px Consolas, "Courier New", monospace';
+        ctx.fillText('DATE: SEPTEMBER 2000   |   LOCATION: DALLAS, TEXAS', sx + 54, sy + 186);
+
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(sx + 54, sy + 208); ctx.lineTo(sx + sw - 54, sy + 208); ctx.stroke();
+
+        const rows = [
+          ['ACQUIRING PARTY:', 'BLOCKBUSTER INC. (9,000 STORES)'],
+          ['TARGET COMPANY:',  'NETFLIX, INC. (DVD-BY-MAIL)'],
+          ['STRATEGIC ROLE:',  'OPERATE BLOCKBUSTER.COM ONLINE']
+        ];
+        rows.forEach(([k, v], i) => {
+          const ry = sy + 264 + i * 58;
+          ctx.fillStyle = '#64748B';
+          ctx.font = '800 22px Consolas, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(k, sx + 54, ry);
+          ctx.fillStyle = '#0F172A';
+          ctx.font = '800 24px "Segoe UI", sans-serif';
+          ctx.fillText(v, sx + 308, ry);
+        });
+
+        const bx = -310, by = -255, bw = 620, bh = 264;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#0B3BE6';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.strokeStyle = 'rgba(11,59,230,0.35)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx + 10, by + 10, bw - 20, bh - 20);
+
+        const hiU = easeOut(clamp01((lt - 0.35) / 0.55));
+        if (hiU > 0) {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.55)';
+          ctx.fillRect(bx + 36, by + 84, (bw - 72) * hiU, 78);
+        }
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#0B3BE6';
+        ctx.font = '900 22px Consolas, "Courier New", monospace';
+        ctx.fillText('SECTION 1.0  •  VALUATION OFFER', 0, by + 44);
+
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '900 60px Impact, "Arial Black", sans-serif';
+        ctx.fillText('OFFER: $50,000,000', 0, by + 124);
+
+        ctx.fillStyle = '#DC2626';
+        ctx.font = '900 44px Impact, "Arial Black", sans-serif';
+        ctx.fillText('FOR NETFLIX', 0, by + 206);
+
+        const vx = -310, vy = 72, vw = 620, vh = 328;
+        ctx.fillStyle = 'rgba(15,23,42,0.03)';
+        ctx.fillRect(vx, vy, vw, vh);
+        ctx.setLineDash([10, 8]);
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(vx, vy, vw, vh);
+        ctx.setLineDash([]);
+
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#475569';
+        ctx.font = '800 21px Consolas, monospace';
+        ctx.fillText('EXECUTIVE BOARDROOM VERDICT:', vx + 26, vy + 42);
+
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(vx + 26, vy + 262); ctx.lineTo(vx + vw - 26, vy + 262); ctx.stroke();
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = 'italic 22px Georgia, serif';
+        ctx.fillText('John Antioco, CEO, Blockbuster Inc.', vx + 26, vy + 296);
+
+        if (lt >= crashStart - 0.02) {
+          const stU = easeOutExpo(clamp01((lt - crashStart) / 0.14));
+          const stScale = lerp(2.25, 1.0, stU);
+          ctx.save();
+          ctx.translate(0, vy + 162);
+          ctx.rotate(-0.11);
+          ctx.scale(stScale, stScale);
+          ctx.globalAlpha = clamp01(stU * 1.4);
+
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.42)';
+          for (let i = 0; i < 16; i++) {
+            const dx = (seeded(i * 19.3) - 0.5) * 580;
+            const dy = (seeded(i * 31.7) - 0.5) * 210;
+            const dr = 2 + seeded(i * 11.1) * 5;
+            ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.fill();
+          }
+
+          drawRoundRect(ctx, -268, -96, 536, 192, 14);
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.11)';
+          ctx.fill();
+          ctx.strokeStyle = '#DC2626';
+          ctx.lineWidth = 10;
+          ctx.stroke();
+          drawRoundRect(ctx, -252, -80, 504, 160, 8);
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#DC2626';
+          ctx.font = '900 84px Impact, "Arial Black", sans-serif';
+          ctx.fillText('LAUGHED OUT', 0, -10);
+
+          ctx.fillStyle = '#991B1B';
+          ctx.font = '900 22px Consolas, "Courier New", monospace';
+          ctx.fillText('DEAL REJECTED  •  "TOO NICHE"', 0, 54);
+          ctx.restore();
+        }
+
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#64748B';
+        ctx.font = 'italic 20px Georgia, serif';
+        ctx.fillText('Clause 2.1: Netflix co-founders offered full integration into Blockbuster Online.', sx + 54, 495);
+        ctx.fillText('Clause 2.2: Meeting adjourned after executives struggled to suppress laughter.', sx + 54, 532);
+
+        ctx.font = '700 20px Consolas, monospace';
+        ctx.fillText('REF: BB-NFLX-2000-09', sx + 54, sy + shH - 52);
+        ctx.textAlign = 'right';
+        ctx.fillText('SOURCE: MARC RANDOLPH MEMOIR', sx + sw - 54, sy + shH - 52);
+
+        ctx.restore();
+      });
+
+      if (CACHE.mug_blur) {
+        withCam(ctx, cam, 1.30, () => {
+          ctx.drawImage(CACHE.mug_blur, 815, 1550, 310, 310);
+        });
+      }
+    }
+
+    // ========================================================================
+    // SCENE 2 (8.5-13.5s): "03 Stores vs Mail (K08 Whip)"
+    // Wide 2-panel studio canvas inside ONE scene:
+    // Left Cobalt ("9,000 STORES" + vhs_cutout.png + "$800M LATE FEES")
+    // then K08 Whip Pan right onto Red/Cream ("1 RED ENVELOPE" + "NO LATE FEES")
+    // then whips back to Center Split.
+    // ========================================================================
+    else if (id === 2) {
+      const whipRightU = clamp01((lt - 1.50) / 0.30);
+      const whipCenterU = clamp01((lt - 3.32) / 0.34);
+
+      const fastRight = whipRightU < 0.5
+        ? 4 * whipRightU * whipRightU * whipRightU
+        : 1 - Math.pow(-2 * whipRightU + 2, 3) / 2;
+      const fastCenter = easeOutQuart(whipCenterU);
+
+      let targetX = lerp(-270, 270, fastRight);
+      targetX = lerp(targetX, 0, fastCenter);
+      const targetZoom = lerp(1.92, 1.00, fastCenter);
+
+      cam.x = targetX;
+      cam.y = Math.sin(lt * 1.4) * 5 * (1 - fastCenter);
+      cam.zoom = targetZoom;
+
+      const whipVel = Math.max(
+        whipRightU > 0 && whipRightU < 1 ? Math.sin(whipRightU * Math.PI) : 0,
+        whipCenterU > 0 && whipCenterU < 1 ? Math.sin(whipCenterU * Math.PI) * 0.78 : 0
+      );
+
+      withCam(ctx, cam, 1.00, () => {
+        const sX = W / 2;
+
+        const leftGrad = ctx.createLinearGradient(0, 0, sX, H);
+        leftGrad.addColorStop(0, '#0E42F2');
+        leftGrad.addColorStop(1, '#07228C');
+        ctx.fillStyle = leftGrad;
+        ctx.fillRect(-900, -600, sX + 900, H + 1200);
+
+        ctx.fillStyle = '#F8F2E7';
+        ctx.fillRect(sX, -600, W + 900, H + 1200);
+        ctx.fillStyle = 'rgba(220,38,38,0.07)';
+        ctx.fillRect(sX, 460, W + 900, 1000);
+
+        ctx.fillStyle = HT;
+        ctx.fillRect(-900, -600, W + 1800, H + 1200);
+
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(-900, 480, sX + 900, 14);
+        ctx.fillRect(-900, 1426, sX + 900, 14);
+        ctx.fillStyle = '#DC2626';
+        ctx.fillRect(sX, 480, W + 900, 14);
+        ctx.fillRect(sX, 1426, W + 900, 14);
+
+        const lCx = 270;
+        drawTapeReveal(ctx, 'BLOCKBUSTER', lCx, 578, clamp01(lt * 3.5 + 0.4), '#FACC15', '#0F172A', -0.02, 26);
+
+        ctx.save();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 112px Impact, "Arial Black", sans-serif';
+        ctx.fillText('9,000', lCx, 738);
+        ctx.fillStyle = '#FACC15';
+        ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+        ctx.fillText('STORES', lCx, 804);
+        ctx.restore();
+
+        drawVhsCutout(ctx, IMG.vhs, lCx, 1002, 385, -0.055 + Math.sin(st8 * 4) * 0.014, 1.0, true);
+
+        ctx.save();
+        ctx.translate(lCx, 1252);
+        ctx.rotate(-0.024);
+        ctx.shadowColor = 'rgba(0,0,0,0.42)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+        drawRoundRect(ctx, -206, -58, 412, 116, 10);
+        ctx.fillStyle = '#DC2626';
+        ctx.fill();
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = '#FACC15'; ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.fillText('$800M LATE FEES', 0, -14);
+        ctx.fillStyle = '#FEF08A';
+        ctx.font = '800 18px Consolas, monospace';
+        ctx.fillText('16% OF TOTAL REVENUE', 0, 28);
+        ctx.restore();
+
+        const rCx = 810;
+        drawTapeReveal(ctx, 'NETFLIX', rCx, 578, clamp01((lt - 1.55) * 3.5), '#DC2626', '#FFFFFF', 0.02, 28);
+
+        ctx.save();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#DC2626';
+        ctx.font = '900 108px Impact, "Arial Black", sans-serif';
+        ctx.fillText('1 RED', rCx, 738);
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+        ctx.fillText('ENVELOPE', rCx, 804);
+        ctx.restore();
+
+        drawRedEnvelope(ctx, rCx, 1002, 376, 232, 0.045 + Math.sin(st8 * 3.6 + 1.2) * 0.012);
+
+        ctx.save();
+        ctx.translate(rCx, 1252);
+        ctx.rotate(0.022);
+        ctx.shadowColor = 'rgba(15,23,42,0.28)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 10;
+        drawRoundRect(ctx, -206, -58, 412, 116, 10);
+        ctx.fillStyle = '#0F172A';
+        ctx.fill();
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#4ADE80';
+        ctx.font = '900 42px Impact, "Arial Black", sans-serif';
+        ctx.fillText('NO LATE FEES', 0, -14);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '800 18px Consolas, monospace';
+        ctx.fillText('KEEP AS LONG AS YOU WANT', 0, 28);
+        ctx.restore();
+
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(sX - 7, -600, 14, H + 1200);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(sX - 3, -600, 6, H + 1200);
+
+        if (fastCenter > 0.05) {
+          ctx.save();
+          ctx.globalAlpha = easeOut(fastCenter);
+
+          drawRoundRect(ctx, 84, 198, W - 168, 196, 16);
+          ctx.fillStyle = '#0F172A';
+          ctx.fill();
+          ctx.strokeStyle = '#FACC15'; ctx.lineWidth = 5;
+          ctx.stroke();
+
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#FACC15';
+          ctx.font = '800 24px Consolas, monospace';
+          ctx.fillText('BUSINESS MODEL CLASH  •  2000', W / 2, 248);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '900 66px Impact, "Arial Black", sans-serif';
+          ctx.fillText('STORES  VS  MAIL', W / 2, 324);
+
+          const vsS = easeOutBack(clamp01((whipCenterU - 0.15) / 0.7));
+          ctx.save();
+          ctx.translate(sX, 960);
+          ctx.scale(vsS, vsS);
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 8; ctx.stroke();
+          ctx.fillStyle = '#0F172A';
+          ctx.font = '900 46px Impact, "Arial Black", sans-serif';
+          ctx.fillText('VS', 0, 3);
+          ctx.restore();
+
+          drawRoundRect(ctx, 84, 1520, W - 168, 196, 16);
+          ctx.fillStyle = '#0F172A';
+          ctx.fill();
+          ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 5;
+          ctx.stroke();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '900 44px Impact, "Arial Black", sans-serif';
+          ctx.fillText('DENDA TELAT: $800 JUTA/TAHUN', W / 2, 1588);
+          ctx.fillStyle = '#FDE047';
+          ctx.font = '900 44px Impact, "Arial Black", sans-serif';
+          ctx.fillText('TERLALU BESAR UNTUK DILEPAS.', W / 2, 1656);
+
+          ctx.restore();
+        }
+      });
+
+      drawWhipStreaks(ctx, whipVel);
+    }
+
+    // ========================================================================
+    // SCENE 3 (13.5-18.0s): "04 2000-2010 Race (K03 Pan)"
+    // 8 staggered vertical slice-blinds (T29_sliceBlinds) reveal wide horizontal
+    // timeline panorama (2000, 2004, 2007 STREAMING, 2010 BANKRUPT).
+    // Camera pans steadily left-to-right tracking Netflix's red curve passing
+    // Blockbuster's blue collapse.
+    // ========================================================================
+    else if (id === 3) {
+      const panU = clamp01((lt - 0.12) / 4.25);
+      const panCurve = panU < 0.14 ? (panU * panU) / 0.14 : panU;
+      cam.x = lerp(-820, 860, clamp01(panCurve));
+      cam.y = 0;
+      cam.zoom = 1.05;
+
+      withCam(ctx, cam, 0.35, () => {
+        ctx.fillStyle = '#F6F0E4';
+        ctx.fillRect(-1600, -400, 4400, H + 800);
+        drawCover(ctx, IMG.texPaper, 0, 0, 2.2, 0.42);
+      });
+
+      withCam(ctx, cam, 1.00, () => {
+        const yTop = 440, yBot = 1480;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+        ctx.lineWidth = 2;
+        for (let gy = yTop; gy <= yBot; gy += 130) {
+          ctx.beginPath(); ctx.moveTo(-1100, gy); ctx.lineTo(2200, gy); ctx.stroke();
+        }
+        for (let gx = -900; gx <= 2100; gx += 150) {
+          ctx.beginPath(); ctx.moveTo(gx, yTop - 40); ctx.lineTo(gx, yBot + 40); ctx.stroke();
+        }
+
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(-1050, yBot); ctx.lineTo(2150, yBot); ctx.stroke();
+
+        ctx.fillStyle = 'rgba(220,38,38,0.06)';
+        ctx.fillRect(660, yTop, 1300, yBot - yTop);
+        ctx.restore();
+
+        const milestones = [
+          { x: -500, year: '2000', tag: '$50M REJECTED',     sub: 'Blockbuster laughs' },
+          { x: 110,  year: '2004', tag: '9,000 STORES PEAK', sub: 'Blockbuster maxes out' },
+          { x: 740,  year: '2007', tag: 'STREAMING LAUNCH',  sub: 'Watch Now via browser' },
+          { x: 1400, year: '2010', tag: 'BANKRUPT',          sub: 'Chapter 11 • $0 value' }
+        ];
+
+        milestones.forEach(m => {
+          ctx.save();
+          ctx.setLineDash([10, 10]);
+          ctx.strokeStyle = m.year === '2007' || m.year === '2010' ? 'rgba(220,38,38,0.48)' : 'rgba(11,59,230,0.34)';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(m.x, yTop - 20); ctx.lineTo(m.x, yBot); ctx.stroke();
+          ctx.setLineDash([]);
+
+          drawRoundRect(ctx, m.x - 102, yBot + 24, 204, 72, 10);
+          ctx.fillStyle = m.year === '2007' || m.year === '2010' ? '#DC2626' : '#0F172A';
+          ctx.fill();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '900 46px Impact, "Arial Black", sans-serif';
+          ctx.fillText(m.year, m.x, yBot + 62);
+
+          ctx.fillStyle = '#0F172A';
+          ctx.font = '900 28px Impact, "Arial Black", sans-serif';
+          ctx.fillText(m.tag, m.x, yBot + 132);
+          ctx.fillStyle = '#475569';
+          ctx.font = 'italic 700 24px Georgia, serif';
+          ctx.fillText(m.sub, m.x, yBot + 168);
+          ctx.restore();
+        });
+
+        const bbPts = [
+          [-640, 740], [-500, 710], [-200, 610], [110, 545],
+          [420, 650], [740, 855], [960, 1090], [1180, 1340], [1400, 1460], [1600, 1468]
+        ];
+        const nfPts = [
+          [-640, 1425], [-500, 1410], [-200, 1355], [110, 1255],
+          [420, 1130], [740, 960], [920, 800], [1150, 610], [1400, 470], [1600, 415]
+        ];
+
+        const drawHeadX = lerp(-460, 1620, clamp01(lt / 3.95));
+
+        const traceCurve = (pts, strokeCol, fillCol, lineW) => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(-900, 320, Math.max(10, drawHeadX - (-900)), 1260);
+          ctx.clip();
+
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], yBot);
+          pts.forEach(([px, py]) => ctx.lineTo(px, py));
+          ctx.lineTo(pts[pts.length - 1][0], yBot);
+          ctx.closePath();
+          ctx.fillStyle = fillCol;
+          ctx.fill();
+
+          ctx.beginPath();
+          pts.forEach(([px, py], idx) => idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py));
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = lineW;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        traceCurve(bbPts, '#0B3BE6', 'rgba(11,59,230,0.10)', 14);
+        traceCurve(nfPts, '#DC2626', 'rgba(220,38,38,0.12)', 16);
+
+        const drawPinCard = (px, py, ox, oy, title, subtitle, bg, fg) => {
+          const reveal = easeOutBack(clamp01((drawHeadX - (px - 120)) / 220));
+          if (reveal <= 0.01) return;
+          ctx.save();
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.arc(px, py, 16 * reveal, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 5; ctx.stroke();
+
+          ctx.strokeStyle = bg; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + ox, py + oy); ctx.stroke();
+
+          ctx.translate(px + ox, py + oy);
+          ctx.scale(reveal, reveal);
+          ctx.shadowColor = 'rgba(15,23,42,0.28)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 10;
+          drawRoundRect(ctx, -180, -48, 360, 96, 12);
+          ctx.fillStyle = bg;
+          ctx.fill();
+          ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = fg;
+          ctx.font = '900 30px Impact, "Arial Black", sans-serif';
+          ctx.fillText(title, 0, -13);
+          ctx.font = '800 18px Consolas, monospace';
+          ctx.fillStyle = bg === '#FACC15' ? '#1E293B' : 'rgba(255,255,255,0.92)';
+          ctx.fillText(subtitle, 0, 24);
+          ctx.restore();
+        };
+
+        drawPinCard(-500, 710,    0, -125, 'BLOCKBUSTER KING',     '$5B REVENUE • 2000',    '#0B3BE6', '#FFFFFF');
+        drawPinCard(110,  545,   10, -110, '9,000 STORES PEAK',    'HIGHEST POINT • 2004',  '#0B3BE6', '#FACC15');
+        drawPinCard(740,  960,  -20, -145, 'JAN 2007 • STREAMING', 'WATCH NOW VIA BROWSER', '#DC2626', '#FFFFFF');
+        drawPinCard(1400, 470,  -40,  125, 'NETFLIX ROCKETS',      '20M+ SUBSCRIBERS',      '#DC2626', '#FFFFFF');
+        drawPinCard(1400, 1460, -115, -135, 'CHAPTER 11',          'BANKRUPT • SEP 2010',   '#0F172A', '#F87171');
+
+        const crossU = clamp01((drawHeadX - 780) / 160);
+        if (crossU > 0) {
+          ctx.save();
+          ctx.globalAlpha = easeOut(crossU);
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.arc(805, 910, 26 + Math.sin(time * 8) * 4, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      withCam(ctx, cam, 0.05, () => {
+        ctx.save();
+        drawRoundRect(ctx, 92, 168, W - 184, 152, 14);
+        ctx.fillStyle = '#0F172A';
+        ctx.fill();
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FACC15';
+        ctx.font = '800 22px Consolas, monospace';
+        ctx.fillText('10-YEAR MARKET RACE  •  2000–2010', W / 2, 206);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.fillText('2000–2010: PENDAPATAN BERBALIK', W / 2, 254);
+
+        ctx.font = '800 20px Consolas, monospace';
+        ctx.fillStyle = '#60A5FA';
+        ctx.fillText('■ BLOCKBUSTER (BLUE)', W / 2 - 195, 296);
+        ctx.fillStyle = '#F87171';
+        ctx.fillText('■ NETFLIX (RED)', W / 2 + 190, 296);
+        ctx.restore();
+      });
+    }
+
+    // ========================================================================
+    // SCENE 4 (18.0-22.0s): "05 $0 vs $300B (K25 Impact)"
+    // T34 RGB Split cut into giant kinetic split-screen:
+    // Top Cobalt ("BLOCKBUSTER: $0") vs Bottom Dark Crimson ("NETFLIX: $300B")
+    // Damped EM.impactShake() on collision beat + BG >= 1.15x + VCR "REW ◄◄" loop tag
+    // ========================================================================
+    else if (id === 4) {
+      const hitTime = 0.42;
+      const slamU = easeOutExpo(clamp01(lt / hitTime));
+      const sh = impactShake(lt - hitTime, 38, 7.6, 19);
+
+      cam.zoom = lerp(1.19, 1.15, easeOut(clamp01(lt / 3.6)));
+      cam.x = 0;
+      cam.y = 0;
+      cam.shakeX = sh.x;
+      cam.shakeY = sh.y;
+      cam.roll = sh.roll;
+
+      const splitGap = (1 - slamU) * 140;
+      const seamY = H / 2;
+
+      withCam(ctx, cam, 1.00, () => {
+        ctx.save();
+        ctx.translate(0, -splitGap);
+        const topGrad = ctx.createLinearGradient(0, -500, 0, seamY);
+        topGrad.addColorStop(0, '#07228C');
+        topGrad.addColorStop(0.55, '#0B3BE6');
+        topGrad.addColorStop(1, '#1246F8');
+        ctx.fillStyle = topGrad;
+        ctx.fillRect(-650, -650, W + 1300, seamY + 650);
+        ctx.fillStyle = HT;
+        ctx.fillRect(-650, -650, W + 1300, seamY + 650);
+
+        if (CACHE.vhs_bw && CACHE.vhs_bw.width) {
+          ctx.save();
+          ctx.globalAlpha = 0.16;
+          ctx.translate(W / 2, 620);
+          ctx.rotate(-0.07);
+          const gw = 760, gh = Math.round(gw * (CACHE.vhs_bw.height / CACHE.vhs_bw.width));
+          ctx.drawImage(CACHE.vhs_bw, -gw / 2, -gh / 2, gw, gh);
+          ctx.restore();
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(0, splitGap);
+        const botGrad = ctx.createLinearGradient(0, seamY, 0, H + 500);
+        botGrad.addColorStop(0, '#991B1B');
+        botGrad.addColorStop(0.45, '#5C0B12');
+        botGrad.addColorStop(1, '#1A0406');
+        ctx.fillStyle = botGrad;
+        ctx.fillRect(-650, seamY, W + 1300, H - seamY + 650);
+        ctx.fillStyle = HT;
+        ctx.fillRect(-650, seamY, W + 1300, H - seamY + 650);
+
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath();
+          ctx.moveTo(W / 2, seamY + 410);
+          ctx.lineTo(W / 2 + i * 320 - 70, H + 500);
+          ctx.lineTo(W / 2 + i * 320 + 70, H + 500);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        drawCover(ctx, IMG.texPaper, 0, 0, 1.50, 0.12);
+
+        ctx.save();
+        ctx.translate(0, -splitGap);
+        drawTapeReveal(ctx, 'BLOCKBUSTER  •  2010', W / 2, 382, clamp01(lt * 3.2 + 0.3), '#FACC15', '#0F172A', -0.018, 32);
+
+        const zeroPop = lt >= hitTime ? 1 + Math.exp(-10 * (lt - hitTime)) * 0.12 : 1.0;
+        ctx.save();
+        ctx.translate(W / 2, 618);
+        ctx.scale(zeroPop, zeroPop);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.58)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 250px Impact, "Arial Black", sans-serif';
+        ctx.fillText('$0', 0, 0);
+        ctx.restore();
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FDE047';
+        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.fillText('BANKRUPT  •  1 STORE LEFT', W / 2, 805);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(0, splitGap);
+        drawTapeReveal(ctx, 'NETFLIX  •  TODAY', W / 2, 1118, clamp01(lt * 3.2 + 0.3), '#DC2626', '#FFFFFF', 0.018, 32);
+
+        const capPop = lt >= hitTime ? 1 + Math.exp(-10 * (lt - hitTime)) * 0.14 : 1.0;
+        ctx.save();
+        ctx.translate(W / 2, 1345);
+        ctx.scale(capPop, capPop);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(220,38,38,0.68)'; ctx.shadowBlur = 36; ctx.shadowOffsetY = 10;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 206px Impact, "Arial Black", sans-serif';
+        ctx.fillText('$300B', 0, 0);
+        ctx.restore();
+
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#4ADE80';
+        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.fillText('6,000× THE $50M OFFER', W / 2, 1505);
+        ctx.restore();
+
+        if (lt >= hitTime - 0.03) {
+          const flashDecay = Math.exp(-8.5 * Math.max(0, lt - hitTime));
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(-650, seamY - 12, W + 1300, 24);
+          ctx.fillStyle = '#FACC15';
+          ctx.fillRect(-650, seamY - 5, W + 1300, 10);
+
+          if (flashDecay > 0.02) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            const glow = ctx.createLinearGradient(0, seamY - 160, 0, seamY + 160);
+            glow.addColorStop(0, 'rgba(250,204,21,0)');
+            glow.addColorStop(0.5, `rgba(255,252,230,${(flashDecay * 0.92).toFixed(2)})`);
+            glow.addColorStop(1, 'rgba(250,204,21,0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(-650, seamY - 160, W + 1300, 320);
+            ctx.restore();
+          }
+
+          const vsPop = easeOutBack(clamp01((lt - hitTime) / 0.22));
+          ctx.save();
+          ctx.translate(W / 2, seamY);
+          ctx.scale(vsPop, vsPop);
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 8; ctx.stroke();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#0F172A';
+          ctx.font = '900 42px Impact, "Arial Black", sans-serif';
+          ctx.fillText('VS', 0, 3);
+          ctx.restore();
+        }
+
+        const rewBlink = Math.floor(lt * 3.2) % 2 === 0;
+        const rewSec = Math.max(0, Math.ceil(22 - lt * 5.5));
+        const rewTC = `00:00:${String(rewSec).padStart(2, '0')}`;
+
+        ctx.save();
+        drawRoundRect(ctx, 148, 224, W - 296, 66, 10);
+        ctx.fillStyle = 'rgba(6, 16, 56, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(250,204,21,0.65)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.font = '900 30px Consolas, "Courier New", monospace';
+        ctx.fillStyle = rewBlink ? '#FACC15' : '#FEF08A';
+        ctx.fillText('REW ◄◄', 176, 258);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(rewTC, 338, 258);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#93C5FD';
+        ctx.font = '800 22px Consolas, "Courier New", monospace';
+        ctx.fillText('LOOP: SEP 2000', W - 176, 258);
+
+        drawRoundRect(ctx, 176, 1598, W - 352, 64, 10);
+        ctx.fillStyle = 'rgba(15, 4, 8, 0.82)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(248,113,113,0.65)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = rewBlink ? '#FDE047' : '#FFFFFF';
+        ctx.font = '900 24px Consolas, "Courier New", monospace';
+        ctx.fillText('◄◄ REW  •  DALLAS, SEPTEMBER 2000  •  LOOP', W / 2, 1631);
+        ctx.restore();
+      });
+    }
+
+    return cam;
+  }
+});
+</script></body></html>

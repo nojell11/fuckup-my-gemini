@@ -1,0 +1,77 @@
+# Visual Grammar & Anti-Slop Rules (`editorial-motion`)
+
+These 8 craft rules separate amateur "AI-generated boxes" from studio-grade editorial motion graphics (*Manuscripter v2 / Vox / Economist*).
+
+## 1. The Vox 6-Layer Multi-Speed Parallax Rule (NEVER Use Flat Images)
+> **Core Rule:** *Vox doesn't use flat images. Every scene is layers: **background, subject, foreground, then text, texture, and grain on top**. The layers move at slightly different speeds, which gives it depth. One flat collage cut apart looks papery.*
+
+Every single shot MUST be engineered as a separated 6-layer depth stack with differential camera motion (parallax):
+1. **Background Layer (`0.2x–0.4x` camera speed):** Distant environment or tactile surface, slightly softer/darker to push it back in Z-space.
+2. **Subject Layer (`1.0x` camera speed):** Sharp photographic/AI PNG cutout (`cutouts/`) with grounded contact shadow and consistent color grade — **NEVER** draw real-world objects (mugs, crowds, keyboards, hands, consoles) using crude flat Canvas/SVG primitives (`ctx.arc`, `ctx.fillRect`).
+3. **Foreground Layer (`1.3x–1.8x` camera speed):** Real photographic PNG prop near the lens edge (blurred crowd, coffee mug, joystick, basketball, microphones) moving slightly faster than the subject AND given subtle independent life (bob/tilt).
+4. **Text Layer (Integrated — NO Generic Subtitle Boxes):** **NEVER** place a generic dark rectangular subtitle box at the bottom of the screen. Integrate typography directly into negative space, over dark clothing/subjects, or **depth-masked between Background and Subject** (`1983`, `SECOND`), revealing **word-by-word** in sync with narration.
+5. **Texture Layer (Global Overlay):** Subtle TextureLabs paper/halftone/grunge texture (`Multiply`/`Overlay`, `10–25%`) binding all visual planes together.
+6. **Grain Layer (Topmost):** Animated 35mm film grain (`4–8%` opacity, shifting at 8–12fps) so every layer feels captured on the same physical film stock.
+
+## 1B. Cutout Puppetry, Narrative Prop Grounding & Stepped Stop-Motion (Never Static Stickers!)
+Static photo cutouts MUST feel alive AND physically grounded in the narrative:
+- **Narrative Prop Grounding Rule (Zero Floating/Meaningless Elements):** Every prop and shape MUST have a real physical & narrative reason to exist:
+  - Hands typing MUST sit directly over a real **laptop/keyboard** cutout (never typing in empty air).
+  - A writing hand MUST physically touch the paper/quote being circled or underlined.
+  - A yellow redaction bar is ONLY allowed when deliberately redacting **eyes or classified text** — never drop a decorative yellow rectangle floating aimlessly over a photo.
+- **Hero Subject Physical Entrance:** Never leave a hero foreground cutout frozen in place — give it motivated physical entry (e.g., a rocket rising smoothly from bottom like liftoff, a console settling onto the desk, a newspaper dropping into frame).
+- **Anchored Digit-by-Digit / Letter-by-Letter Reveals:** When revealing hero years (`1962`, `1983`, `2014`), stamp each digit sequentially (`1 → 19 → 196 → 1962`) anchored to the full string's bounding box so digits never shift sideways mid-reveal.
+- **Pivot-Point Puppetry & Stepped Stop-Motion (`6–12 fps`):** Split interactive subjects into movable parts (*left hand + right hand*, *arm + pen*, *crowd groups*) and animate subtle rotation (`±1.5°–4°`) and bounce (`±4–10px`) on stepped frames (`Math.floor(t * 8)` or `10 fps`) around anatomical pivots.
+- **Physical Paper & Torn Edges:** Documents, newspapers, and archival cards must feature organic torn/deckled edges and dense realistic columns.
+
+## 1C. Zero-PPT Continuous Transitions (Overlap Compositing & Foreground Motivation)
+**Never cut like isolated PowerPoint slides.** In real editorial video (Vox / Manuscripter v2), scenes flow inside one continuous camera world:
+- **Overlap Both Scenes During Transitions (`0.35–0.50s`):** Render the outgoing shot AND incoming shot simultaneously during transitions — never cut to a blank frame or slide an isolated card over emptiness.
+- **Motivated Camera & Object Transitions (Mix All 4):**
+  1. **Z-Axis Photo/Detail Dive:** Zoom aggressively (`1.0× → 2.8×`) straight into a photo, newspaper image, clock center, or laptop screen in Shot A to seamlessly emerge inside Shot B.
+  2. **Foreground Lens-Occlusion Wipe:** Accelerate a blurred foreground prop (crowd rising across lens, coffee mug sweeping past, hand wiping across) to physically conceal the cut into the next topic.
+  3. **Continuous World Camera Pan / Dolly:** Place Shot A and Shot B side-by-side in one virtual canvas and pan smoothly across (`tx: 0 → -W`) with zero seam, letting foreground props exit at `1.8×` speed.
+  4. **Color-Wall / Split-Curtain Wipe:** Swipe a bold halftone accent wall (like *Jordan → 17 MONTHS*) or split-screen panels directly across the live outgoing shot while it is still moving.
+- **Foreground Enter → Act → Exit Rule (Never Glued!):** Every foreground prop (`crowd`, `mug`, `hands`, `pen`) MUST enter on a spring/ease curve (`0.0–0.45s`), perform stepped stop-motion life in the middle, and **actively exit or sweep across the lens (`last 0.45s`) to usher in the next shot**.
+- **Staggered Choreography:** Never pop all elements in at `t=0` — stagger beats (`0.0s` BG + Subject → `0.35s` tape label → `0.75s` highlighter sweep / hand-drawn arrow → `1.2s` word-by-word punch phrase).
+
+## 2. Tactile Surface Rule (TextureLabs Always On)
+- **Never** leave a raw flat `#FFFFFF`, `#000000`, or `#F5F5F5` background.
+- Every shot must sit on a physical-feeling surface from **TextureLabs.org**:
+  - *Grid paper / newsprint* for investigative & tech stories
+  - *Dark wood grain* for retro tech, history, and desk storytelling
+  - *Electric blue / cream halftone* for high-contrast comparisons & sports/business
+  - *Fine lined archival paper + 35mm film grain* for biographies & philosophy
+- Overlay a subtle `3–6%` animated film grain or paper texture at 8–12fps (*texture boil*) across the entire frame to glue all layers together.
+
+## 3. Depth Masking (The Z-Sandwich)
+Create instant 3D cinematic depth in 2D space by sandwiching typography between layers:
+1. **Layer 1 (Back):** Tactile background (slightly blurred or darkened).
+2. **Layer 2 (Middle):** Giant hero number or word (`1983`, `2014`, `SECOND`, `$6.3B`) with subtle drop shadow or distressed ink texture.
+3. **Layer 3 (Front):** Sharp PNG cutout of the hero subject (person, console, hand holding artifact) overlapping the lower/middle portion of the text.
+
+## 4. Foreground Shallow Depth-of-Field (DOF) Blur
+Place one contextual object close to the "camera lens" at the bottom/side edges with `gaussian blur (8–18px)`:
+- Examples: blurred crowd holding phones, blurred basketball edge, blurred Atari joystick, blurred coffee mug rim, blurred press microphones.
+- Move the foreground blurred object slightly faster than the midground during camera pans (*2.5D parallax*).
+
+## 5. Strict Functional Color Discipline
+Never use rainbow colors. Lock each video to a monochrome/neutral base + **1 to 3 functional accents**:
+- **Yellow (`#FACC15` / `#FDE047`):** Highlighter sweeps, redacted eye bars, money counters, time wedges.
+- **Red (`#DC2626` / `#EF4444`):** Antagonist silhouette (*selective color*), danger/malware, emotional serif emphasis, date badges (`1995`, `2026`).
+- **Cobalt Blue (`#2563EB`):** Hand-drawn arrows, dotted connection paths, circled annotations.
+
+## 6. High-Contrast Editorial Typography
+Pair two contrasting font families in every composition:
+- **Factual Labels (Tape Cutout):** Bold uppercase Sans-Serif (`Inter Black`, `Impact`, `Montserrat ExtraBold`) inside tight black or yellow paper-strip rectangles (`A FAKE JOB INTERVIEW`, `BINANCE ENGINEER`), tilted slightly (`-1°` to `+1.5°`).
+- **Emotional / Narrative Voice:** Classic high-contrast **Italic Serif** (`Playfair Display Italic`, `Cormorant Garamond Italic`, `Georgia Italic`) for punch words (*"the biggest heist"*, *"doesn't exist"*, *"made no sound"*).
+- **Micro Source Citations:** Tiny muted italic serif in the top-left corner (`Source: BBC`, `Source: FBI, 31 Oct 2026`) to build instant documentary authority.
+
+## 7. Tactile Transitions & Micro-Motion
+- **Whip-Pan + Motion Blur:** Fast directional slide between scenes (150–250ms) with horizontal/vertical blur and subtle **Chromatic Aberration (RGB split)** at peak velocity.
+- **Physical Metaphors:** Instead of fading out, *tear* a photo in half, *shatter* a folder with jagged crack lines, *sweep* a yellow highlighter left-to-right, *spin* an analog clock sector, or *drop* cutouts with light bounce physics.
+- **Rack Focus:** Blur out the current shot while fading/sharpening into the next (ideal for emotional/archival stories).
+
+## 8. Pacing Discipline
+- **Shorts / Reels (9:16):** New visual beat every **1.5–3.0 seconds**. Never hold a static frame longer than 3 seconds without a zoom, highlight, new cutout, or camera shift.
+- **YouTube Long-Form (16:9):** New visual beat every **4–7 seconds**, with a major visual/chapter reset every **45–60 seconds**.
