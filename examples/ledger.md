@@ -1,6 +1,6 @@
-# Fact Ledger — 5 Editorial Motion Showcase Examples
+# Fact Ledger - 5 Editorial Motion Showcase Examples
 
-> Status policy: a row counts as verified only when its Status is exactly `terverifikasi` AND its Source cell contains an http(s) URL (`check_script.py --final` enforces this). Everything else blocks a final render. Rows for demos 02 and 04 were checked against the full source pages on 28 Nov 2026; demos 01, 03 and 05 are still unchecked.
+> Status policy: a row counts as verified only when its Status is exactly `terverifikasi` AND its Source cell contains an http(s) URL (`check_script.py --final` enforces this). Everything else blocks a final render. Rows for demos 02, 04 and 05 were checked against the full source pages on 28 Nov 2026; demos 01 and 03 are still unchecked.
 
 ## 01. Tulip Mania (`01_tulip_mania.html`)
 | Teks / Klaim | Sumber | Status |
@@ -26,7 +26,7 @@
 | Teks / Klaim | Sumber | Status |
 |---|---|---|
 | 21 Agustus 1911, 28 jam, Desember 1913, 2 tahun | Arsip pemberitaan pencurian Louvre 1911 (perlu verifikasi) | perlu verifikasi |
-| Vincenzo Peruggia, Salon Carré, Musée du Louvre, Florence, Italia | Catatan kasus pencurian Mona Lisa (perlu verifikasi) | perlu verifikasi |
+| Vincenzo Peruggia, Salon Carre, Musee du Louvre, Florence, Italia | Catatan kasus pencurian Mona Lisa (perlu verifikasi) | perlu verifikasi |
 | Jam `07:15`, `11:15`, nomor berkas `200` | Properti visual jam & berkas polisi | properti ilustratif |
 
 ## 04. Blockbuster vs Netflix (`04_blockbuster_netflix.html`)
@@ -38,14 +38,19 @@
 | Blockbuster masuk perlindungan kebangkrutan Chapter 11 pada Kamis 23 September 2010 | https://www.nbcnews.com/id/wbna39332696 (AP via NBC News, 23 Sep 2010) | terverifikasi |
 | Netflix mulai streaming pada 2007 | perlu siaran pers Netflix Januari 2007 | perlu verifikasi |
 | Netflix sudah tiga tahun streaming saat Blockbuster bangkrut (turunan dari baris di atas) | bergantung pada baris di atas | perlu verifikasi |
-| `CONFIDENTIAL • ACQUISITION TERM SHEET`, `SECTION 1.0`, `CH 03`, `SP MODE`, `DVD BY MAIL`, `NO LATE FEES` | Properti visual dokumen dan UI | properti ilustratif |
+| `CONFIDENTIAL - ACQUISITION TERM SHEET`, `SECTION 1.0`, `CH 03`, `SP MODE`, `DVD BY MAIL`, `NO LATE FEES` | Properti visual dokumen dan UI | properti ilustratif |
 
 ## 05. Voyager Golden Record (`05_voyager_golden_record.html`)
 | Teks / Klaim | Sumber | Status |
 |---|---|---|
-| 1977, Voyager 1, piringan tembaga berlapis emas 30 cm | NASA JPL Voyager Mission (perlu verifikasi) | perlu verifikasi |
-| 90 menit musik, 55 bahasa (termasuk Indonesia), peta 14 pulsar, 15 miliar mil, 22 jam cahaya | NASA JPL Golden Record & Mission Status (perlu verifikasi jarak terbaru) | perlu verifikasi |
-| Kutipan Carl Sagan: `"A bottle cast into the cosmic ocean."` | *Murmurs of Earth* (1978), Carl Sagan (perlu verifikasi kutipan kata per kata) | perlu verifikasi |
+| Voyager 1 dan Voyager 2 diluncurkan pada 1977, masing-masing membawa piringan tembaga berlapis emas berdiameter 12 inci (30 cm) | https://science.nasa.gov/mission/voyager/voyager-golden-record-overview/ (NASA) dan https://www.loc.gov/item/cosmos000115/ (Library of Congress) | terverifikasi |
+| Isi piringan: 115 gambar, suara alam, musik berdurasi 90 menit, dan salam lisan dalam 55 bahasa | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) | terverifikasi |
+| Salam dalam 55 bahasa termasuk bahasa Indonesia | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) dan https://www.un.org/ungifts/golden-record-sounds-earth (PBB) | terverifikasi |
+| Sampul piringan memuat peta posisi Matahari relatif terhadap 14 pulsar | https://en.wikipedia.org/wiki/Voyager_Golden_Record (kandidat, perlu sumber primer NASA/JPL) | perlu verifikasi |
+| Voyager 1 mencapai 16,094 miliar mil (25,902 miliar kilometer) atau satu hari cahaya dari Bumi pada 18 November 2026 | https://www.nasa.gov/news-release/nasas-voyager-1-makes-history-reaching-one-light-day-from-earth/ (NASA, 19 Nov 2026) | terverifikasi |
+| Kutipan Carl Sagan: The spacecraft will be encountered and the record played only if there are advanced spacefaring civilizations in interstellar space. But the launching of this bottle into the cosmic ocean says something very hopeful about life on this planet. | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) | terverifikasi |
+| Detak jantung manusia dan rekaman EEG Ann Druyan pada Juni 1977 | perlu sumber NASA/JPL atau Golden Record | perlu verifikasi |
+| `VOYAGER 1 - 1977`, `GOLDEN PHONOGRAPH RECORD - NASA / JPL`, `SIDE A`, `GROOVE 01-03`, `BACH - MOZART - CHUCK BERRY`, `ONE HUMAN HEARTBEAT` | Properti visual piringan dan label arsip | properti ilustratif |
 
 ## Koreksi yang harus diterapkan ke demo (bukan bagian demo mana pun)
 Bagian ini sengaja berjudul tanpa nomor supaya checker tidak mencocokkannya ke demo. Hapus setiap butir setelah demo diperbaiki.
@@ -54,5 +59,12 @@ Bagian ini sengaja berjudul tanpa nomor supaya checker tidak mencocokkannya ke d
 - Demo 02, narasi adegan 0: Radar mulai menghabiskannya mengesankan radar menghabiskan memori 72 KB. Menurut NASA, yang penuh adalah core set Executive (memori terhapus), bukan memori tetap. Ganti dengan: Komputer pendarat cuma punya sekitar 72 kilobyte memori program. Lalu pekerjaan data radar membanjirinya.
 - Demo 02, plane 72 KB ROM dengan sub RADAR DATA LOAD: ubah tag menjadi AGC BLOCK II dan sub menjadi RADAR RENDEZVOUS, atau hapus plane.
 - Demo 04, semua teks September 2000 (narasi adegan 0, tape-strip REED HASTINGS, HUD SEP 2000, term sheet, summary): satu-satunya sumber yang dibaca (Hastings) menulis early 2000 dan tidak menyebut bulan. Ganti ke Awal 2000 atau 2000.
-- Demo 04, timeline adegan 3 dan teks lain yang tidak terverifikasi: hapus `$300B`, `6,000×`, `$0 value`, `20M+`, `Watch Now via browser`, `Chapter 11 value`.
+- Demo 04, timeline adegan 3 dan teks lain yang tidak terverifikasi: hapus `$300B`, `6,000x`, `$0 value`, `20M+`, `Watch Now via browser`, `Chapter 11 value`.
 - Demo 04, motif tertawa: tidak ada sumber yang membaca Blockbuster tertawa di rapat. Hastings hanya membayangkan karyawan Blockbuster tertawa malam harinya. Jangan dipakai.
+- Demo 05, narasi adegan 0: Piringan tembaga berlapis emas 30 sentimeter dipasang di badan Voyager 1. NASA menyebut kedua Voyager membawa piringan identik. Tambahkan keterangan bahwa ini salah satu dari dua piringan, atau ubah ke: Piringan tembaga berlapis emas 30 sentimeter dibawa Voyager 1.
+- Demo 05, adegan 3: angka 15 miliar mil sudah ketinggalan. NASA menyebut 16,094 miliar mil pada 18 November 2026. Ubah narasi ke: Voyager 1 kini lebih dari 16 miliar mil jauhnya dari Bumi. Ubah juga nama adegan 04 15B Miles Solitude dan summary 15,4 miliar mil.
+- Demo 05, adegan 1: 90 menit adalah durasi musik, bukan seluruh isi piringan. NASA menyebut 90 menit musik ditambah suara alam dan 115 gambar. Ubah sub GROOVE 02 ke 90 MINUTES OF MUSIC.
+- Demo 05, adegan 1: sub GROOVE 01 menyebut Akkadian kuno hingga bahasa Indonesia. Sumber yang dibaca hanya menegaskan 55 bahasa dan bahasa Indonesia ada di daftar NASA. Hapus Akkadian atau verifikasi daftar bahasanya.
+- Demo 05, adegan 1: sub GROOVE 03 menyebut detak jantung dan rekaman EEG Ann Druyan Juni 1977. Belum ada sumber yang kubaca. Hapus atau verifikasi.
+- Demo 05, adegan 2: peta 14 pulsar ada di sampul, tapi sumber yang kubaca tidak menyebutnya sebagai penunjuk arah menuju Bumi. Ubah narasi ke: Di sampulnya terukir peta 14 pulsar. (Perlu verifikasi fungsi penunjuk arah dari sumber NASA/JPL.)
+- Demo 05, adegan 4: kutipan Sagan harus dipakai kata per kata, dalam bahasa Inggris, dengan atribusi. Jangan diparafrase ke bahasa Indonesia lalu ditaruh dalam tanda kutip.
