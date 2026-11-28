@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-check_script.py - Mechanical Checker & Fact Ledger Validator for editorial-motion v10.6.
+check_script.py - Mechanical Checker & Fact Ledger Validator for editorial-motion v10.7.
 
 Usage:
   python check_script.py <demo.html> [ledger.md] [--strict] [--final] [--lang id|en]
@@ -11,6 +11,14 @@ Flags:
             matching '## NN.' ledger section (file must be named NN_*.html), or if any
             non-illustrative row in that section does not have status "terverifikasi" WITH an
             http(s) URL in the Source column.
+
+Name detection (v10.7):
+  * Capitalized words in the MIDDLE of a narration sentence are names and must be in the ledger.
+  * A capitalized word that only ever STARTS a sentence is ambiguous (Indonesian sentences often
+    open with ordinary nouns). It is treated as a name only if it is corroborated, i.e. the same
+    word also appears capitalized mid-sentence elsewhere. Uncorroborated ones are printed as
+    [review] notes and never block.
+  * Short canvas labels are not sentences, so every capitalized word in them counts as a name.
 """
 import argparse
 import os
@@ -31,14 +39,15 @@ STOPWORDS = {
 # Pure UI chrome words that never need a ledger row (keep this list minimal).
 UI_CHROME = {'play', 'rec', 'archive', 'auto', 'tracking', 'mode', 'source', 'fig'}
 
-# Common non-proper-noun Indonesian/English sentence starters (so real sentence-initial names
-# like "Blockbuster", "Netflix", "Eagle", "Voyager" are still caught!)
-COMMON_STARTERS = {
-    'kenapa', 'tiga', 'dua', 'empat', 'lima', 'beberapa', 'baru', 'pelakunya', 'harganya',
-    'tahun', 'komputer', 'tim', 'piringan', 'isinya', 'di', 'pengadilan', 'pasar',
-    'mereka', 'pelanggan', 'pencurian', 'september', 'februari', 'mei', 'juli', 'agustus',
-    'monday', 'tuesday', 'when', 'while', 'after', 'before', 'in', 'on', 'the', 'they',
-    'kode', 'sisa', 'alarm', 'radar', 'sekarang', 'hingga', 'saat'
+# Function words that open sentences in any script (not tied to any demo). Everything else that
+# starts a sentence is handled by the corroboration rule, not by a word list.
+FUNCTION_STARTERS = {
+    'kenapa', 'mengapa', 'bagaimana', 'apa', 'siapa', 'kapan', 'dimana', 'tiga', 'dua', 'empat',
+    'lima', 'satu', 'beberapa', 'banyak', 'mereka', 'dia', 'ia', 'kami', 'kita', 'sekarang',
+    'hingga', 'sampai', 'saat', 'ketika', 'sejak', 'setelah', 'sebelum', 'lalu', 'kemudian',
+    'namun', 'tetapi', 'tapi', 'jika', 'kalau', 'karena', 'sebuah', 'ada', 'di', 'ke', 'pada',
+    'the', 'when', 'while', 'after', 'before', 'in', 'on', 'they', 'then', 'but', 'and', 'it',
+    'there', 'this', 'that'
 }
 
 ARCHIVAL_ID_RE = re.compile(
@@ -166,18 +175,30 @@ def token_in_ledger(token: str, section_low: str) -> bool:
     ))
 
 
-def extract_proper_nouns(text: str):
-    """Extract proper names from narration (including sentence-initial non-starter proper nouns)."""
-    names = set()
+def split_name_candidates(text: str, is_sentence: bool = True):
+    """Return (mid, initial): capitalized words found mid-sentence vs. only at sentence start.
+
+    For short canvas labels (is_sentence=False) every capitalized word is a name candidate.
+    Sentence-initial words listed in FUNCTION_STARTERS are ignored.
+    """
+    mid, initial = set(), set()
     for sent in re.split(r'[.!?]+', text):
         words = re.findall(r'\b[A-Za-zÀ-ÿ]+\b', sent.strip())
         for idx, w in enumerate(words):
             if not w[0].isupper() or len(w) < 3 or w.lower() in STOPWORDS:
                 continue
-            if idx == 0 and w.lower() in COMMON_STARTERS:
-                continue
-            names.add(w)
-    return names
+            if idx == 0 and is_sentence:
+                if w.lower() not in FUNCTION_STARTERS:
+                    initial.add(w)
+            else:
+                mid.add(w)
+    return mid, initial
+
+
+def extract_proper_nouns(text: str):
+    """Back-compat wrapper: all capitalized candidates, sentence-initial included."""
+    mid, initial = split_name_candidates(text)
+    return mid | initial
 
 
 def extract_uppercase_words(text: str):
@@ -235,10 +256,11 @@ def main():
             ledger_low = lfh.read().lower()
     section_low = ledger_section(ledger_low, args.html_path) if ledger_low else ''
 
-    print(f'=== check_script.py v10.6: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
+    print(f'=== check_script.py v10.7: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
 
     all_claims = set()
     all_proper_nouns = set()
+    initial_words = set()
     all_upper_words = set()
     stock_connectors = []
     for sc in scenes:
@@ -252,7 +274,9 @@ def main():
         if MOTIVE_LAUGH_RE.search(nar):
             warnings.append(f'Scene {sid}: unverified motive/laughter claim in narration: {nar!r}')
         stock_connectors.extend(STOCK_CONNECTOR_RE.findall(nar))
-        all_proper_nouns.update(extract_proper_nouns(nar))
+        mid_n, init_n = split_name_candidates(nar)
+        all_proper_nouns.update(mid_n)
+        initial_words.update(init_n)
 
         wc = len(nar.split()) if nar else 0
         if wc == 0:
@@ -306,7 +330,15 @@ def main():
             if s.isupper():
                 all_upper_words.update(extract_uppercase_words(s))
             else:
-                all_proper_nouns.update(extract_proper_nouns(s))
+                mid_c, init_c = split_name_candidates(s, is_sentence=False)
+                all_proper_nouns.update(mid_c)
+                all_proper_nouns.update(init_c)
+
+    # Sentence-initial words count as names only when corroborated by a mid-sentence/label use.
+    known_lower = {n.lower() for n in all_proper_nouns}
+    corroborated = {w for w in initial_words if w.lower() in known_lower}
+    uncorroborated = sorted({w for w in initial_words if w.lower() not in known_lower})
+    all_proper_nouns.update(corroborated)
 
     if section_low is None:
         warnings.append(
@@ -325,6 +357,9 @@ def main():
         missing_upper = [w for w in sorted(all_upper_words) if not token_in_ledger(w, section_low)]
         if missing_upper:
             warnings.append(f'ALL-CAPS canvas words missing from demo section in {os.path.basename(args.ledger_path)} (add a row, or mark pure decoration as "properti ilustratif"): {missing_upper}')
+        review = [w for w in uncorroborated if not token_in_ledger(w, section_low)]
+        if review:
+            print(f'  [review] sentence-initial capitalized words not corroborated elsewhere and not in ledger (not blocking; names here would slip past the check): {review}')
         unverified = find_unverified_rows(section_low)
         if args.final and unverified:
             warnings.append(f'{len(unverified)} ledger rows lack status "terverifikasi" + source URL (--final)')
