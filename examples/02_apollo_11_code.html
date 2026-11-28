@@ -9,20 +9,26 @@ const {
   drawAnchoredYear, drawTapeReveal, drawSerifPunch, drawSource, mountEditorialPreview
 } = window.EM;
 
+const FONT_SET = {
+  label: '"Roboto Slab", Rockwell, Cambria, Georgia, serif',
+  mono: '"JetBrains Mono", Consolas, "Courier New", monospace',
+  ui: '"Segoe UI", Arial, sans-serif'
+};
+
 const SCENES = [
   {
     id: 0, start: 0.0, dur: 4.6,
     name: '01 72KB Blueprint (K16)',
     camLabel: 'K16 Top-Down Blueprint Pan',
     trans: null, sfx: 'pop',
-    narration: 'Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202.'
+    narration: 'Komputer pendarat cuma punya 72 kilobyte memori. Radar mulai menghabiskannya.'
   },
   {
     id: 1, start: 4.6, dur: 5.0,
     name: '02 Z-Space Descent (K14)',
     camLabel: 'K14 Z-Space Typography Descent',
     trans: 'T37_objectScaleThrough', sfx: 'whoosh',
-    narration: 'Komputer pendarat cuma punya 72 kilobyte memori. Radar mulai menghabiskannya.'
+    narration: 'Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202.'
   },
   {
     id: 2, start: 9.6, dur: 5.0,
@@ -169,7 +175,7 @@ function drawLmBlueprintWireframe(ctx, cx, cy, s, prog) {
   ctx.setLineDash([]);
 
   ctx.fillStyle = '#BAE6FD';
-  ctx.font = '700 16px Consolas, monospace';
+  ctx.font = `700 16px ${FONT_SET.mono}`;
   ctx.textAlign = 'center';
   ctx.fillText('LM-5 EAGLE • PGNS', 0, 198);
   ctx.restore();
@@ -204,7 +210,7 @@ function drawDskyUnit(ctx, cx, cy, scale, localT, time) {
 
   // Top plate header
   ctx.fillStyle = '#94A3B8';
-  ctx.font = '700 18px Consolas, monospace';
+  ctx.font = `700 18px ${FONT_SET.mono}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText('AGC BLOCK II • DSKY INTERFACE', -245, -206);
@@ -244,7 +250,7 @@ function drawDskyUnit(ctx, cx, cy, scale, localT, time) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = lit ? '#0F172A' : '#475569';
-    ctx.font = '700 12px Consolas, monospace';
+    ctx.font = `700 12px ${FONT_SET.mono}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const parts = lbl.split(' ');
@@ -280,30 +286,30 @@ function drawDskyUnit(ctx, cx, cy, scale, localT, time) {
   ctx.fillStyle = compBlink ? '#22C55E' : '#0B3A22';
   ctx.fill();
   ctx.fillStyle = compBlink ? '#03150B' : '#4ADE80';
-  ctx.font = '900 15px Consolas, monospace';
+  ctx.font = `900 15px ${FONT_SET.mono}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('COMP', 50, -138);
   ctx.fillText('ACTY', 50, -118);
 
   ctx.fillStyle = '#4ADE80';
-  ctx.font = '700 15px Consolas, monospace';
+  ctx.font = `700 15px ${FONT_SET.mono}`;
   ctx.fillText('PROG', 178, -150);
   ctx.shadowColor = 'rgba(74, 222, 128, 0.75)';
   ctx.shadowBlur = 12;
-  ctx.font = '900 44px Consolas, monospace';
+  ctx.font = `900 44px ${FONT_SET.mono}`;
   ctx.fillText('64', 178, -116);
 
   // VERB / NOUN
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#86EFAC';
-  ctx.font = '700 14px Consolas, monospace';
+  ctx.font = `700 14px ${FONT_SET.mono}`;
   ctx.fillText('VERB', 50, -72);
   ctx.fillText('NOUN', 178, -72);
   ctx.shadowColor = 'rgba(74, 222, 128, 0.72)';
   ctx.shadowBlur = 10;
   ctx.fillStyle = '#4ADE80';
-  ctx.font = '900 42px Consolas, monospace';
+  ctx.font = `900 42px ${FONT_SET.mono}`;
   ctx.fillText('06', 50, -38);
   ctx.fillText('68', 178, -38);
 
@@ -321,7 +327,7 @@ function drawDskyUnit(ctx, cx, cy, scale, localT, time) {
   ctx.shadowColor = 'rgba(74, 222, 128, 0.85)';
   ctx.shadowBlur = 14;
   ctx.fillStyle = '#4ADE80';
-  ctx.font = '900 46px Consolas, monospace';
+  ctx.font = `900 46px ${FONT_SET.mono}`;
   ctx.textAlign = 'right';
   ctx.fillText(altStr, 224, 34);
   ctx.fillText('-00075', 224, 104);
@@ -402,7 +408,7 @@ mountEditorialPreview({
   title: '02. Apollo 11 AGC (1969): 72 KB ke Bulan',
   presetBadge: 'SPACE & TECH • TECHNICAL BLUEPRINT',
   moodLabel: 'SUASANA: SAINS & TEKNIS • K16 / K14 / K15 / K10 / K02 • T37 / T25 / T05 / T11',
-  summary: 'Juli 1969, komputer Apollo 11 dengan memori 72 KB kelebihan beban tiga menit sebelum mendarat di Bulan. Kode prioritas tim Margaret Hamilton membuang tugas radar dan menjaga mesin Eagle tetap bekerja.',
+  summary: 'Juli 1969, komputer Apollo 11 dengan memori 72 KB kelebihan beban beberapa menit sebelum mendarat di Bulan. Kode prioritas tim Margaret Hamilton membuang tugas radar dan menjaga mesin Eagle tetap bekerja.',
   scenes: SCENES,
   defaultBgm: 'assets/bgm_2_cinematic.mp3',
   lightScenes: [],
@@ -469,27 +475,27 @@ mountEditorialPreview({
         ctx.fillStyle = '#38BDF8';
         ctx.fillRect(48, 175, 560, 44);
         ctx.fillStyle = '#041428';
-        ctx.font = '900 22px Consolas, monospace';
+        ctx.font = `900 22px ${FONT_SET.mono}`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText('FIG 01 • MEMORY SPEC COMPARISON', 68, 198);
 
         // Hero 72 KB figure
         ctx.fillStyle = '#F8FAFC';
-        ctx.font = '900 124px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 124px ${FONT_SET.label}`;
         ctx.textBaseline = 'alphabetic';
         ctx.fillText('72 KB', 74, 344);
         ctx.fillStyle = '#7DD3FC';
-        ctx.font = '700 24px Consolas, monospace';
+        ctx.font = `700 24px ${FONT_SET.mono}`;
         ctx.fillText('APOLLO GUIDANCE COMPUTER (1969)', 76, 382);
         ctx.fillStyle = '#94A3B8';
-        ctx.font = '700 20px Consolas, monospace';
+        ctx.font = `700 20px ${FONT_SET.mono}`;
         ctx.fillText('HAND-WOVEN COPPER CORE ROPE ROM', 76, 412);
 
         // Analytical Comparison Bars: 72 KB AGC vs Modern Smartwatch
         const barP = lerp(0.32, 1.0, easeOutQuart(clamp01(localT / 1.15)));
         ctx.fillStyle = '#CBD5E1';
-        ctx.font = '700 18px Consolas, monospace';
+        ctx.font = `700 18px ${FONT_SET.mono}`;
         ctx.fillText('AGC ROM (1969)', 76, 462);
         ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
         ctx.fillRect(76, 474, 495, 24);
@@ -512,7 +518,7 @@ mountEditorialPreview({
 
         ctx.textAlign = 'left';
         ctx.fillStyle = '#FDE047';
-        ctx.font = '700 22px Consolas, monospace';
+        ctx.font = `700 22px ${FONT_SET.mono}`;
         ctx.fillText('4 KB RAM • 72 KB ROM • 32 KG', 76, 622);
         ctx.restore();
 
@@ -542,7 +548,7 @@ mountEditorialPreview({
 
         // Diegetic Callout Badges
         drawTapeReveal(ctx, 'AGC BLOCK II • 1969', 150, 1320, lerp(0.35, 1.0, (localT - 0.8) / 0.8), '#0284C7', '#F8FAFC', 0, 26, 'left');
-        drawTapeReveal(ctx, 'DSKY DISPLAY • PROG 64', W / 2 + 120, 1335, (localT - 2.1) / 0.7, '#16A34A', '#04120A', 0, 28, 'center');
+        drawTapeReveal(ctx, 'DSKY DISPLAY', W / 2 + 120, 1335, (localT - 2.1) / 0.7, '#16A34A', '#04120A', 0, 28, 'center');
 
         // Lower Blueprint Engineering Title Block
         ctx.save();
@@ -557,21 +563,21 @@ mountEditorialPreview({
         ctx.stroke();
 
         ctx.fillStyle = '#7DD3FC';
-        ctx.font = '700 20px Consolas, monospace';
+        ctx.font = `700 20px ${FONT_SET.mono}`;
         ctx.textAlign = 'left';
         ctx.fillText('MIT INSTRUMENTATION LABORATORY', 86, 1497);
         ctx.fillStyle = '#F8FAFC';
         ctx.font = '900 34px "Segoe UI", Impact, sans-serif';
         ctx.fillText('APOLLO 11 FLIGHT SOFTWARE', 86, 1545);
         ctx.fillStyle = '#94A3B8';
-        ctx.font = '700 18px Consolas, monospace';
+        ctx.font = `700 18px ${FONT_SET.mono}`;
         ctx.fillText('WEIGHT: 32 KG  •  RAM: 4 KB  •  ROM: 72 KB', 86, 1583);
 
         ctx.fillStyle = '#7DD3FC';
-        ctx.font = '700 18px Consolas, monospace';
-        ctx.fillText('DWG NO. 2003100-B', 584, 1501);
+        ctx.font = `700 18px ${FONT_SET.mono}`;
+        ctx.fillText('APOLLO 11 AGC', 584, 1501);
         ctx.fillStyle = '#4ADE80';
-        ctx.fillText('STATUS: APPROACH PROG 64', 584, 1577);
+        ctx.fillText('MODE: DESCENT', 584, 1577);
         ctx.restore();
       });
 
@@ -733,7 +739,7 @@ mountEditorialPreview({
 
           // Top status tag
           ctx.fillStyle = isAlarm ? '#FCA5A5' : '#94A3B8';
-          ctx.font = '700 24px Consolas, monospace';
+          ctx.font = `700 24px ${FONT_SET.mono}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(pl.tag, 0, -bh / 2 + 52);
@@ -750,7 +756,7 @@ mountEditorialPreview({
 
           // Sub-telemetry readout
           ctx.fillStyle = isAlarm ? '#F8FAFC' : '#CBD5E1';
-          ctx.font = '700 25px Consolas, monospace';
+          ctx.font = `700 25px ${FONT_SET.mono}`;
           ctx.fillText(pl.sub, 0, bh / 2 - 54);
 
           // Flashing amber warning bars on ALARM 1202
@@ -769,7 +775,7 @@ mountEditorialPreview({
         ctx.strokeStyle = hudCol;
         ctx.fillStyle = hudCol;
         ctx.lineWidth = 2.5;
-        ctx.font = '700 18px Consolas, monospace';
+        ctx.font = `700 18px ${FONT_SET.mono}`;
         const scrollOff = (localT * 240) % 80;
         for (let ty = 220; ty <= 1680; ty += 80) {
           const yPos = ty + scrollOff - 40;
@@ -878,12 +884,12 @@ mountEditorialPreview({
             rrect(ctx, -cw / 2 + 16, -ch / 2 + 16, cw - 32, 66, 12);
             ctx.fill();
             ctx.fillStyle = '#38BDF8';
-            ctx.font = '900 32px Consolas, monospace';
+            ctx.font = `900 32px ${FONT_SET.mono}`;
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.fillText('PRIORITY EXECUTIVE', -cw / 2 + 38, -ch / 2 + 50);
             ctx.fillStyle = '#FACC15';
-            ctx.font = '700 22px Consolas, monospace';
+            ctx.font = `700 22px ${FONT_SET.mono}`;
             ctx.textAlign = 'right';
             ctx.fillText('MARGARET HAMILTON', cw / 2 - 38, -ch / 2 + 50);
 
@@ -911,17 +917,17 @@ mountEditorialPreview({
               ctx.fillStyle = r.col;
               ctx.fill();
               ctx.fillStyle = '#04101C';
-              ctx.font = '900 24px Consolas, monospace';
+              ctx.font = `900 24px ${FONT_SET.mono}`;
               ctx.textAlign = 'center';
               ctx.fillText(r.id, -cw / 2 + 79, r.y + 1);
 
               ctx.fillStyle = '#F8FAFC';
-              ctx.font = '700 27px Consolas, monospace';
+              ctx.font = `700 27px ${FONT_SET.mono}`;
               ctx.textAlign = 'left';
               ctx.fillText(r.name, -cw / 2 + 134, r.y + 1);
 
               ctx.fillStyle = r.col;
-              ctx.font = '900 26px Consolas, monospace';
+              ctx.font = `900 26px ${FONT_SET.mono}`;
               ctx.textAlign = 'right';
               ctx.fillText(r.dropped && dropProg > 0.35 ? '✕ DROPPED' : '✓ ACTIVE', cw / 2 - 52, r.y + 1);
               ctx.restore();
@@ -1197,13 +1203,13 @@ mountEditorialPreview({
         ctx.stroke();
 
         ctx.fillStyle = '#94A3B8';
-        ctx.font = '700 18px Consolas, monospace';
+        ctx.font = `700 18px ${FONT_SET.mono}`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
         ctx.fillText('TRANQUILITY BASE • 20:17 UTC', 108, 220);
 
         ctx.fillStyle = landed ? '#4ADE80' : '#F8FAFC';
-        ctx.font = '900 44px Consolas, monospace';
+        ctx.font = `900 44px ${FONT_SET.mono}`;
         ctx.fillText(landed ? 'CONTACT LIGHT' : `ALT: ${String(liveFeet).padStart(3, '0')} FT`, 108, 276);
 
         ctx.beginPath();
@@ -1353,7 +1359,7 @@ mountEditorialPreview({
         ctx.save();
         ctx.globalAlpha = footAlpha * 0.78;
         ctx.fillStyle = '#CBD5E1';
-        ctx.font = '700 21px Consolas, monospace';
+        ctx.font = `700 21px ${FONT_SET.mono}`;
         ctx.textAlign = 'center';
         ctx.fillText('72 KB ROM  •  ALARM 1202 RECOVERED  •  JULY 20, 1969', W / 2, 1738);
         ctx.restore();

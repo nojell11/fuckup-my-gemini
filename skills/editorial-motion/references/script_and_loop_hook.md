@@ -2,7 +2,7 @@
 
 Editorial documentaries hold retention through **verified facts + spoken reporter rhythm + visual proof**, never puffed-up philosophy, fabricated archival clauses, or chatbot drama.
 
-Every script and viewer-facing screen string in `editorial-motion` v10 must pass the **Fact Ledger**, **Mechanical Pacing Check**, and **Humanizer Positive + Two-Pass Audit** (`../humanizer/SKILL.md`).
+Every script and viewer-facing screen string in `editorial-motion` v10 must pass the **Fact Ledger**, **Mechanical Pacing Check**, and **Humanizer Positive + Two-Pass Audit** (`../../humanizer/SKILL.md`).
 
 > **Scope:** Anti-slop punctuation rules apply to **viewer-facing text** (narration, on-screen editorial copy, titles, summaries). Internal UI/telemetry labels (`camLabel`, scene jump buttons) may use compact technical symbols (`2000-2010`, `↔`).
 
@@ -29,7 +29,7 @@ Choose 1 of these 5 hooks (and **never use the same hook type in two consecutive
 1. **Event with date/place:** *"Senin pagi, 21 Agustus 1911, Mona Lisa hilang dari Louvre."*
 2. **Strange or stark number:** *"Komputer pendarat Bulan cuma punya memori 72 kilobyte."*
 3. **Physical object in a room:** *"Empat kait besi di dinding Louvre kosong."*
-4. **Verified document quote or alarm:** *"Tiga menit sebelum mendarat, alarm menyala: kode 1202."*
+4. **Verified document quote or alarm:** *"Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202."*
 5. **Concrete question answered in the video:** *"Kenapa satu umbi bunga pernah lebih mahal dari rumah kanal?"*
 
 Open with the **event**, never with a summary or conclusion.
@@ -50,6 +50,11 @@ Never glue a generic CapCut caption bar to the bottom glass. Pick on-screen text
 3. **One key fact that cannot be shown purely visually → `Kinetic Beat`** (2–5 words max).
 4. **Otherwise → No on-screen text.** A clean visual scene without overlay text is valid and gives the eye room to breathe.
 
+**Definition & Frame Cap (`Beat` vs `Artefak`):**
+- **"Beat"** = viewer-directed overlay text (`tape-strip`, `kinetic`, `depth-masked`). A title/versus panel (e.g., `STORES VS MAIL`) counts as 1 beat.
+- **"Artefak"** = text printed directly on a physical prop (VHS label, envelope stamp, DSKY screen). Artefak text is not counted as a beat, **but is still governed by the Fact Ledger**.
+- **Combined Frame Cap:** Total simultaneously readable overlay + artefak text MUST NOT exceed **12 words per frame**.
+
 **Hard Limits on Kinetic Beats:**
 - Max **1 Kinetic Beat per scene**, max **2 text beats total per scene**, and Kinetic Beats on **at most 50% of scenes** in a video.
 - Never use the same text format in two consecutive scenes.
@@ -60,7 +65,7 @@ Never glue a generic CapCut caption bar to the bottom glass. Pick on-screen text
 
 ## 4. Humanizer Gate & Rule 9: Fact Ledger (Warning Mode)
 
-Before rendering, run **`../humanizer/SKILL.md` §0 (7 Positive Voice Tests)** + **Two-Pass Audit**, plus:
+Before rendering, run **`../../humanizer/SKILL.md` §0 (7 Positive Voice Tests)** + **Two-Pass Audit**, plus:
 
 1. **Zero Not-X-but-Y contrasts** (`not just X, but Y`, `bukan sekadar X, melainkan Y`).
 2. **Zero symmetrical mic-drop epigrams** (`Bunganya layu. Polanya abadi.`, `Satu kode. Menyelamatkan pendaratan.`).
@@ -75,7 +80,7 @@ Before rendering, run **`../humanizer/SKILL.md` §0 (7 Positive Voice Tests)** +
    | Teks / Klaim | Sumber (dari user atau "perlu verifikasi") | Status |
    ```
    - Unverified items emit a **clear warning** before render (non-blocking for drafts/previews).
-   - **Hard Ban on Fabricated Documents:** Diegetic documents (clauses, memos, stamps, police cards) may NEVER contain invented clauses, fake rejection quotes (`"TOO NICHE"`), or fictional meeting minutes. If a source is missing, use a plain neutral label (`OFFER: $50,000,000`, `DECLINED`) or remove the text element.
+   - **Hard Ban on Fabricated Documents & Archival IDs:** Diegetic documents (clauses, memos, stamps, police cards) may NEVER contain invented clauses, fake rejection quotes (`"TOO NICHE"`), or fictional meeting minutes. Archival-looking ID numbers (`TAPE #`, `DWG NO.`, `REF`, clause numbers) and strategic/role lines (`STRATEGIC ROLE`, `ACQUIRING PARTY`) count as factual claims and MUST exist in `ledger.md` or be removed. Non-claim UI chrome (`PLAY ►`, `CH 03`) is allowed. If a source is missing, use a plain neutral label (`OFFER: $50,000,000`, `DECLINED`) or delete the text element.
 
 ---
 
@@ -116,4 +121,4 @@ Before shipping any script or demo, run these mechanical checks (fail = rewrite,
 2. **Screen beat cap:** Max `5` words per beat, max `2` beats per scene, max `1` kinetic beat per scene, kinetic beats on `<=50%` of scenes, zero moral conclusions on screen.
 3. **Zero duplication:** Screen shows label (number/date/place); narration explains action/cause.
 4. **Zero fabricated document text:** No invented clauses, fake quotes, or unsourced stats dressed as official memos.
-5. **Forensic clean:** `python ../humanizer/scripts/forensic_residue.py` exits clean with zero em dashes in viewer copy.
+5. **Forensic & Automated Script Check:** Run `python ../../humanizer/scripts/forensic_residue.py` AND `python ../scripts/check_script.py <demo.html> [ledger.md]` (default exits 0 with warnings; use `--strict` to fail final renders).

@@ -4,7 +4,8 @@ Run this checklist before locking any video preview or final MP4 export.
 
 ## 1. Story, Facts & Humanizer Gate
 - [ ] **Fact Ledger complete (Warning Mode):** Every date, figure, name, quote, and diegetic document line is listed in `[text | source or "perlu verifikasi" | status]`. Unverified items emit a clear warning before render (non-blocking), **while fabricated document clauses, fake memo sentences, and paraphrased quotes inside quotation marks are strictly forbidden** and must be replaced with neutral labels or removed.
-- [ ] **Positive Voice + Anti-Slop Pass:** Script passes `../humanizer/SKILL.md` §0 (topic-swap test, start with event, 1 new fact per sentence, varied sentence length, zero unverified emotion/motive claims, max 1 stock connector per video) and produces clean output from `../humanizer/scripts/forensic_residue.py`.
+- [ ] **Positive Voice + Anti-Slop Pass:** Script passes `../../humanizer/SKILL.md` §0 (topic-swap test, start with event, 1 new fact per sentence, varied sentence length, zero unverified emotion/motive claims, max 1 stock connector per video) and produces clean output from `../../humanizer/scripts/forensic_residue.py`.
+- [ ] **Automated Mechanical Checker:** Run `python ../scripts/check_script.py <demo.html> [ledger.md]` (warning mode exits 0; pass `--strict` to block final MP4 export on unverified ledger entries or pacing/duplication errors).
 - [ ] **Mechanical Per-Scene Pacing Check:**
   - Indonesian narration rate: **1.8–2.6 words/sec** per scene (English: **2.1–2.8 words/sec**). Silent visual pause scenes (`narration: ""`, >=1.5s) are valid.
   - On-screen text: **max 5 words per beat**, **max 2 beats per scene**, **max 1 kinetic beat per scene**, kinetic beats on **<=50% of scenes**, never two consecutive scenes using the same text format, and **zero moral/conclusion sentences on screen**.

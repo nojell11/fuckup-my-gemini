@@ -7,6 +7,12 @@ const { W, H, clamp01, easeOut, easeOutQuart, easeOutExpo, easeInOut, easeOutBac
         lerp, seeded, stepped, impactShake, withCam, drawCover,
         drawTapeReveal, mountEditorialPreview } = window.EM;
 
+const FONT_SET = {
+  label: 'Oswald, "Arial Narrow", Impact, "Arial Black", sans-serif',
+  script: 'Caveat, "Segoe Script", Georgia, serif',
+  mono: '"JetBrains Mono", Consolas, "Courier New", monospace'
+};
+
 const SCENES = [
   {
     id: 0, start: 0.0, dur: 4.0,
@@ -41,7 +47,7 @@ const SCENES = [
     name: '05 2010 Bankruptcy (K25 Impact)',
     camLabel: 'K25 Impact Shake + Split Punchline',
     trans: 'T01_hardCut', transDur: 0, sfx: 'boom',
-    narration: 'Blockbuster mengajukan kebangkrutan pada 2010. Hanya satu toko tersisa.'
+    narration: 'Blockbuster mengajukan kebangkrutan pada 2010. Netflix sudah tiga tahun streaming.'
   }
 ];
 
@@ -105,10 +111,10 @@ function drawRedEnvelope(ctx, cx, cy, w, h, rot = 0.04) {
   ctx.stroke();
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 34px Impact, "Arial Black", sans-serif';
+  ctx.font = `900 34px ${FONT_SET.label}`;
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   ctx.fillText('NETFLIX', -w / 2 + 24, -h / 2 + 22);
-  ctx.font = '700 13px Consolas, monospace';
+  ctx.font = `700 13px ${FONT_SET.mono}`;
   ctx.fillStyle = 'rgba(255,255,255,0.88)';
   ctx.fillText('DVD-BY-MAIL • NO LATE FEES', -w / 2 + 24, -h / 2 + 60);
 
@@ -149,11 +155,11 @@ function drawRedEnvelope(ctx, cx, cy, w, h, rot = 0.04) {
   ctx.fill();
 
   ctx.fillStyle = '#0F172A';
-  ctx.font = '800 18px Consolas, monospace';
+  ctx.font = `800 18px ${FONT_SET.mono}`;
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('PRIORITY DELIVERY', -w / 2 + 44, 34);
+  ctx.fillText('DVD BY MAIL', -w / 2 + 44, 34);
   ctx.fillStyle = '#475569';
-  ctx.font = '700 15px Consolas, monospace';
+  ctx.font = `700 15px ${FONT_SET.mono}`;
   ctx.fillText('1 DAY • $0.00 LATE FEE', -w / 2 + 44, 58);
 
   ctx.restore();
@@ -277,7 +283,7 @@ mountEditorialPreview({
 
         ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 8;
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.font = '900 34px Consolas, "Courier New", monospace';
+        ctx.font = `900 34px ${FONT_SET.mono}`;
         ctx.fillStyle = blink ? '#4ADE80' : '#86EFAC';
         ctx.fillText('PLAY ►', 142, 245);
 
@@ -286,12 +292,12 @@ mountEditorialPreview({
 
         ctx.textAlign = 'right';
         ctx.fillStyle = '#FDE047';
-        ctx.font = '900 28px Consolas, "Courier New", monospace';
+        ctx.font = `900 28px ${FONT_SET.mono}`;
         ctx.fillText('SEP 2000 • DALLAS, TX', 938, 245);
 
         ctx.textAlign = 'left';
         ctx.fillStyle = 'rgba(226,232,240,0.85)';
-        ctx.font = '700 20px Consolas, "Courier New", monospace';
+        ctx.font = `700 20px ${FONT_SET.mono}`;
         ctx.fillText('VHS HI-FI  •  SP MODE  •  CH 03', 142, 290);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#F87171';
@@ -302,11 +308,11 @@ mountEditorialPreview({
         ctx.fill();
         ctx.textAlign = 'left';
         ctx.fillStyle = '#E2E8F0';
-        ctx.font = '700 22px Consolas, "Courier New", monospace';
-        ctx.fillText('TAPE #09-2000  |  AUTO TRACKING', 142, 1680);
+        ctx.font = `700 22px ${FONT_SET.mono}`;
+        ctx.fillText('SP MODE  |  AUTO TRACKING', 142, 1680);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#FACC15';
-        ctx.fillText('SRC: NETFLIX MEMOIR', 938, 1680);
+        ctx.fillText('CH 03', 938, 1680);
         ctx.restore();
       });
     }
@@ -372,16 +378,16 @@ mountEditorialPreview({
         ctx.fillRect(sx, sy + 22, sw, 6);
 
         ctx.fillStyle = '#0B3BE6';
-        ctx.font = '800 22px Consolas, "Courier New", monospace';
+        ctx.font = `800 22px ${FONT_SET.mono}`;
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillText('CONFIDENTIAL  •  ACQUISITION TERM SHEET', sx + 54, sy + 82);
 
         ctx.fillStyle = '#0F172A';
-        ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 54px ${FONT_SET.label}`;
         ctx.fillText('PROPOSED SALE OF NETFLIX', sx + 54, sy + 146);
 
         ctx.fillStyle = '#475569';
-        ctx.font = '700 22px Consolas, "Courier New", monospace';
+        ctx.font = `700 22px ${FONT_SET.mono}`;
         ctx.fillText('DATE: SEPTEMBER 2000   |   LOCATION: DALLAS, TEXAS', sx + 54, sy + 186);
 
         ctx.strokeStyle = '#0F172A';
@@ -389,14 +395,14 @@ mountEditorialPreview({
         ctx.beginPath(); ctx.moveTo(sx + 54, sy + 208); ctx.lineTo(sx + sw - 54, sy + 208); ctx.stroke();
 
         const rows = [
-          ['ACQUIRING PARTY:', 'BLOCKBUSTER INC. (9,000 STORES)'],
+          ['BUYER:', 'BLOCKBUSTER INC.'],
           ['TARGET COMPANY:',  'NETFLIX, INC. (DVD-BY-MAIL)'],
-          ['STRATEGIC ROLE:',  'OPERATE BLOCKBUSTER.COM ONLINE']
+          ['FORMAT:', 'DVD BY MAIL']
         ];
         rows.forEach(([k, v], i) => {
           const ry = sy + 264 + i * 58;
           ctx.fillStyle = '#64748B';
-          ctx.font = '800 22px Consolas, monospace';
+          ctx.font = `800 22px ${FONT_SET.mono}`;
           ctx.textAlign = 'left';
           ctx.fillText(k, sx + 54, ry);
           ctx.fillStyle = '#0F172A';
@@ -422,15 +428,15 @@ mountEditorialPreview({
 
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#0B3BE6';
-        ctx.font = '900 22px Consolas, "Courier New", monospace';
+        ctx.font = `900 22px ${FONT_SET.mono}`;
         ctx.fillText('SECTION 1.0  •  VALUATION OFFER', 0, by + 44);
 
         ctx.fillStyle = '#0F172A';
-        ctx.font = '900 60px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 60px ${FONT_SET.label}`;
         ctx.fillText('OFFER: $50,000,000', 0, by + 124);
 
         ctx.fillStyle = '#DC2626';
-        ctx.font = '900 44px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 44px ${FONT_SET.label}`;
         ctx.fillText('FOR NETFLIX', 0, by + 206);
 
         const vx = -310, vy = 72, vw = 620, vh = 328;
@@ -444,14 +450,14 @@ mountEditorialPreview({
 
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = '#475569';
-        ctx.font = '800 21px Consolas, monospace';
+        ctx.font = `800 21px ${FONT_SET.mono}`;
         ctx.fillText('MEETING OUTCOME:', vx + 26, vy + 42);
 
         ctx.strokeStyle = '#CBD5E1';
         ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(vx + 26, vy + 262); ctx.lineTo(vx + vw - 26, vy + 262); ctx.stroke();
         ctx.fillStyle = '#94A3B8';
-        ctx.font = 'italic 22px Georgia, serif';
+        ctx.font = `italic 22px ${FONT_SET.script}`;
         ctx.fillText('Dallas, Texas • September 2000', vx + 26, vy + 296);
 
         if (lt >= crashStart - 0.02) {
@@ -483,18 +489,18 @@ mountEditorialPreview({
 
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#DC2626';
-          ctx.font = '900 84px Impact, "Arial Black", sans-serif';
+          ctx.font = `900 84px ${FONT_SET.label}`;
           ctx.fillText('DECLINED', 0, -10);
 
           ctx.fillStyle = '#991B1B';
-          ctx.font = '900 22px Consolas, "Courier New", monospace';
+          ctx.font = `900 22px ${FONT_SET.mono}`;
           ctx.fillText('OFFER: $50,000,000', 0, 54);
           ctx.restore();
         }
 
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = '#64748B';
-        ctx.font = '700 20px Consolas, monospace';
+        ctx.font = `700 20px ${FONT_SET.mono}`;
         ctx.fillText('DALLAS, TX • SEPTEMBER 2000', sx + 54, sy + shH - 52);
         ctx.textAlign = 'right';
         ctx.fillText('NETFLIX ACQUISITION PITCH', sx + sw - 54, sy + shH - 52);
@@ -569,10 +575,10 @@ mountEditorialPreview({
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
         ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 112px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 112px ${FONT_SET.label}`;
         ctx.fillText('9,000', lCx, 738);
         ctx.fillStyle = '#FACC15';
-        ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 54px ${FONT_SET.label}`;
         ctx.fillText('STORES', lCx, 804);
         ctx.restore();
 
@@ -590,10 +596,10 @@ mountEditorialPreview({
         ctx.stroke();
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 40px ${FONT_SET.label}`;
         ctx.fillText('$800M LATE FEES', 0, -14);
         ctx.fillStyle = '#FEF08A';
-        ctx.font = '800 18px Consolas, monospace';
+        ctx.font = `800 18px ${FONT_SET.mono}`;
         ctx.fillText('LATE FEE REVENUE', 0, 28);
         ctx.restore();
 
@@ -603,10 +609,10 @@ mountEditorialPreview({
         ctx.save();
         ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = '#DC2626';
-        ctx.font = '900 108px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 108px ${FONT_SET.label}`;
         ctx.fillText('1 RED', rCx, 738);
         ctx.fillStyle = '#0F172A';
-        ctx.font = '900 54px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 54px ${FONT_SET.label}`;
         ctx.fillText('ENVELOPE', rCx, 804);
         ctx.restore();
 
@@ -624,11 +630,11 @@ mountEditorialPreview({
         ctx.stroke();
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#4ADE80';
-        ctx.font = '900 42px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 42px ${FONT_SET.label}`;
         ctx.fillText('NO LATE FEES', 0, -14);
         ctx.fillStyle = '#F8FAFC';
-        ctx.font = '800 18px Consolas, monospace';
-        ctx.fillText('KEEP AS LONG AS YOU WANT', 0, 28);
+        ctx.font = `800 18px ${FONT_SET.mono}`;
+        ctx.fillText('NO DUE DATES', 0, 28);
         ctx.restore();
 
         ctx.fillStyle = '#0F172A';
@@ -648,10 +654,10 @@ mountEditorialPreview({
 
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#FACC15';
-          ctx.font = '800 24px Consolas, monospace';
+          ctx.font = `800 24px ${FONT_SET.mono}`;
           ctx.fillText('BUSINESS MODEL CLASH  •  2000', W / 2, 248);
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = '900 66px Impact, "Arial Black", sans-serif';
+          ctx.font = `900 66px ${FONT_SET.label}`;
           ctx.fillText('STORES  VS  MAIL', W / 2, 324);
 
           const vsS = easeOutBack(clamp01((whipCenterU - 0.15) / 0.7));
@@ -662,22 +668,9 @@ mountEditorialPreview({
           ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 8; ctx.stroke();
           ctx.fillStyle = '#0F172A';
-          ctx.font = '900 46px Impact, "Arial Black", sans-serif';
+          ctx.font = `900 46px ${FONT_SET.label}`;
           ctx.fillText('VS', 0, 3);
           ctx.restore();
-
-          drawRoundRect(ctx, 84, 1520, W - 168, 196, 16);
-          ctx.fillStyle = '#0F172A';
-          ctx.fill();
-          ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 5;
-          ctx.stroke();
-
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = '900 44px Impact, "Arial Black", sans-serif';
-          ctx.fillText('9,000 STORES • LATE FEES', W / 2, 1588);
-          ctx.fillStyle = '#FDE047';
-          ctx.font = '900 44px Impact, "Arial Black", sans-serif';
-          ctx.fillText('DVD BY MAIL • NO LATE FEES', W / 2, 1656);
 
           ctx.restore();
         }
@@ -747,14 +740,14 @@ mountEditorialPreview({
           ctx.fill();
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = '900 46px Impact, "Arial Black", sans-serif';
+          ctx.font = `900 46px ${FONT_SET.label}`;
           ctx.fillText(m.year, m.x, yBot + 62);
 
           ctx.fillStyle = '#0F172A';
-          ctx.font = '900 28px Impact, "Arial Black", sans-serif';
+          ctx.font = `900 28px ${FONT_SET.label}`;
           ctx.fillText(m.tag, m.x, yBot + 132);
           ctx.fillStyle = '#475569';
-          ctx.font = 'italic 700 24px Georgia, serif';
+          ctx.font = `italic 700 24px ${FONT_SET.script}`;
           ctx.fillText(m.sub, m.x, yBot + 168);
           ctx.restore();
         });
@@ -818,9 +811,9 @@ mountEditorialPreview({
           ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = fg;
-          ctx.font = '900 30px Impact, "Arial Black", sans-serif';
+          ctx.font = `900 30px ${FONT_SET.label}`;
           ctx.fillText(title, 0, -13);
-          ctx.font = '800 18px Consolas, monospace';
+          ctx.font = `800 18px ${FONT_SET.mono}`;
           ctx.fillStyle = bg === '#FACC15' ? '#1E293B' : 'rgba(255,255,255,0.92)';
           ctx.fillText(subtitle, 0, 24);
           ctx.restore();
@@ -854,14 +847,14 @@ mountEditorialPreview({
 
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#FACC15';
-        ctx.font = '800 22px Consolas, monospace';
+        ctx.font = `800 22px ${FONT_SET.mono}`;
         ctx.fillText('10-YEAR MARKET RACE  •  2000–2010', W / 2, 206);
 
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 40px ${FONT_SET.label}`;
         ctx.fillText('2000–2010: PENDAPATAN BERBALIK', W / 2, 254);
 
-        ctx.font = '800 20px Consolas, monospace';
+        ctx.font = `800 20px ${FONT_SET.mono}`;
         ctx.fillStyle = '#60A5FA';
         ctx.fillText('■ BLOCKBUSTER (BLUE)', W / 2 - 195, 296);
         ctx.fillStyle = '#F87171';
@@ -949,13 +942,13 @@ mountEditorialPreview({
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.shadowColor = 'rgba(0,0,0,0.58)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 250px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 250px ${FONT_SET.label}`;
         ctx.fillText('$0', 0, 0);
         ctx.restore();
 
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#FDE047';
-        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 40px ${FONT_SET.label}`;
         ctx.fillText('BANKRUPT  •  1 STORE LEFT', W / 2, 805);
         ctx.restore();
 
@@ -970,13 +963,13 @@ mountEditorialPreview({
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.shadowColor = 'rgba(220,38,38,0.68)'; ctx.shadowBlur = 36; ctx.shadowOffsetY = 10;
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = '900 206px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 206px ${FONT_SET.label}`;
         ctx.fillText('$300B', 0, 0);
         ctx.restore();
 
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#4ADE80';
-        ctx.font = '900 40px Impact, "Arial Black", sans-serif';
+        ctx.font = `900 40px ${FONT_SET.label}`;
         ctx.fillText('6,000× THE $50M OFFER', W / 2, 1505);
         ctx.restore();
 
@@ -1008,7 +1001,7 @@ mountEditorialPreview({
           ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 8; ctx.stroke();
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#0F172A';
-          ctx.font = '900 42px Impact, "Arial Black", sans-serif';
+          ctx.font = `900 42px ${FONT_SET.label}`;
           ctx.fillText('VS', 0, 3);
           ctx.restore();
         }
@@ -1026,14 +1019,14 @@ mountEditorialPreview({
         ctx.stroke();
 
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.font = '900 30px Consolas, "Courier New", monospace';
+        ctx.font = `900 30px ${FONT_SET.mono}`;
         ctx.fillStyle = rewBlink ? '#FACC15' : '#FEF08A';
         ctx.fillText('REW ◄◄', 176, 258);
         ctx.fillStyle = '#FFFFFF';
         ctx.fillText(rewTC, 338, 258);
         ctx.textAlign = 'right';
         ctx.fillStyle = '#93C5FD';
-        ctx.font = '800 22px Consolas, "Courier New", monospace';
+        ctx.font = `800 22px ${FONT_SET.mono}`;
         ctx.fillText('LOOP: SEP 2000', W - 176, 258);
 
         drawRoundRect(ctx, 176, 1598, W - 352, 64, 10);
@@ -1044,7 +1037,7 @@ mountEditorialPreview({
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.fillStyle = rewBlink ? '#FDE047' : '#FFFFFF';
-        ctx.font = '900 24px Consolas, "Courier New", monospace';
+        ctx.font = `900 24px ${FONT_SET.mono}`;
         ctx.fillText('◄◄ REW  •  DALLAS, SEPTEMBER 2000  •  LOOP', W / 2, 1631);
         ctx.restore();
       });
