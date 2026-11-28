@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
 """
-check_script.py - Mechanical Checker & Fact Ledger Validator for editorial-motion v10.7.
+check_script.py - Mechanical Checker, Fact Ledger & Channel Governance Validator
+for editorial-motion v11.0.
 
 Usage:
   python check_script.py <demo.html> [ledger.md] [--strict] [--final] [--lang id|en]
+                         [--channel-bible <path.json>] [--video-ledger <path.json>]
+                         [--video-meta <path.json>] [--lookback <N>]
 
 Flags:
-  --strict  Exit 1 if any warning/violation is found.
-  --final   Publish gate (implies --strict): fails if ledger.md is missing, if the demo has no
-            matching '## NN.' ledger section (file must be named NN_*.html), or if any
-            non-illustrative row in that section does not have status "terverifikasi" WITH an
-            http(s) URL in the Source column.
+  --strict         Exit 1 if any warning/violation is found.
+  --final          Publish gate (implies --strict): fails if ledger.md is missing, if the demo
+                   has no matching '## NN.' ledger section (file must be named NN_*.html), or if
+                   any non-illustrative row in that section does not have status "terverifikasi"
+                   WITH an http(s) URL in the Source column.
+  --channel-bible  Optional Channel Bible JSON path (checks allowed structures, K/T subsets,
+                   unique_angle, font_set/palette catalog, and banned_patterns).
+  --video-ledger   Optional video_ledger.json path (checks cross-video originality against the
+                   previous N videos).
+  --video-meta     Optional single-video metadata JSON path (overrides lookup by HTML filename
+                   stem inside --video-ledger).
+  --lookback       Override lookback window N for originality checks (default: channel bible's
+                   lookback_n or 3).
 
-Name detection (v10.7):
+Name detection (v10.7+):
   * Capitalized words in the MIDDLE of a narration sentence are names and must be in the ledger.
   * A capitalized word that only ever STARTS a sentence is ambiguous (Indonesian sentences often
     open with ordinary nouns). It is treated as a name only if it is corroborated, i.e. the same
@@ -21,6 +32,7 @@ Name detection (v10.7):
   * Short canvas labels are not sentences, so every capitalized word in them counts as a name.
 """
 import argparse
+import json
 import os
 import re
 import sys
@@ -195,6 +207,9 @@ def split_name_candidates(text: str, is_sentence: bool = True):
     return mid, initial
 
 
+split_proper_nouns = split_name_candidates
+
+
 def extract_proper_nouns(text: str):
     """Back-compat wrapper: all capitalized candidates, sentence-initial included."""
     mid, initial = split_name_candidates(text)
@@ -214,6 +229,224 @@ def extract_uppercase_words(text: str):
             if w.lower() not in STOPWORDS and w.lower() not in UI_CHROME}
 
 
+# ============================================================================
+# v11.0 Channel Bible & Cross-Video Originality Governance Helpers
+# ============================================================================
+
+def load_ledger_entries(ledger_data):
+    """Normalize a video_ledger.json payload (list or dict with 'videos'/'entries') into a list."""
+    if isinstance(ledger_data, list):
+        return [e for e in ledger_data if isinstance(e, dict)]
+    if isinstance(ledger_data, dict):
+        for key in ('videos', 'entries'):
+            val = ledger_data.get(key)
+            if isinstance(val, list):
+                return [e for e in val if isinstance(e, dict)]
+    return []
+
+
+def jaccard_similarity(codes_a, codes_b) -> float:
+    """Compute case-insensitive Jaccard similarity in [0.0, 1.0] for two K/T code iterables."""
+    set_a = {str(c).strip().upper() for c in (codes_a or []) if str(c).strip()}
+    set_b = {str(c).strip().upper() for c in (codes_b or []) if str(c).strip()}
+    if not set_a or not set_b:
+        return 0.0
+    return len(set_a & set_b) / len(set_a | set_b)
+
+
+def _collect_entry_texts(video_entry, extra_texts=None):
+    """Gather narration, canvas strings, summary, topic, and extra texts for banned-pattern checks."""
+    collected = []
+    if isinstance(video_entry, dict):
+        for key in ('narration', 'summary', 'topic', 'unique_angle'):
+            val = video_entry.get(key)
+            if isinstance(val, str) and val.strip():
+                collected.append(val)
+            elif isinstance(val, (list, tuple)):
+                collected.extend(str(x) for x in val if str(x).strip())
+        for key in ('canvas_strings', 'canvas', 'texts', 'scenes'):
+            val = video_entry.get(key)
+            if isinstance(val, str) and val.strip():
+                collected.append(val)
+            elif isinstance(val, (list, tuple)):
+                for item in val:
+                    if isinstance(item, str) and item.strip():
+                        collected.append(item)
+                    elif isinstance(item, dict) and item.get('narration'):
+                        collected.append(str(item['narration']))
+    if extra_texts is not None:
+        if isinstance(extra_texts, str):
+            if extra_texts.strip():
+                collected.append(extra_texts)
+        else:
+            for item in extra_texts:
+                if isinstance(item, str) and item.strip():
+                    collected.append(item)
+    return collected
+
+
+def check_channel_bible(video_entry: dict, bible: dict, texts=None):
+    """Validate a video entry (and optional narration/canvas texts) against a Channel Bible.
+
+    Returns a list of warning strings (empty list means pass).
+    """
+    warnings = []
+    if not isinstance(bible, dict):
+        return warnings
+    entry = video_entry if isinstance(video_entry, dict) else {}
+
+    angle = entry.get('unique_angle')
+    if not isinstance(angle, str) or not angle.strip():
+        warnings.append(
+            'Channel bible: unique_angle is missing or empty (Stage 1.5 Originality Brief required)'
+        )
+
+    allowed_structures = bible.get('allowed_structures') or []
+    if allowed_structures:
+        allowed_s_low = {str(s).strip().lower() for s in allowed_structures}
+        cur_struct = entry.get('structure')
+        if not cur_struct or str(cur_struct).strip().lower() not in allowed_s_low:
+            warnings.append(
+                f"Channel bible: structure {cur_struct!r} not in allowed_structures {list(allowed_structures)}"
+            )
+
+    allowed_fonts = bible.get('font_sets')
+    if allowed_fonts:
+        font_keys = list(allowed_fonts.keys()) if isinstance(allowed_fonts, dict) else list(allowed_fonts)
+        allowed_f_low = {str(f).strip().lower() for f in font_keys}
+        cur_font = entry.get('font_set')
+        if cur_font and str(cur_font).strip().lower() not in allowed_f_low:
+            warnings.append(
+                f"Channel bible: font_set {cur_font!r} not in allowed font_sets {font_keys}"
+            )
+
+    bible_palette = bible.get('palette')
+    cur_palette = entry.get('palette')
+    if cur_palette and bible_palette:
+        palette_keys = None
+        if isinstance(bible_palette, list):
+            palette_keys = [str(p) for p in bible_palette]
+        elif isinstance(bible_palette, dict) and any(
+            isinstance(v, (dict, list)) for v in bible_palette.values()
+        ):
+            palette_keys = list(bible_palette.keys())
+        if palette_keys is not None:
+            if str(cur_palette).strip().lower() not in {p.strip().lower() for p in palette_keys}:
+                warnings.append(
+                    f"Channel bible: palette {cur_palette!r} not in allowed palette catalog {palette_keys}"
+                )
+
+    allowed_k = bible.get('allowed_k_codes') or []
+    if allowed_k:
+        allowed_k_set = {str(k).strip().upper() for k in allowed_k}
+        cur_k = [str(k).strip().upper() for k in (entry.get('k_codes') or []) if str(k).strip()]
+        disallowed_k = sorted(k for k in set(cur_k) if k not in allowed_k_set)
+        if disallowed_k:
+            warnings.append(f"Channel bible: k_codes outside allowed_k_codes: {disallowed_k}")
+
+    allowed_t = bible.get('allowed_t_codes') or []
+    if allowed_t:
+        allowed_t_set = {str(t).strip().upper() for t in allowed_t}
+        cur_t = [str(t).strip().upper() for t in (entry.get('t_codes') or []) if str(t).strip()]
+        disallowed_t = sorted(t for t in set(cur_t) if t not in allowed_t_set)
+        if disallowed_t:
+            warnings.append(f"Channel bible: t_codes outside allowed_t_codes: {disallowed_t}")
+
+    banned = bible.get('banned_patterns') or []
+    if banned:
+        scan_texts = _collect_entry_texts(entry, texts)
+        for pat in banned:
+            if not isinstance(pat, str) or not pat.strip():
+                continue
+            try:
+                rx = re.compile(pat, re.I)
+            except re.error:
+                rx = re.compile(re.escape(pat), re.I)
+            for txt in scan_texts:
+                m = rx.search(txt)
+                if m:
+                    warnings.append(
+                        f"Channel bible: banned pattern {pat!r} matched {m.group(0)!r} in {txt!r}"
+                    )
+                    break
+
+    return warnings
+
+
+def check_video_originality(video_entry: dict, ledger_entries, lookback: int = 3):
+    """Check a video entry against the previous `lookback` videos in the ledger.
+
+    Excludes the video itself when already present by `video_id` (evaluating only entries
+    strictly preceding it). Returns a list of warning strings (empty list means pass).
+    """
+    warnings = []
+    if not isinstance(video_entry, dict) or lookback <= 0:
+        return warnings
+
+    entries = load_ledger_entries(ledger_entries)
+    cur_id = str(video_entry.get('video_id') or '').strip()
+
+    if cur_id:
+        self_idx = next(
+            (i for i, e in enumerate(entries)
+             if str(e.get('video_id') or '').strip() == cur_id),
+            None
+        )
+        prior = entries[:self_idx] if self_idx is not None else entries
+    else:
+        prior = entries
+
+    if not prior:
+        return warnings
+
+    recent = prior[-lookback:]
+    imm = recent[-1]
+    imm_id = imm.get('video_id') or 'previous'
+
+    def _norm(val):
+        return str(val or '').strip().lower()
+
+    cur_hook = _norm(video_entry.get('hook_type'))
+    imm_hook = _norm(imm.get('hook_type'))
+    if cur_hook and imm_hook and cur_hook == imm_hook:
+        warnings.append(
+            f"Originality: hook_type {video_entry.get('hook_type')!r} repeats immediately previous video {imm_id!r}"
+        )
+
+    cur_pal = _norm(video_entry.get('palette'))
+    imm_pal = _norm(imm.get('palette'))
+    if cur_pal and imm_pal and cur_pal == imm_pal:
+        warnings.append(
+            f"Originality: palette {video_entry.get('palette')!r} repeats immediately previous video {imm_id!r}"
+        )
+
+    cur_struct = _norm(video_entry.get('structure'))
+    cur_font = _norm(video_entry.get('font_set'))
+    for prev in recent:
+        prev_id = prev.get('video_id') or 'recent'
+        if cur_struct and cur_font:
+            if cur_struct == _norm(prev.get('structure')) and cur_font == _norm(prev.get('font_set')):
+                warnings.append(
+                    f"Originality: (structure, font_set) pair "
+                    f"({video_entry.get('structure')!r}, {video_entry.get('font_set')!r}) "
+                    f"repeats recent video {prev_id!r} (within lookback={lookback})"
+                )
+
+        k_jacc = jaccard_similarity(video_entry.get('k_codes'), prev.get('k_codes'))
+        if k_jacc >= 0.75:
+            warnings.append(
+                f"Originality: k_codes Jaccard overlap {k_jacc:.2f} >= 0.75 with recent video {prev_id!r}"
+            )
+
+        t_jacc = jaccard_similarity(video_entry.get('t_codes'), prev.get('t_codes'))
+        if t_jacc >= 0.75:
+            warnings.append(
+                f"Originality: t_codes Jaccard overlap {t_jacc:.2f} >= 0.75 with recent video {prev_id!r}"
+            )
+
+    return warnings
+
+
 def main():
     ap = argparse.ArgumentParser(description='Mechanical checker for editorial-motion HTML demos.')
     ap.add_argument('html_path', help='Path to demo HTML file')
@@ -221,6 +454,10 @@ def main():
     ap.add_argument('--strict', action='store_true', help='Exit 1 if any warning/violation is found')
     ap.add_argument('--final', action='store_true', help='Publish gate (implies --strict): requires verified ledger with URLs')
     ap.add_argument('--lang', choices=['id', 'en'], default='id', help='Narration language (default: id)')
+    ap.add_argument('--channel-bible', default=None, help='Optional path to Channel Bible JSON')
+    ap.add_argument('--video-ledger', default=None, help='Optional path to video_ledger.json')
+    ap.add_argument('--video-meta', default=None, help='Optional path to single-video metadata JSON')
+    ap.add_argument('--lookback', type=int, default=None, help='Lookback window N for originality checks (default: bible.lookback_n or 3)')
     args = ap.parse_args()
     if args.final:
         args.strict = True
@@ -238,6 +475,7 @@ def main():
     scene_blocks = split_scene_blocks(js)
 
     warnings = []
+    summary_txt = ''
     sum_m = re.search(r"summary:\s*'([^']*)'|summary:\s*\"([^\"]*)\"", js)
     if sum_m:
         summary_txt = sum_m.group(1) or sum_m.group(2)
@@ -256,7 +494,7 @@ def main():
             ledger_low = lfh.read().lower()
     section_low = ledger_section(ledger_low, args.html_path) if ledger_low else ''
 
-    print(f'=== check_script.py v10.7: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
+    print(f'=== check_script.py v11.0: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
 
     all_claims = set()
     all_proper_nouns = set()
@@ -363,6 +601,76 @@ def main():
         unverified = find_unverified_rows(section_low)
         if args.final and unverified:
             warnings.append(f'{len(unverified)} ledger rows lack status "terverifikasi" + source URL (--final)')
+
+    # v11.0 Channel Bible & Video Ledger Originality Governance
+    bible = None
+    if args.channel_bible:
+        if os.path.exists(args.channel_bible):
+            try:
+                with open(args.channel_bible, encoding='utf-8') as bfh:
+                    bible = json.load(bfh)
+            except (OSError, json.JSONDecodeError) as exc:
+                warnings.append(f'Failed to read channel bible {args.channel_bible}: {exc}')
+        else:
+            warnings.append(f'Channel bible file not found: {args.channel_bible}')
+
+    ledger_entries = None
+    if args.video_ledger:
+        if os.path.exists(args.video_ledger):
+            try:
+                with open(args.video_ledger, encoding='utf-8') as vfh:
+                    ledger_entries = load_ledger_entries(json.load(vfh))
+            except (OSError, json.JSONDecodeError) as exc:
+                warnings.append(f'Failed to read video ledger {args.video_ledger}: {exc}')
+        else:
+            warnings.append(f'Video ledger file not found: {args.video_ledger}')
+
+    video_entry = None
+    if args.video_meta:
+        if os.path.exists(args.video_meta):
+            try:
+                with open(args.video_meta, encoding='utf-8') as mfh:
+                    video_entry = json.load(mfh)
+            except (OSError, json.JSONDecodeError) as exc:
+                warnings.append(f'Failed to read video meta {args.video_meta}: {exc}')
+        else:
+            warnings.append(f'Video meta file not found: {args.video_meta}')
+    elif ledger_entries is not None:
+        stem = os.path.splitext(os.path.basename(args.html_path))[0]
+        video_entry = next(
+            (e for e in ledger_entries if str(e.get('video_id') or '').strip() == stem),
+            None
+        )
+        if video_entry is None:
+            warnings.append(
+                f"Video '{stem}' not found in {os.path.basename(args.video_ledger)} "
+                f"(add an entry or pass --video-meta)"
+            )
+
+    governance_texts = [sc['narration'].strip() for sc in scenes if sc['narration'].strip()]
+    if summary_txt:
+        governance_texts.append(summary_txt)
+    governance_texts.extend(all_canvas_strings)
+
+    if bible is not None:
+        if video_entry is not None:
+            warnings.extend(check_channel_bible(video_entry, bible, texts=governance_texts))
+        else:
+            warnings.extend(
+                check_channel_bible(
+                    {'unique_angle': '_no_meta_provided_'},
+                    {'banned_patterns': bible.get('banned_patterns', [])},
+                    texts=governance_texts,
+                )
+            )
+
+    if ledger_entries is not None and video_entry is not None:
+        eff_lookback = (
+            args.lookback
+            if args.lookback is not None
+            else int(bible.get('lookback_n', 3)) if isinstance(bible, dict) else 3
+        )
+        warnings.extend(check_video_originality(video_entry, ledger_entries, lookback=eff_lookback))
 
     if warnings:
         print(f'  WARNINGS ({len(warnings)}):')

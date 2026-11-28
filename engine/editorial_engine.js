@@ -1,17 +1,109 @@
 /**
- * Editorial Motion v8 — Multi-Grammar Camera & 2D Transition Engine
+ * Editorial Motion v11 — Multi-Grammar Camera, 2D Transition & Headless Export Engine
  * Implements the full K01–K30 Camera Rig & T01–T39 Transition Library
  * from Panduan Camera Movement & Transisi 2D (60fps pre-baked, zero ctx.filter lag).
+ * Supports headless export mode (?export=1 or window.__EDITORIAL_EXPORT__ === true),
+ * configurable canvas dimensions (9:16 default & 16:9 long-form), channelConfig,
+ * and deterministic asset/metadata contracts for Playwright + FFmpeg rendering.
  */
 (function(global) {
 const W = 1080, H = 1920, TRANS_DUR = 0.42;
+
+const DEFAULT_FONTS = {
+  label: 'Impact, "Arial Black", sans-serif',
+  ui: '"Segoe UI", Impact, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: 'Consolas, "Courier New", monospace'
+};
+
+const DEFAULT_BGM_LIST = [
+  { src: 'bgm_1_dramatic.mp3',  label: '1. Dramatic Pulse',    mood: 'Crisis/Finance',  fileLabel: '493.mp3' },
+  { src: 'bgm_2_cinematic.mp3', label: '2. Cinematic Tension', mood: 'Tech/Space',      fileLabel: '614.mp3' },
+  { src: 'bgm_3_suspense.mp3',  label: '3. Dark Archival',     mood: 'Crime/Mystery',   fileLabel: 'dark.mp3' },
+  { src: 'bgm_4_calm.mp3',      label: '4. Calm Reflective',   mood: 'Cosmic/Poetic',   fileLabel: 'calm.mp3' },
+  { src: 'bgm_5_funky.mp3',     label: '5. Funky Groove',      mood: 'Business/Versus', fileLabel: 'funky.mp3' }
+];
+
+const DEFAULT_SFX_MAP = {
+  whoosh: 'sfx_whoosh.mp3',
+  paper:  'sfx_paper.mp3',
+  pop:    'sfx_pop.mp3',
+  boom:   'sfx_boom.mp3'
+};
+
+let activeW = W;
+let activeH = H;
+let activeFonts = { ...DEFAULT_FONTS };
+let activeChannelConfig = {
+  assetsBase: 'assets/',
+  fonts: { ...DEFAULT_FONTS },
+  bgmList: DEFAULT_BGM_LIST,
+  sfxMap: { ...DEFAULT_SFX_MAP }
+};
+
+function getSize() {
+  return { width: activeW, height: activeH };
+}
+
+function getFonts() {
+  return { ...activeFonts };
+}
+
+function getChannelConfig() {
+  return {
+    ...activeChannelConfig,
+    fonts: { ...activeFonts }
+  };
+}
+
+function normalizeBase(base) {
+  if (typeof base !== 'string') return 'assets/';
+  if (base === '') return '';
+  return base.endsWith('/') ? base : base + '/';
+}
+
+function resolveAssetPath(base, path) {
+  if (!path || typeof path !== 'string') return '';
+  if (/^(?:https?:|file:|data:|blob:|\/|\.\.?\/)/i.test(path)) return path;
+  if (base && path.startsWith(base)) return path;
+  if (path.includes('/')) return path;
+  return base + path;
+}
+
+function detectExportMode(config) {
+  if (config && config.exportMode === true) return true;
+  if (global.__EDITORIAL_EXPORT__ === true) return true;
+  try {
+    if (global.location && typeof global.location.search === 'string') {
+      const params = new URLSearchParams(global.location.search);
+      const val = params.get('export');
+      if (val === '1' || val === 'true') return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function formatTime(sec) {
+  const s = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const rem = (s % 60).toFixed(2).padStart(5, '0');
+  return `${mm}:${rem}`;
+}
+
+function escapeAttr(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const easeOut = x => { x = clamp01(x); return 1 - Math.pow(1 - x, 3); };
 const easeOutQuart = x => { x = clamp01(x); return 1 - Math.pow(1 - x, 4); };
 const easeOutExpo = x => { x = clamp01(x); return x === 1 ? 1 : 1 - Math.pow(2, -10 * x); };
 const easeIn = x => { x = clamp01(x); return x * x * x; };
-const easeInOut = x => { x = clamp01(x); return x < 0.5 ? 4*x*x*x : 1 - Math.pow(-2*x+2, 3)/2; };
+const easeInOut = x => { x = clamp01(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 const easeOutBack = x => { x = clamp01(x); const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 const lerp = (a, b, t) => a + (b - a) * t;
 const seeded = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
@@ -35,10 +127,10 @@ function withCam(ctx, cam, depth, fn) {
   const rx = (cam.x || 0) * depth + (cam.shakeX || 0) * Math.max(0.4, depth);
   const ry = (cam.y || 0) * depth + (cam.shakeY || 0) * Math.max(0.4, depth);
   const roll = (cam.roll || 0) * (depth > 0 ? 1 : 0);
-  ctx.translate(W / 2 - rx, H / 2 - ry);
+  ctx.translate(activeW / 2 - rx, activeH / 2 - ry);
   if (roll) ctx.rotate(roll);
   ctx.scale(z, z);
-  ctx.translate(-W / 2, -H / 2);
+  ctx.translate(-activeW / 2, -activeH / 2);
   fn();
   ctx.restore();
 }
@@ -47,8 +139,8 @@ function drawCover(ctx, img, ox, oy, zoom = 1.0, alpha = 1.0) {
   if (!img || (!img.naturalWidth && !img.width)) return;
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   ctx.save(); ctx.globalAlpha = alpha;
-  const s = Math.max(W / iw, H / ih) * zoom;
-  ctx.drawImage(img, (W - iw*s)/2 + ox, (H - ih*s)/2 + oy, iw*s, ih*s);
+  const s = Math.max(activeW / iw, activeH / ih) * zoom;
+  ctx.drawImage(img, (activeW - iw * s) / 2 + ox, (activeH - ih * s) / 2 + oy, iw * s, ih * s);
   ctx.restore();
 }
 
@@ -58,7 +150,7 @@ function drawRectCover(ctx, img, rx, ry, rw, rh, alpha = 1.0) {
   ctx.save(); ctx.globalAlpha = alpha;
   const s = Math.max(rw / iw, rh / ih);
   const dw = iw * s, dh = ih * s;
-  ctx.drawImage(img, rx + (rw - dw)/2, ry + (rh - dh)/2, dw, dh);
+  ctx.drawImage(img, rx + (rw - dw) / 2, ry + (rh - dh) / 2, dw, dh);
   ctx.restore();
 }
 
@@ -77,11 +169,11 @@ function traceTornRect(ctx, x, y, w, h, seed = 1, jag = 9) {
 function drawAnchoredYear(ctx, yearStr, p, y = 720, color = '#F8FAFC', animate = true, size = 340) {
   ctx.save();
   ctx.fillStyle = color;
-  ctx.font = `900 ${size}px Impact, "Arial Black", sans-serif`;
+  ctx.font = `900 ${size}px ${activeFonts.label}`;
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.shadowColor = 'rgba(0,0,0,0.52)'; ctx.shadowBlur = 35;
   const fullW = ctx.measureText(yearStr).width;
-  const startX = W / 2 - fullW / 2;
+  const startX = activeW / 2 - fullW / 2;
   const n = animate ? Math.min(yearStr.length, Math.max(1, Math.floor(p / 0.085) + 1)) : yearStr.length;
   ctx.fillText(yearStr.slice(0, n), startX, y);
   ctx.restore();
@@ -92,7 +184,7 @@ function drawTapeReveal(ctx, text, x, y, prog = 1, bg = '#111111', fg = '#FFFFFF
   if (u <= 0) return;
   ctx.save();
   ctx.translate(x, y); ctx.rotate(rot);
-  ctx.font = `900 ${size}px "Segoe UI", Impact, sans-serif`;
+  ctx.font = `900 ${size}px ${activeFonts.ui}`;
   const tw = ctx.measureText(text).width;
   const boxW = tw + 44, boxH = size + 26;
   const leftX = align === 'left' ? 0 : -boxW / 2;
@@ -112,7 +204,7 @@ function drawSerifPunch(ctx, lines, x, y, prog = 1, opts = {}) {
   const { align = 'center', size = 76, lineHeight = 84, shadow = false } = opts;
   ctx.save();
   ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
-  ctx.font = `italic 700 ${size}px Georgia, "Times New Roman", serif`;
+  ctx.font = `italic 700 ${size}px ${activeFonts.serif}`;
   lines.forEach(([txt, col], idx) => {
     const lu = easeOut(clamp01((prog - idx * 0.22) * 1.6));
     if (lu <= 0) return;
@@ -127,7 +219,7 @@ function drawSource(ctx, srcText, darkBg = false) {
   ctx.save();
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = darkBg ? 'rgba(226,232,240,0.74)' : 'rgba(30,41,59,0.74)';
-  ctx.font = 'italic 24px Georgia, "Times New Roman", serif';
+  ctx.font = `italic 24px ${activeFonts.serif}`;
   ctx.fillText(srcText, 54, 96);
   ctx.restore();
 }
@@ -138,8 +230,8 @@ function drawBlueDottedCurve(ctx, p0, p1, p2, prog, color = '#2563EB', totalDots
   const count = Math.floor(clamp01(prog) * totalDots);
   for (let i = 0; i <= count; i++) {
     const u = i / totalDots;
-    const bx = (1-u)*(1-u)*p0[0] + 2*(1-u)*u*p1[0] + u*u*p2[0];
-    const by = (1-u)*(1-u)*p0[1] + 2*(1-u)*u*p1[1] + u*u*p2[1];
+    const bx = (1 - u) * (1 - u) * p0[0] + 2 * (1 - u) * u * p1[0] + u * u * p2[0];
+    const by = (1 - u) * (1 - u) * p0[1] + 2 * (1 - u) * u * p1[1] + u * u * p2[1];
     ctx.beginPath(); ctx.arc(bx, by, 10, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
@@ -150,6 +242,7 @@ function drawBlueDottedCurve(ctx, p0, p1, p2, prog, color = '#2563EB', totalDots
 // ============================================================================
 function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
   const u = easeInOut(clamp01(rawU));
+  const cw = activeW, ch = activeH;
 
   // T01 Hard Cut / T03 Smash Cut (instant 0-frame cut; smash adds 2-frame contrast flash)
   if (kind === 'T01_hardCut') {
@@ -160,7 +253,7 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     mainCtx.drawImage(bufB, 0, 0);
     if (rawU < 0.14) {
       mainCtx.fillStyle = `rgba(255,255,255,${((1 - rawU / 0.14) * 0.55).toFixed(2)})`;
-      mainCtx.fillRect(0, 0, W, H);
+      mainCtx.fillRect(0, 0, cw, ch);
     }
     return;
   }
@@ -182,7 +275,7 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
 
   // T12 Dip to Black (A -> 0% over black -> B 0% -> 100%)
   if (kind === 'T12_dipToBlack') {
-    mainCtx.fillStyle = '#05070A'; mainCtx.fillRect(0, 0, W, H);
+    mainCtx.fillStyle = '#05070A'; mainCtx.fillRect(0, 0, cw, ch);
     if (rawU < 0.5) {
       mainCtx.save(); mainCtx.globalAlpha = 1 - easeIn(rawU * 2);
       mainCtx.drawImage(bufA, 0, 0); mainCtx.restore();
@@ -200,7 +293,7 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     mainCtx.save();
     mainCtx.globalCompositeOperation = 'screen';
     mainCtx.fillStyle = `rgba(255, 252, 240, ${(flash * 0.98).toFixed(2)})`;
-    mainCtx.fillRect(0, 0, W, H);
+    mainCtx.fillRect(0, 0, cw, ch);
     mainCtx.restore();
     return;
   }
@@ -220,8 +313,8 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
 
   // T15 Slide / Push
   if (kind === 'T15_slidePush') {
-    mainCtx.drawImage(bufA, -u * W, 0);
-    mainCtx.drawImage(bufB, (1 - u) * W, 0);
+    mainCtx.drawImage(bufA, -u * cw, 0);
+    mainCtx.drawImage(bufB, (1 - u) * cw, 0);
     return;
   }
 
@@ -234,8 +327,8 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
       const off = (s - (samples - 1) / 2) * vel * 38;
       mainCtx.save();
       mainCtx.globalAlpha = (1 / samples) * 1.45;
-      mainCtx.drawImage(bufA, -fast * W + off, 0);
-      mainCtx.drawImage(bufB, (1 - fast) * W + off, 0);
+      mainCtx.drawImage(bufA, -fast * cw + off, 0);
+      mainCtx.drawImage(bufB, (1 - fast) * cw + off, 0);
       mainCtx.restore();
     }
     return;
@@ -244,17 +337,17 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
   // T20 Paper Tear (jagged ripping paper edge with drop shadow & torn white fibrous lip!)
   if (kind === 'T20_paperTear') {
     mainCtx.drawImage(bufB, 0, 0);
-    const tearX = W * (1 - u);
+    const tearX = cw * (1 - u);
     const buildTearPath = (offsetX) => {
       mainCtx.beginPath();
       mainCtx.moveTo(0, 0);
       mainCtx.lineTo(tearX + offsetX, 0);
       for (let i = 1; i <= 48; i++) {
-        const py = (i / 48) * H;
+        const py = (i / 48) * ch;
         const jag = (seeded(71 + i * 3.7) - 0.5) * 44 + Math.sin(i * 0.7) * 12;
         mainCtx.lineTo(tearX + offsetX + jag, py);
       }
-      mainCtx.lineTo(0, H);
+      mainCtx.lineTo(0, ch);
       mainCtx.closePath();
     };
     // Cast shadow onto incoming Scene B
@@ -278,12 +371,12 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     const peak = Math.sin(rawU * Math.PI);
     mainCtx.save();
     mainCtx.globalCompositeOperation = 'screen';
-    const g1 = mainCtx.createRadialGradient(W * (0.2 + rawU * 0.6), H * 0.35, 30, W * 0.5, H * 0.45, W * 1.15);
+    const g1 = mainCtx.createRadialGradient(cw * (0.2 + rawU * 0.6), ch * 0.35, 30, cw * 0.5, ch * 0.45, cw * 1.15);
     g1.addColorStop(0, `rgba(255, 245, 200, ${(peak * 0.95).toFixed(2)})`);
     g1.addColorStop(0.35, `rgba(251, 146, 60, ${(peak * 0.85).toFixed(2)})`);
     g1.addColorStop(0.75, `rgba(185, 28, 28, ${(peak * 0.45).toFixed(2)})`);
     g1.addColorStop(1, 'rgba(0,0,0,0)');
-    mainCtx.fillStyle = g1; mainCtx.fillRect(0, 0, W, H);
+    mainCtx.fillStyle = g1; mainCtx.fillRect(0, 0, cw, ch);
     mainCtx.restore();
     return;
   }
@@ -291,14 +384,14 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
   // T25 Linear Wipe (crisp 45° diagonal blueprint/radar sweep with glowing cyan scan bar)
   if (kind === 'T25_linearWipe') {
     mainCtx.drawImage(bufA, 0, 0);
-    const span = W + H * 0.42;
+    const span = cw + ch * 0.42;
     const pos = u * span;
     mainCtx.save();
     mainCtx.beginPath();
     mainCtx.moveTo(0, 0);
     mainCtx.lineTo(pos, 0);
-    mainCtx.lineTo(pos - H * 0.42, H);
-    mainCtx.lineTo(0, H);
+    mainCtx.lineTo(pos - ch * 0.42, ch);
+    mainCtx.lineTo(0, ch);
     mainCtx.closePath();
     mainCtx.clip();
     mainCtx.drawImage(bufB, 0, 0);
@@ -307,22 +400,22 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     mainCtx.save();
     mainCtx.strokeStyle = 'rgba(56, 189, 248, 0.92)';
     mainCtx.lineWidth = 7;
-    mainCtx.beginPath(); mainCtx.moveTo(pos, 0); mainCtx.lineTo(pos - H * 0.42, H); mainCtx.stroke();
+    mainCtx.beginPath(); mainCtx.moveTo(pos, 0); mainCtx.lineTo(pos - ch * 0.42, ch); mainCtx.stroke();
     mainCtx.restore();
     return;
   }
 
   // T26 Iris Wipe (classic silent-film circle closing/opening on focal center)
   if (kind === 'T26_irisWipe') {
-    mainCtx.fillStyle = '#08090C'; mainCtx.fillRect(0, 0, W, H);
-    const maxR = Math.hypot(W, H) * 0.62;
+    mainCtx.fillStyle = '#08090C'; mainCtx.fillRect(0, 0, cw, ch);
+    const maxR = Math.hypot(cw, ch) * 0.62;
     if (rawU < 0.5) {
       const r = maxR * (1 - easeIn(rawU * 2));
-      mainCtx.save(); mainCtx.beginPath(); mainCtx.arc(W/2, H * 0.46, Math.max(0, r), 0, Math.PI * 2); mainCtx.clip();
+      mainCtx.save(); mainCtx.beginPath(); mainCtx.arc(cw / 2, ch * 0.46, Math.max(0, r), 0, Math.PI * 2); mainCtx.clip();
       mainCtx.drawImage(bufA, 0, 0); mainCtx.restore();
     } else {
       const r = maxR * easeOut((rawU - 0.5) * 2);
-      mainCtx.save(); mainCtx.beginPath(); mainCtx.arc(W/2, H * 0.46, Math.max(0, r), 0, Math.PI * 2); mainCtx.clip();
+      mainCtx.save(); mainCtx.beginPath(); mainCtx.arc(cw / 2, ch * 0.46, Math.max(0, r), 0, Math.PI * 2); mainCtx.clip();
       mainCtx.drawImage(bufB, 0, 0); mainCtx.restore();
     }
     return;
@@ -332,20 +425,20 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
   if (kind === 'T27_radialWipe') {
     mainCtx.drawImage(bufA, 0, 0);
     const sweep = clamp01(rawU) * Math.PI * 2;
-    const rad = Math.hypot(W, H);
+    const rad = Math.hypot(cw, ch);
     mainCtx.save();
     mainCtx.beginPath();
-    mainCtx.moveTo(W/2, H/2);
-    mainCtx.arc(W/2, H/2, rad, -Math.PI/2, -Math.PI/2 + sweep, false);
+    mainCtx.moveTo(cw / 2, ch / 2);
+    mainCtx.arc(cw / 2, ch / 2, rad, -Math.PI / 2, -Math.PI / 2 + sweep, false);
     mainCtx.closePath();
     mainCtx.clip();
     mainCtx.drawImage(bufB, 0, 0);
     mainCtx.restore();
     // Subtle clock-hand dividing shadow
-    const ang = -Math.PI/2 + sweep;
+    const ang = -Math.PI / 2 + sweep;
     mainCtx.save();
     mainCtx.strokeStyle = 'rgba(250, 204, 21, 0.85)'; mainCtx.lineWidth = 6;
-    mainCtx.beginPath(); mainCtx.moveTo(W/2, H/2); mainCtx.lineTo(W/2 + Math.cos(ang)*rad, H/2 + Math.sin(ang)*rad); mainCtx.stroke();
+    mainCtx.beginPath(); mainCtx.moveTo(cw / 2, ch / 2); mainCtx.lineTo(cw / 2 + Math.cos(ang) * rad, ch / 2 + Math.sin(ang) * rad); mainCtx.stroke();
     mainCtx.restore();
     return;
   }
@@ -353,14 +446,14 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
   // T29 Slice / Blinds (8 staggered vertical strips sliding in alternately)
   if (kind === 'T29_sliceBlinds') {
     mainCtx.drawImage(bufA, 0, 0);
-    const cols = 8, cw = W / cols;
+    const cols = 8, stripW = cw / cols;
     for (let i = 0; i < cols; i++) {
       const local = easeInOut(clamp01((rawU - i * 0.045) / 0.64));
       if (local <= 0) continue;
       const dir = i % 2 === 0 ? 1 : -1;
-      const sy = (1 - local) * H * dir;
+      const sy = (1 - local) * ch * dir;
       mainCtx.save();
-      mainCtx.beginPath(); mainCtx.rect(i * cw, 0, cw + 1, H); mainCtx.clip();
+      mainCtx.beginPath(); mainCtx.rect(i * stripW, 0, stripW + 1, ch); mainCtx.clip();
       mainCtx.drawImage(bufB, 0, sy);
       mainCtx.restore();
     }
@@ -372,7 +465,7 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     const peak = Math.sin(rawU * Math.PI);
     const src = rawU < 0.5 ? bufA : bufB;
     const down = Math.max(0.06, 1 - peak * 0.90);
-    const tw = Math.max(24, Math.round(W * down)), th = Math.max(42, Math.round(H * down));
+    const tw = Math.max(24, Math.round(cw * down)), th = Math.max(24, Math.round(ch * down));
     if (!compositeTransition._tmp) {
       compositeTransition._tmp = document.createElement('canvas');
     }
@@ -383,12 +476,12 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     tctx.drawImage(src, 0, 0, tw, th);
     mainCtx.save();
     mainCtx.imageSmoothingEnabled = true; mainCtx.imageSmoothingQuality = 'high';
-    mainCtx.drawImage(tmp, 0, 0, W, H);
+    mainCtx.drawImage(tmp, 0, 0, cw, ch);
     // Gentle cross-fade near peak for dreamy lens pull
     if (rawU > 0.35 && rawU < 0.65) {
       mainCtx.globalAlpha = (rawU - 0.35) / 0.30;
       tctx.drawImage(bufB, 0, 0, tw, th);
-      mainCtx.drawImage(tmp, 0, 0, W, H);
+      mainCtx.drawImage(tmp, 0, 0, cw, ch);
     }
     mainCtx.restore();
     return;
@@ -399,19 +492,19 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     mainCtx.drawImage(bufA, 0, 0);
     mainCtx.save(); mainCtx.globalAlpha = u; mainCtx.drawImage(bufB, 0, 0); mainCtx.restore();
     const peak = Math.sin(rawU * Math.PI);
-    const fx = lerp(-200, W + 200, rawU);
+    const fx = lerp(-200, cw + 200, rawU);
     mainCtx.save();
     mainCtx.globalCompositeOperation = 'screen';
-    const streak = mainCtx.createLinearGradient(0, H * 0.36, 0, H * 0.64);
+    const streak = mainCtx.createLinearGradient(0, ch * 0.36, 0, ch * 0.64);
     streak.addColorStop(0, 'rgba(251,191,36,0)');
     streak.addColorStop(0.5, `rgba(254,240,138,${(peak * 0.72).toFixed(2)})`);
     streak.addColorStop(1, 'rgba(251,191,36,0)');
-    mainCtx.fillStyle = streak; mainCtx.fillRect(0, H * 0.34, W, H * 0.32);
-    const orb = mainCtx.createRadialGradient(fx, H * 0.5, 10, fx, H * 0.5, 520);
+    mainCtx.fillStyle = streak; mainCtx.fillRect(0, ch * 0.34, cw, ch * 0.32);
+    const orb = mainCtx.createRadialGradient(fx, ch * 0.5, 10, fx, ch * 0.5, 520);
     orb.addColorStop(0, `rgba(255,255,240,${(peak * 0.95).toFixed(2)})`);
     orb.addColorStop(0.4, `rgba(250,204,21,${(peak * 0.55).toFixed(2)})`);
     orb.addColorStop(1, 'rgba(250,204,21,0)');
-    mainCtx.fillStyle = orb; mainCtx.fillRect(0, 0, W, H);
+    mainCtx.fillStyle = orb; mainCtx.fillRect(0, 0, cw, ch);
     mainCtx.restore();
     return;
   }
@@ -427,10 +520,10 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     mainCtx.drawImage(src, -shift, 0);
     mainCtx.drawImage(src, shift, 0);
     // Color channel tint bars for punchy aberration look
-    mainCtx.fillStyle = `rgba(239,68,68,${(Math.sin(rawU*Math.PI)*0.24).toFixed(2)})`;
-    mainCtx.fillRect(0, 0, W, H);
-    mainCtx.fillStyle = `rgba(56,189,248,${(Math.sin(rawU*Math.PI)*0.22).toFixed(2)})`;
-    mainCtx.fillRect(shift, 0, W, H);
+    mainCtx.fillStyle = `rgba(239,68,68,${(Math.sin(rawU * Math.PI) * 0.24).toFixed(2)})`;
+    mainCtx.fillRect(0, 0, cw, ch);
+    mainCtx.fillStyle = `rgba(56,189,248,${(Math.sin(rawU * Math.PI) * 0.22).toFixed(2)})`;
+    mainCtx.fillRect(shift, 0, cw, ch);
     mainCtx.restore();
     return;
   }
@@ -439,18 +532,18 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
   if (kind === 'T36_vhsStatic') {
     const src = rawU < 0.5 ? bufA : bufB;
     const intensity = Math.sin(rawU * Math.PI);
-    const slices = 22, sh = H / slices;
+    const slices = 22, sh = ch / slices;
     for (let i = 0; i < slices; i++) {
       const jit = (seeded(Math.floor(time * 30) * 19 + i * 7.3) - 0.5) * 180 * intensity;
-      mainCtx.drawImage(src, 0, i * sh, W, sh, jit, i * sh, W, sh);
+      mainCtx.drawImage(src, 0, i * sh, cw, sh, jit, i * sh, cw, sh);
     }
     // White VHS tracking static bands + CRT scanlines
     mainCtx.save();
-    const bandY = ((time * 1800) % H);
+    const bandY = (time * 1800) % ch;
     mainCtx.fillStyle = `rgba(255,255,255,${(intensity * 0.65).toFixed(2)})`;
-    mainCtx.fillRect(0, bandY, W, 65 * intensity);
+    mainCtx.fillRect(0, bandY, cw, 65 * intensity);
     mainCtx.fillStyle = `rgba(0,0,0,${(intensity * 0.35).toFixed(2)})`;
-    for (let y = 0; y < H; y += 8) mainCtx.fillRect(0, y, W, 3);
+    for (let y = 0; y < ch; y += 8) mainCtx.fillRect(0, y, cw, 3);
     mainCtx.restore();
     return;
   }
@@ -461,13 +554,13 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
     const sB = lerp(0.45, 1.0, easeOutQuart(rawU));
     mainCtx.save();
     mainCtx.globalAlpha = 1 - easeIn(rawU);
-    mainCtx.translate(W/2, H/2); mainCtx.scale(sA, sA);
-    mainCtx.drawImage(bufA, -W/2, -H/2);
+    mainCtx.translate(cw / 2, ch / 2); mainCtx.scale(sA, sA);
+    mainCtx.drawImage(bufA, -cw / 2, -ch / 2);
     mainCtx.restore();
     mainCtx.save();
     mainCtx.globalAlpha = easeOut(clamp01((rawU - 0.12) / 0.88));
-    mainCtx.translate(W/2, H/2); mainCtx.scale(sB, sB);
-    mainCtx.drawImage(bufB, -W/2, -H/2);
+    mainCtx.translate(cw / 2, ch / 2); mainCtx.scale(sB, sB);
+    mainCtx.drawImage(bufB, -cw / 2, -ch / 2);
     mainCtx.restore();
     return;
   }
@@ -478,16 +571,93 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
 }
 
 // ============================================================================
-// MAIN INTERACTIVE PREVIEW MOUNTER
+// MAIN INTERACTIVE PREVIEW & HEADLESS EXPORT MOUNTER
 // ============================================================================
 function mountEditorialPreview(config) {
-  const { title, presetBadge, moodLabel = '', summary, scenes, extraAssets = {}, defaultBgm = 'assets/bgm_1_dramatic.mp3', lightScenes = [], renderScene } = config;
+  const {
+    title,
+    presetBadge,
+    moodLabel = '',
+    summary,
+    scenes,
+    extraAssets = {},
+    defaultBgm,
+    lightScenes = [],
+    renderScene,
+    width,
+    height,
+    channelConfig
+  } = config;
+
+  activeW = (typeof width === 'number' && width > 0) ? Math.round(width) : W;
+  activeH = (typeof height === 'number' && height > 0) ? Math.round(height) : H;
+
+  const channelCfg = channelConfig && typeof channelConfig === 'object' ? channelConfig : {};
+  const assetsBase = normalizeBase(channelCfg.assetsBase != null ? channelCfg.assetsBase : 'assets/');
+  const cfgFonts = channelCfg.fonts && typeof channelCfg.fonts === 'object' ? channelCfg.fonts : {};
+  activeFonts = {
+    label: cfgFonts.label || DEFAULT_FONTS.label,
+    ui:    cfgFonts.ui || cfgFonts.label || DEFAULT_FONTS.ui,
+    serif: cfgFonts.serif || DEFAULT_FONTS.serif,
+    mono:  cfgFonts.mono || DEFAULT_FONTS.mono
+  };
+
+  const rawBgmList = Array.isArray(channelCfg.bgmList) && channelCfg.bgmList.length
+    ? channelCfg.bgmList
+    : DEFAULT_BGM_LIST;
+  const resolvedBgmList = rawBgmList.map(item => {
+    const resolvedSrc = resolveAssetPath(assetsBase, item.src || '');
+    return {
+      src: resolvedSrc,
+      label: item.label || item.title || resolvedSrc.split('/').pop(),
+      mood: item.mood || '',
+      fileLabel: item.fileLabel || resolvedSrc.split('/').pop()
+    };
+  });
+
+  const rawSfxMap = Object.assign({}, DEFAULT_SFX_MAP, channelCfg.sfxMap || {});
+  const resolvedSfxMap = {};
+  Object.keys(rawSfxMap).forEach(k => {
+    if (rawSfxMap[k]) resolvedSfxMap[k] = resolveAssetPath(assetsBase, rawSfxMap[k]);
+  });
+
+  const fallbackBgm = resolvedBgmList[0] ? resolvedBgmList[0].src : resolveAssetPath(assetsBase, 'bgm_1_dramatic.mp3');
+  const resolvedDefaultBgm = defaultBgm ? resolveAssetPath(assetsBase, defaultBgm) : fallbackBgm;
+
+  activeChannelConfig = {
+    assetsBase,
+    fonts: { ...activeFonts },
+    bgmList: resolvedBgmList,
+    sfxMap: { ...resolvedSfxMap }
+  };
+
+  const exportMode = detectExportMode(config);
   const totalDur = scenes.reduce((s, sc) => s + sc.dur, 0);
 
-  document.title = `${title} — Editorial Motion v8`;
-  document.body.innerHTML = `
+  document.title = `${title} — Editorial Motion v11`;
+
+  if (exportMode) {
+    document.documentElement.style.cssText = 'margin:0;padding:0;background:#000;overflow:hidden;';
+    document.body.style.cssText = `margin:0;padding:0;width:${activeW}px;height:${activeH}px;min-height:0;display:block;overflow:hidden;background:#000;`;
+    document.body.innerHTML = `<canvas id="c" width="${activeW}" height="${activeH}" style="width:${activeW}px;height:${activeH}px;display:block;margin:0;padding:0;background:#000;"></canvas>`;
+  } else {
+    const bgmOptionsHtml = resolvedBgmList.map(item => {
+      const moodTxt = item.mood ? ` (${item.mood})` : '';
+      return `<div class="bgm-opt" data-src="${escapeAttr(item.src)}"><span><b>${item.label}</b>${moodTxt}</span><span>${item.fileLabel}</span></div>`;
+    }).join('\n        ');
+
+    let stageStyleAttr = '';
+    let canvasStyleAttr = '';
+    if (activeW !== W || activeH !== H) {
+      const dispW = activeW > activeH ? 640 : Math.round((720 * activeW) / activeH);
+      const dispH = activeW > activeH ? Math.round((640 * activeH) / activeW) : 720;
+      stageStyleAttr = ` style="width:${dispW}px;height:${dispH}px;"`;
+      canvasStyleAttr = ` style="width:${dispW}px;height:${dispH}px;"`;
+    }
+
+    document.body.innerHTML = `
   <div class="shell">
-    <div class="stage-wrap"><canvas id="c" width="${W}" height="${H}"></canvas></div>
+    <div class="stage-wrap"${stageStyleAttr}><canvas id="c" width="${activeW}" height="${activeH}"${canvasStyleAttr}></canvas></div>
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <span class="badge">${presetBadge}</span>
@@ -508,27 +678,24 @@ function mountEditorialPreview(config) {
       </div>
       <div>
         <input id="scrub" type="range" min="0" max="${totalDur}" step="0.02" value="0" />
-        <div class="time-row"><span id="timeTxt">00:00.00 / 00:${totalDur.toFixed(2)}</span><span id="shotTxt">SCENE 1 / ${scenes.length}</span></div>
+        <div class="time-row"><span id="timeTxt">00:00.00 / ${formatTime(totalDur)}</span><span id="shotTxt">SCENE 1 / ${scenes.length}</span></div>
       </div>
       <div class="section-label">Pilih Backsound Dokumenter (Owner Gate)</div>
       <div class="bgm-list">
-        <div class="bgm-opt" data-src="assets/bgm_1_dramatic.mp3"><span><b>1. Dramatic Pulse</b> (Crisis/Finance)</span><span>493.mp3</span></div>
-        <div class="bgm-opt" data-src="assets/bgm_2_cinematic.mp3"><span><b>2. Cinematic Tension</b> (Tech/Space)</span><span>614.mp3</span></div>
-        <div class="bgm-opt" data-src="assets/bgm_3_suspense.mp3"><span><b>3. Dark Archival</b> (Crime/Mystery)</span><span>dark.mp3</span></div>
-        <div class="bgm-opt" data-src="assets/bgm_4_calm.mp3"><span><b>4. Calm Reflective</b> (Cosmic/Poetic)</span><span>calm.mp3</span></div>
-        <div class="bgm-opt" data-src="assets/bgm_5_funky.mp3"><span><b>5. Funky Groove</b> (Business/Versus)</span><span>funky.mp3</span></div>
+        ${bgmOptionsHtml}
       </div>
       <div class="section-label">Loncat ke Adegan (${scenes.length} Scene Unik)</div>
       <div class="shots" id="shotsGrid"></div>
     </div>
   </div>
   <audio id="bgmAudio" loop></audio>`;
+  }
 
   const mainCanvas = document.getElementById('c');
   const mainCtx = mainCanvas.getContext('2d');
-  const bufA = document.createElement('canvas'); bufA.width = W; bufA.height = H;
+  const bufA = document.createElement('canvas'); bufA.width = activeW; bufA.height = activeH;
   const ctxA = bufA.getContext('2d');
-  const bufB = document.createElement('canvas'); bufB.width = W; bufB.height = H;
+  const bufB = document.createElement('canvas'); bufB.width = activeW; bufB.height = activeH;
   const ctxB = bufB.getContext('2d');
 
   const htCanvas = document.createElement('canvas'); htCanvas.width = 12; htCanvas.height = 12;
@@ -539,83 +706,63 @@ function mountEditorialPreview(config) {
   const HT = mainCtx.createPattern(htCanvas, 'repeat');
 
   const BASE_ASSETS = {
-    texPaper: 'assets/tex_paper.jpg',
-    texWood:  'assets/tex_wood.jpg',
-    texFilm:  'assets/tex_film.jpg',
-    mug:      'assets/coffee_mug_cutout.png',
-    handL:    'assets/hand_left_cutout.png',
-    handR:    'assets/hand_right_cutout.png',
-    handPen:  'assets/hand_pen_cutout.png',
-    crowdL:   'assets/crowd_left_cutout.png',
-    crowdR:   'assets/crowd_right_cutout.png',
-    keyboard: 'assets/keyboard_1962_cutout.png',
-    ...extraAssets
+    texPaper: resolveAssetPath(assetsBase, 'tex_paper.jpg'),
+    texWood:  resolveAssetPath(assetsBase, 'tex_wood.jpg'),
+    texFilm:  resolveAssetPath(assetsBase, 'tex_film.jpg'),
+    mug:      resolveAssetPath(assetsBase, 'coffee_mug_cutout.png'),
+    handL:    resolveAssetPath(assetsBase, 'hand_left_cutout.png'),
+    handR:    resolveAssetPath(assetsBase, 'hand_right_cutout.png'),
+    handPen:  resolveAssetPath(assetsBase, 'hand_pen_cutout.png'),
+    crowdL:   resolveAssetPath(assetsBase, 'crowd_left_cutout.png'),
+    crowdR:   resolveAssetPath(assetsBase, 'crowd_right_cutout.png'),
+    keyboard: resolveAssetPath(assetsBase, 'keyboard_1962_cutout.png')
   };
+  Object.keys(extraAssets).forEach(ek => {
+    if (extraAssets[ek]) BASE_ASSETS[ek] = resolveAssetPath(assetsBase, extraAssets[ek]);
+  });
 
   const IMG = {}, CACHE = {};
   function prebake(im, f, maxW, pad = 22) {
     if (!im || !im.naturalWidth) return null;
     const sc = Math.min(1, maxW / im.naturalWidth);
     const w = Math.round(im.naturalWidth * sc), h = Math.round(im.naturalHeight * sc);
-    const cv = document.createElement('canvas'); cv.width = w + pad*2; cv.height = h + pad*2;
+    const cv = document.createElement('canvas'); cv.width = w + pad * 2; cv.height = h + pad * 2;
     const cx = cv.getContext('2d'); cx.filter = f; cx.drawImage(im, pad, pad, w, h); return cv;
   }
 
-  let loaded = 0;
-  const keys = Object.keys(BASE_ASSETS);
-  keys.forEach(k => {
-    const im = new Image();
-    im.onload = im.onerror = () => {
-      loaded++;
-      if (loaded === keys.length) {
-        CACHE.crowdL_blur = prebake(IMG.crowdL, 'blur(7px)', 640, 24);
-        CACHE.crowdR_blur = prebake(IMG.crowdR, 'blur(7px)', 640, 24);
-        CACHE.mug_blur    = prebake(IMG.mug, 'blur(4px)', 380, 18);
-        Object.keys(extraAssets).forEach(ek => {
-          if (IMG[ek] && IMG[ek].naturalWidth) {
-            CACHE[ek + '_bw']   = prebake(IMG[ek], 'grayscale(100%) contrast(135%)', 960, 0);
-            CACHE[ek + '_blur'] = prebake(IMG[ek], 'blur(12px)', 640, 26);
-          }
-        });
-        window.renderAt(curT, totalDur);
-      }
-    };
-    im.src = BASE_ASSETS[k];
-    IMG[k] = im;
-  });
-
-  const SFX_SRCS = { whoosh: 'assets/sfx_whoosh.mp3', paper: 'assets/sfx_paper.mp3', pop: 'assets/sfx_pop.mp3', boom: 'assets/sfx_boom.mp3' };
-  const bgmAudio = document.getElementById('bgmAudio');
-  bgmAudio.src = defaultBgm; bgmAudio.volume = 0.42;
-
-  function playSfx(kind) {
-    if (bgmAudio.muted || !playing || !kind) return;
-    const a = new Audio(SFX_SRCS[kind]); a.volume = kind === 'boom' ? 0.55 : 0.40; a.play().catch(() => {});
-  }
+  let playing = false, curT = 0, lastTs = 0, lastSceneId = -1;
+  let lastCam = { x: 0, y: 0, zoom: 1.0, roll: 0 };
 
   function getSceneAt(t) {
     for (let i = scenes.length - 1; i >= 0; i--) if (t >= scenes[i].start) return scenes[i];
     return scenes[0];
   }
 
-  let lastCam = { x: 0, y: 0, zoom: 1.0, roll: 0 };
-  window.renderAt = function(t, dur = totalDur) {
-    const time = ((t % dur) + dur) % dur;
+  const VIGNETTE_INNER_RATIO = 480 / 1080;
+  const VIGNETTE_OUTER_RATIO = 1280 / Math.hypot(1080, 1920);
+
+  global.renderAt = function(t, dur = totalDur) {
+    const safeDur = (typeof dur === 'number' && dur > 0) ? dur : totalDur;
+    const safeT = Number.isFinite(t) ? t : 0;
+    const time = exportMode
+      ? Math.max(0, Math.min(safeDur - 1e-4, safeT))
+      : (((safeT % safeDur) + safeDur) % safeDur);
     const sc = getSceneAt(time);
+    const scIdx = scenes.indexOf(sc);
     const localT = time - sc.start;
     const tDur = sc.transDur != null ? sc.transDur : TRANS_DUR;
     const life = sc.dur + tDur;
     const p = localT / life;
 
-    ctxB.clearRect(0, 0, W, H);
+    ctxB.clearRect(0, 0, activeW, activeH);
     lastCam = renderScene(ctxB, sc.id, p, time, IMG, CACHE, HT, localT) || { x: 0, y: 0, zoom: 1, roll: 0 };
-    mainCtx.clearRect(0, 0, W, H);
+    mainCtx.clearRect(0, 0, activeW, activeH);
 
-    if (sc.id > 0 && sc.trans && tDur > 0 && localT < tDur) {
-      const prev = scenes[sc.id - 1];
+    if (scIdx > 0 && sc.trans && tDur > 0 && localT < tDur) {
+      const prev = scenes[scIdx - 1];
       const prevLife = prev.dur + tDur;
       const prevP = Math.min(1.0, (prev.dur + localT) / prevLife);
-      ctxA.clearRect(0, 0, W, H);
+      ctxA.clearRect(0, 0, activeW, activeH);
       renderScene(ctxA, prev.id, prevP, time, IMG, CACHE, HT, prev.dur + localT);
       compositeTransition(mainCtx, bufA, bufB, sc.trans, localT / tDur, time);
     } else {
@@ -623,7 +770,7 @@ function mountEditorialPreview(config) {
     }
 
     // Global TextureLabs 35mm film grain boil (10fps)
-    if (IMG.texFilm && IMG.texFilm.complete) {
+    if (IMG.texFilm && IMG.texFilm.complete && IMG.texFilm.naturalWidth > 0) {
       mainCtx.save();
       const isLight = lightScenes.includes(sc.id);
       mainCtx.globalCompositeOperation = isLight ? 'multiply' : 'screen';
@@ -632,12 +779,107 @@ function mountEditorialPreview(config) {
       drawCover(mainCtx, IMG.texFilm, (seeded(boil * 3.1) - 0.5) * 90, (seeded(boil * 7.7) - 0.5) * 90, 1.15, mainCtx.globalAlpha);
       mainCtx.restore();
     }
-    const vg = mainCtx.createRadialGradient(W/2, H/2, 480, W/2, H/2, 1280);
+
+    const rInner = Math.round(Math.min(activeW, activeH) * VIGNETTE_INNER_RATIO);
+    const rOuter = Math.round(Math.hypot(activeW, activeH) * VIGNETTE_OUTER_RATIO);
+    const vg = mainCtx.createRadialGradient(activeW / 2, activeH / 2, rInner, activeW / 2, activeH / 2, rOuter);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.36)');
-    mainCtx.fillStyle = vg; mainCtx.fillRect(0, 0, W, H);
-    mainCtx.fillStyle = 'rgba(255,255,255,0.16)'; mainCtx.fillRect(0, 0, W, 9);
-    mainCtx.fillStyle = '#FACC15'; mainCtx.fillRect(0, 0, W * (time / dur), 9);
+    mainCtx.fillStyle = vg; mainCtx.fillRect(0, 0, activeW, activeH);
+
+    if (!exportMode) {
+      mainCtx.fillStyle = 'rgba(255,255,255,0.16)'; mainCtx.fillRect(0, 0, activeW, 9);
+      mainCtx.fillStyle = '#FACC15'; mainCtx.fillRect(0, 0, activeW * (time / safeDur), 9);
+    }
   };
+
+  // Export Metadata & Scene Timeline Contracts
+  global.__EDITORIAL_META__ = {
+    version: '11.0',
+    title,
+    totalDur,
+    width: activeW,
+    height: activeH,
+    defaultBgm: resolvedDefaultBgm,
+    sfxMap: { ...resolvedSfxMap },
+    exportMode
+  };
+  global.__EDITORIAL_SCENES__ = scenes;
+
+  // Deterministic Asset Loader (tracks loaded + failed, warns on missing assets)
+  const keys = Object.keys(BASE_ASSETS);
+  const loadedAssets = [];
+  const failedAssets = [];
+  let doneCount = 0;
+
+  let resolveAssetsReady;
+  const assetsReadyPromise = new Promise(resolve => { resolveAssetsReady = resolve; });
+
+  global.__EDITORIAL_ASSETS__ = {
+    ready: assetsReadyPromise,
+    total: keys.length,
+    loaded: loadedAssets,
+    failed: failedAssets
+  };
+
+  function finishAssets() {
+    CACHE.crowdL_blur = prebake(IMG.crowdL, 'blur(7px)', 640, 24);
+    CACHE.crowdR_blur = prebake(IMG.crowdR, 'blur(7px)', 640, 24);
+    CACHE.mug_blur    = prebake(IMG.mug, 'blur(4px)', 380, 18);
+    Object.keys(extraAssets).forEach(ek => {
+      if (IMG[ek] && IMG[ek].naturalWidth) {
+        CACHE[ek + '_bw']   = prebake(IMG[ek], 'grayscale(100%) contrast(135%)', 960, 0);
+        CACHE[ek + '_blur'] = prebake(IMG[ek], 'blur(12px)', 640, 26);
+      }
+    });
+    global.renderAt(curT, totalDur);
+    resolveAssetsReady({
+      loaded: loadedAssets,
+      failed: failedAssets,
+      total: keys.length
+    });
+  }
+
+  if (keys.length === 0) {
+    finishAssets();
+  } else {
+    keys.forEach(k => {
+      const src = BASE_ASSETS[k];
+      const im = new Image();
+      let settled = false;
+      im.onload = () => {
+        if (settled) return;
+        settled = true;
+        loadedAssets.push({ key: k, src });
+        doneCount++;
+        if (doneCount === keys.length) finishAssets();
+      };
+      im.onerror = () => {
+        if (settled) return;
+        settled = true;
+        failedAssets.push({ key: k, src });
+        console.warn('[editorial-motion] Missing asset:', k, src);
+        doneCount++;
+        if (doneCount === keys.length) finishAssets();
+      };
+      im.src = src;
+      IMG[k] = im;
+    });
+  }
+
+  global.renderAt(0, totalDur);
+
+  if (exportMode) return;
+
+  // Interactive Browser Preview Controls
+  const bgmAudio = document.getElementById('bgmAudio');
+  bgmAudio.src = resolvedDefaultBgm; bgmAudio.volume = 0.42;
+
+  function playSfx(kind) {
+    if (bgmAudio.muted || !playing || !kind || !resolvedSfxMap[kind]) return;
+    const a = new Audio(resolvedSfxMap[kind]);
+    a.volume = kind === 'boom' ? 0.55 : 0.40;
+    a.play().catch(() => {});
+  }
 
   const playBtn = document.getElementById('playBtn');
   const resetBtn = document.getElementById('resetBtn');
@@ -651,16 +893,15 @@ function mountEditorialPreview(config) {
   const narrationTxt = document.getElementById('narrationTxt');
   const shotsGrid = document.getElementById('shotsGrid');
 
-  let playing = false, curT = 0, lastTs = 0, lastSceneId = -1;
   scenes.forEach(s => {
     const b = document.createElement('button');
     b.className = 'shot-btn'; b.textContent = s.name;
-    b.onclick = () => { curT = s.start; lastSceneId = s.id; window.renderAt(curT, totalDur); syncUI(); };
+    b.onclick = () => { curT = s.start; lastSceneId = s.id; global.renderAt(curT, totalDur); syncUI(); };
     shotsGrid.appendChild(b);
   });
 
   document.querySelectorAll('.bgm-opt').forEach(el => {
-    if (el.dataset.src === defaultBgm) el.classList.add('active');
+    if (el.dataset.src === resolvedDefaultBgm) el.classList.add('active');
     el.onclick = () => {
       document.querySelectorAll('.bgm-opt').forEach(x => x.classList.remove('active'));
       el.classList.add('active');
@@ -672,22 +913,21 @@ function mountEditorialPreview(config) {
 
   function syncUI() {
     scrub.value = curT.toFixed(2);
-    const mm = String(Math.floor(curT / 60)).padStart(2, '0');
-    const ss = (curT % 60).toFixed(2).padStart(5, '0');
-    timeTxt.textContent = `${mm}:${ss} / 00:${totalDur.toFixed(2)}`;
+    timeTxt.textContent = `${formatTime(curT)} / ${formatTime(totalDur)}`;
     const sc = getSceneAt(curT);
-    shotTxt.textContent = `SCENE ${sc.id + 1} / ${scenes.length}`;
+    const scIdx = scenes.indexOf(sc);
+    shotTxt.textContent = `SCENE ${scIdx + 1} / ${scenes.length}`;
     const transTag = sc.trans ? ` • ${sc.trans.split('_')[0]}` : '';
     camModeTxt.textContent = `${sc.camLabel}${transTag}`;
     const deg = Math.round(((lastCam.roll || 0) * 180) / Math.PI);
-    camValTxt.textContent = `Z:${(lastCam.zoom||1).toFixed(2)}× X:${Math.round(lastCam.x||0)} Y:${Math.round(lastCam.y||0)}${deg ? ` R:${deg}°` : ''}`;
+    camValTxt.textContent = `Z:${(lastCam.zoom || 1).toFixed(2)}× X:${Math.round(lastCam.x || 0)} Y:${Math.round(lastCam.y || 0)}${deg ? ` R:${deg}°` : ''}`;
     if (sc.narration) {
       narrationBox.style.display = 'block';
       narrationTxt.textContent = sc.narration;
     } else {
       narrationBox.style.display = 'none';
     }
-    document.querySelectorAll('.shot-btn').forEach((b, i) => b.classList.toggle('active', i === sc.id));
+    document.querySelectorAll('.shot-btn').forEach((b, i) => b.classList.toggle('active', i === scIdx));
   }
 
   function tick(ts) {
@@ -698,7 +938,7 @@ function mountEditorialPreview(config) {
     curT = (curT + dt) % totalDur;
     const sc = getSceneAt(curT);
     if (sc.id !== lastSceneId) { lastSceneId = sc.id; playSfx(sc.sfx); }
-    window.renderAt(curT, totalDur);
+    global.renderAt(curT, totalDur);
     syncUI();
     requestAnimationFrame(tick);
   }
@@ -709,10 +949,9 @@ function mountEditorialPreview(config) {
     if (playing) { lastTs = 0; lastSceneId = -1; bgmAudio.play().catch(() => {}); requestAnimationFrame(tick); }
     else bgmAudio.pause();
   };
-  resetBtn.onclick = () => { curT = 0; lastSceneId = -1; bgmAudio.currentTime = 0; window.renderAt(0, totalDur); syncUI(); };
+  resetBtn.onclick = () => { curT = 0; lastSceneId = -1; bgmAudio.currentTime = 0; global.renderAt(0, totalDur); syncUI(); };
   muteBtn.onclick = () => { bgmAudio.muted = !bgmAudio.muted; muteBtn.textContent = bgmAudio.muted ? '🔇 Muted' : '🔊 BGM+SFX'; };
-  scrub.oninput = () => { curT = parseFloat(scrub.value); lastSceneId = getSceneAt(curT).id; window.renderAt(curT, totalDur); syncUI(); };
-  window.renderAt(0, totalDur);
+  scrub.oninput = () => { curT = parseFloat(scrub.value); lastSceneId = getSceneAt(curT).id; global.renderAt(curT, totalDur); syncUI(); };
   syncUI();
 }
 
@@ -720,6 +959,6 @@ global.EM = {
   W, H, TRANS_DUR, clamp01, easeOut, easeOutQuart, easeOutExpo, easeIn, easeInOut, easeOutBack,
   lerp, seeded, stepped, impactShake, withCam, drawCover, drawRectCover, traceTornRect,
   drawAnchoredYear, drawTapeReveal, drawSerifPunch, drawSource, drawBlueDottedCurve,
-  mountEditorialPreview
+  getSize, getFonts, getChannelConfig, mountEditorialPreview
 };
 })(window);

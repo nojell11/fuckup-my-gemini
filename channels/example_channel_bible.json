@@ -1,0 +1,104 @@
+{
+  "channel_id": "arsip-fakta-id",
+  "niche": "Dokumenter sejarah, sains, bisnis, dan teknologi Indonesia format Shorts 9:16 (20-55 detik)",
+  "voice_persona": "Reporter dokumenter tenang, bahasa Indonesia lisan lugas, 1.8-2.6 kata/detik, berbasis bukti primer, nol hiperbola dan nol moral klise.",
+  "allowed_structures": [
+    "price-escalation-crash",
+    "technical-failure-recovery",
+    "mystery-reconstruction",
+    "business-versus-timeline",
+    "cosmic-artifact-journey",
+    "mechanism-dissection"
+  ],
+  "palette": {
+    "archival-cream-crimson": {
+      "bg": "#F2EBDC",
+      "ink": "#1C1917",
+      "accents": ["#DC2626", "#FACC15", "#D97706"]
+    },
+    "blueprint-navy-cyan": {
+      "bg": "#070D19",
+      "ink": "#F8FAFC",
+      "accents": ["#38BDF8", "#FDE047"]
+    },
+    "monochrome-sepia-gold": {
+      "bg": "#090908",
+      "ink": "#F8F4E8",
+      "accents": ["#FACC15", "#C6AE80"]
+    },
+    "cobalt-halftone-red": {
+      "bg": "#0B3BE6",
+      "ink": "#FFFFFF",
+      "accents": ["#DC2626", "#FACC15"]
+    },
+    "cosmos-obsidian-gold": {
+      "bg": "#02040A",
+      "ink": "#FCF9F2",
+      "accents": ["#FDE047", "#38BDF8"]
+    }
+  },
+  "font_sets": [
+    "set-a-grotesque-serif",
+    "set-b-slab-mono",
+    "set-c-condensed-script"
+  ],
+  "allowed_k_codes": [
+    "K01",
+    "K02",
+    "K03",
+    "K04",
+    "K05",
+    "K06",
+    "K07",
+    "K08",
+    "K09",
+    "K10",
+    "K11",
+    "K12",
+    "K13",
+    "K14",
+    "K15",
+    "K16",
+    "K17",
+    "K18",
+    "K19",
+    "K21",
+    "K24",
+    "K25",
+    "K27",
+    "K28"
+  ],
+  "allowed_t_codes": [
+    "T01",
+    "T03",
+    "T05",
+    "T11",
+    "T12",
+    "T13",
+    "T14",
+    "T15",
+    "T16",
+    "T20",
+    "T23",
+    "T25",
+    "T26",
+    "T27",
+    "T29",
+    "T30",
+    "T31",
+    "T36",
+    "T37"
+  ],
+  "banned_patterns": [
+    "\\bbukan\\s+sekadar\\b",
+    "\\bmengubah\\s+segalanya\\b",
+    "\\bpengingat\\s+abadi\\b",
+    "\\bdi\\s+balik\\s+gemerlap\\b",
+    "\\btahukah\\s+kamu\\b",
+    "\\bsiapa\\s+sangka\\b",
+    "\\bwajib\\s+tahu\\b",
+    "\\bfakta\\s+mengejutkan\\b",
+    "\\bnot\\s+just\\b.*\\bbut\\b"
+  ],
+  "lookback_n": 3
+}

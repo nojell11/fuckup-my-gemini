@@ -1,0 +1,14 @@
+{
+  "name": "editorial-motion-render",
+  "version": "11.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Headless Playwright + FFmpeg deterministic renderer for editorial-motion v11",
+  "scripts": {
+    "help": "node render.mjs --help",
+    "stills:apollo": "node render.mjs --demo ../examples/02_apollo_11_code.html --stills"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  }
+}

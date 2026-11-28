@@ -21,7 +21,7 @@ const SCENES = [
     name: '01 72KB Blueprint (K16)',
     camLabel: 'K16 Top-Down Blueprint Pan',
     trans: null, sfx: 'pop',
-    narration: 'Komputer pendarat cuma punya 72 kilobyte memori. Radar mulai menghabiskannya.'
+    narration: 'Komputer pendarat punya 72 kilobyte memori program. Data radar membanjirinya.'
   },
   {
     id: 1, start: 4.6, dur: 5.0,
@@ -216,7 +216,7 @@ function drawDskyUnit(ctx, cx, cy, scale, localT, time) {
   ctx.fillText('AGC BLOCK II • DSKY INTERFACE', -245, -206);
   ctx.fillStyle = '#38BDF8';
   ctx.textAlign = 'right';
-  ctx.fillText('0.043 MHz', 245, -206);
+  ctx.fillText('1.0 MHz', 245, -206);
 
   // Left Annunciator Status Lamp Panel
   rrect(ctx, -248, -180, 206, 392, 10);
@@ -655,8 +655,8 @@ mountEditorialPreview({
           },
           {
             title: 'RADAR LOAD',
-            tag: 'TASK QUEUE',
-            sub: 'MEMORY FULL',
+            tag: 'AGC BLOCK II',
+            sub: 'RADAR RENDEZVOUS',
             tPeak: 1.75, stopAtLens: false,
             accent: '#38BDF8', border: '#0EA5E9', ox: 42, oy: 25
           },

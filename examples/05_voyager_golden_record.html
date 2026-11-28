@@ -8,6 +8,11 @@ const {
   lerp, seeded, withCam, drawCover, mountEditorialPreview
 } = window.EM;
 
+const FONT_SET = {
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: 'Consolas, "Courier New", monospace'
+};
+
 // ============================================================================
 // PRE-BAKED COSMIC SPRITES & MULTI-PLANE STARFIELDS (ZERO per-frame ctx.filter)
 // ============================================================================
@@ -335,34 +340,18 @@ function drawArchivalLayerPlate(ctx, uLocal, time, cfg) {
       if (x === -340) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.stroke();
-  } else if (cfg.motif === 'heartbeat') {
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.68)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    for (let x = -340; x <= 340; x += 6) {
-      const cycle = ((x + 340 - time * 140) % 240 + 240) % 240;
-      let y = 0;
-      if (cycle > 96 && cycle < 110) y = -10 * Math.sin(((cycle - 96) / 14) * Math.PI);
-      else if (cycle >= 116 && cycle < 126) y = 14 * Math.sin(((cycle - 116) / 10) * Math.PI);
-      else if (cycle >= 126 && cycle < 140) y = -44 * Math.sin(((cycle - 126) / 14) * Math.PI);
-      else if (cycle >= 140 && cycle < 152) y = 20 * Math.sin(((cycle - 140) / 12) * Math.PI);
-      else if (cycle >= 166 && cycle < 194) y = -13 * Math.sin(((cycle - 166) / 28) * Math.PI);
-      const env = Math.cos((x / 340) * Math.PI * 0.5);
-      if (x === -340) ctx.moveTo(x, -72 + y * env); else ctx.lineTo(x, -72 + y * env);
-    }
-    ctx.stroke();
   }
   ctx.restore();
 
   // Archival Track Index
   ctx.fillStyle = 'rgba(253, 224, 71, 0.80)';
-  ctx.font = '600 22px Consolas, "Courier New", monospace';
+  ctx.font = `600 22px ${FONT_SET.mono}`;
   ctx.textBaseline = 'middle';
   drawTrackedText(ctx, cfg.kicker, 0, -138, 4.5, 'center');
 
   // Hero Layer Headline
   ctx.fillStyle = '#FDFBF7';
-  ctx.font = `700 ${cfg.titleSize || 62}px Georgia, "Times New Roman", serif`;
+  ctx.font = `700 ${cfg.titleSize || 62}px ${FONT_SET.serif}`;
   ctx.shadowColor = 'rgba(250, 204, 21, 0.30)';
   ctx.shadowBlur = 24;
   drawTrackedText(ctx, cfg.title, 0, 28, cfg.tracking || 4, 'center');
@@ -375,7 +364,7 @@ function drawArchivalLayerPlate(ctx, uLocal, time, cfg) {
 
   // Concrete archival sub-caption
   ctx.fillStyle = 'rgba(226, 220, 208, 0.86)';
-  ctx.font = 'italic 26px Georgia, "Times New Roman", serif';
+  ctx.font = `italic 26px ${FONT_SET.serif}`;
   ctx.textAlign = 'center';
   ctx.fillText(cfg.sub, 0, 130);
 
@@ -391,28 +380,28 @@ const SCENES = [
     name: '01 Golden Horizon (K17 Crane)',
     camLabel: 'K17 Crane Up 2.5D (Pedestal Lift)',
     trans: null, transDur: 0, sfx: null,
-    narration: 'Piringan tembaga berlapis emas 30 sentimeter dipasang di badan Voyager 1.'
+    narration: 'Piringan tembaga berlapis emas 30 sentimeter dibawa Voyager 1.'
   },
   {
     id: 1, start: 4.6, dur: 5.0,
     name: '02 Inside Grooves (K12 Fly)',
     camLabel: 'K12 Fly-Through (Multi-Layer)',
     trans: 'T23_filmBurn', transDur: 0.50, sfx: 'whoosh',
-    narration: 'Isinya 90 menit musik, detak jantung, dan salam 55 bahasa termasuk Indonesia.'
+    narration: 'Isinya 90 menit musik, 115 gambar, dan salam 55 bahasa termasuk Indonesia.'
   },
   {
     id: 2, start: 9.6, dur: 5.0,
-    name: '03 Pulsar Address (K11 Orbit)',
+    name: '03 Pulsar Map (K11 Orbit)',
     camLabel: 'K11 Orbit / Arc Shot 2.5D',
     trans: 'T31_lightLeak', transDur: 0.50, sfx: 'pop',
-    narration: 'Di sampulnya terukir peta 14 pulsar sebagai penunjuk arah menuju Bumi.'
+    narration: 'Di sampulnya terukir peta posisi Matahari relatif terhadap 14 pulsar.'
   },
   {
     id: 3, start: 14.6, dur: 4.4,
-    name: '04 15B Miles Solitude (K02)',
+    name: '04 16B Miles Away (K02)',
     camLabel: 'K02 Pull Out (Cosmic Solitude)',
     trans: 'T30_defocusBlur', transDur: 0.52, sfx: 'boom',
-    narration: 'Voyager 1 kini lebih dari 15 miliar mil jauhnya dari Bumi.'
+    narration: 'Voyager 1 kini lebih dari 16 miliar mil jauhnya dari Bumi.'
   },
   {
     id: 4, start: 19.0, dur: 4.0,
@@ -427,7 +416,7 @@ mountEditorialPreview({
   title: '05. Voyager Golden Record (1977): Piringan Emas di Luar Tata Surya',
   presetBadge: 'SCIENCE & COSMOS • ARCHIVAL GOLD',
   moodLabel: 'SUASANA: REFLEKTIF & KOSMIK • K17 / K12 / K11 / K02 / K24 • T23 / T31 / T30 / T11',
-  summary: 'Piringan tembaga berlapis emas Voyager 1 (1977): terbit dari tepian logam (K17 Crane Up), masuk ke alur 55 bahasa dan musik (K12 Fly-Through), mengorbit peta 14 pulsar penunjuk Bumi (K11 Orbit), menjauh hingga 15,4 miliar mil (K02 Pull Out), sampai kutipan Carl Sagan (K24 Float).',
+  summary: 'Piringan tembaga berlapis emas Voyager 1 (1977): terbit dari tepian logam (K17 Crane Up), masuk ke alur 55 bahasa, 115 gambar, dan 90 menit musik (K12 Fly-Through), mengorbit peta 14 pulsar (K11 Orbit), menjauh hingga 16,094 miliar mil atau satu hari cahaya (K02 Pull Out), sampai kutipan Carl Sagan (K24 Float).',
   scenes: SCENES,
   defaultBgm: 'assets/bgm_4_calm.mp3',
   lightScenes: [],
@@ -513,13 +502,13 @@ mountEditorialPreview({
 
         // Primary quiet label: VOYAGER 1 • 1977
         ctx.fillStyle = '#FDFBF5';
-        ctx.font = '600 34px Georgia, "Times New Roman", serif';
+        ctx.font = `600 34px ${FONT_SET.serif}`;
         ctx.shadowColor = 'rgba(0, 0, 0, 0.72)'; ctx.shadowBlur = 18;
         drawTrackedText(ctx, 'VOYAGER 1  •  1977', W / 2, 392, 7, 'center');
         ctx.shadowBlur = 0;
 
         ctx.fillStyle = 'rgba(226, 216, 196, 0.68)';
-        ctx.font = '500 18px Consolas, "Courier New", monospace';
+        ctx.font = `500 18px ${FONT_SET.mono}`;
         drawTrackedText(ctx, 'GOLDEN PHONOGRAPH RECORD  •  NASA / JPL', W / 2, 444, 3.5, 'center');
         ctx.restore();
 
@@ -530,8 +519,8 @@ mountEditorialPreview({
           ctx.globalAlpha = capIn * 0.92;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#F1ECE1';
-          ctx.font = 'italic 36px Georgia, "Times New Roman", serif';
-          ctx.fillText('Piringan tembaga berlapis emas 30 cm, diluncurkan 1977.', W / 2, 1555 + (1 - capIn) * 20);
+          ctx.font = `italic 36px ${FONT_SET.serif}`;
+          ctx.fillText('Dua piringan identik, 1977.', W / 2, 1555 + (1 - capIn) * 20);
           ctx.restore();
         }
       });
@@ -591,24 +580,24 @@ mountEditorialPreview({
             kicker: 'GROOVE 01  •  VOICES OF EARTH',
             title: '55 LANGUAGES',
             titleSize: 70, tracking: 6,
-            sub: 'Akkadian kuno hingga bahasa Indonesia: "Selamat malam"',
+            sub: '55 bahasa, termasuk bahasa Indonesia',
             motif: 'voice', xOff: -18, yOff: 12
           },
           {
             start: 0.26, end: 0.74,
-            kicker: 'GROOVE 02  •  90 MINUTES OF SOUND',
+            kicker: 'GROOVE 02  •  MUSIC OF EARTH',
             title: 'BACH • MOZART • CHUCK BERRY',
             titleSize: 40, tracking: 2.5,
-            sub: 'Brandenburg Concertos, Queen of the Night & Johnny B. Goode',
+            sub: '90 MINUTES OF MUSIC',
             motif: 'music', xOff: 16, yOff: -6
           },
           {
             start: 0.54, end: 1.06,
-            kicker: 'GROOVE 03  •  HUMAN PRESENCE',
-            title: 'ONE HUMAN HEARTBEAT',
-            titleSize: 52, tracking: 4,
-            sub: 'Detak jantung & rekaman EEG Ann Druyan, Juni 1977',
-            motif: 'heartbeat', xOff: -10, yOff: 8
+            kicker: 'GROOVE 03  •  GOLDEN ARCHIVE',
+            title: 'GOLDEN ARCHIVE',
+            titleSize: 56, tracking: 4,
+            sub: '115 IMAGES • SOUNDS OF EARTH',
+            motif: 'voice', xOff: -10, yOff: 8
           }
         ];
 
@@ -623,7 +612,7 @@ mountEditorialPreview({
         ctx.save();
         ctx.globalAlpha = hdrA * 0.65;
         ctx.fillStyle = '#FDE68A';
-        ctx.font = '500 20px Consolas, "Courier New", monospace';
+        ctx.font = `500 20px ${FONT_SET.mono}`;
         ctx.textBaseline = 'middle';
         drawTrackedText(ctx, 'INSIDE THE ETCHED GROOVES  •  SIDE A', W / 2, 195, 5, 'center');
         ctx.restore();
@@ -647,7 +636,7 @@ mountEditorialPreview({
     }
 
     // ========================================================================
-    // SCENE 2 (9.6-14.6s): 03 Pulsar Address - K11 Orbit / Arc Shot 2.5D
+    // SCENE 2 (9.6-14.6s): 03 Pulsar Map - K11 Orbit / Arc Shot 2.5D
     // ========================================================================
     else if (id === 2) {
       const u = clamp01(localT / 5.0);
@@ -690,7 +679,7 @@ mountEditorialPreview({
         });
       });
 
-      // Foreground Telemetry Plane (depth 1.16x): 14 Glowing Galactic Pulsar Rays + EARTH Address
+      // Foreground Telemetry Plane (depth 1.16x): 14 Glowing Galactic Pulsar Rays + SOL Origin
       withCam(ctx, cam, 1.16, () => {
         const cx = W / 2, cy = 930;
 
@@ -744,11 +733,11 @@ mountEditorialPreview({
         }
         ctx.restore();
 
-        // Luminous EARTH origin reticle & pointer pointing right to the center
-        const earthIn = easeOut(clamp01((u - 0.32) / 0.28));
-        if (earthIn > 0.01) {
+        // Luminous SOL origin reticle pointing to map center
+        const solIn = easeOut(clamp01((u - 0.32) / 0.28));
+        if (solIn > 0.01) {
           ctx.save();
-          ctx.globalAlpha = earthIn;
+          ctx.globalAlpha = solIn;
 
           const ringR = 24 + Math.sin(time * 2.8) * 3;
           ctx.strokeStyle = 'rgba(125, 211, 252, 0.88)';
@@ -767,13 +756,13 @@ mountEditorialPreview({
           ctx.stroke();
 
           ctx.fillStyle = '#BAE6FD';
-          ctx.font = '700 28px Consolas, "Courier New", monospace';
+          ctx.font = `700 28px ${FONT_SET.mono}`;
           ctx.textBaseline = 'middle';
-          drawTrackedText(ctx, 'EARTH', lx + 16, ly - 1, 6, 'left');
+          drawTrackedText(ctx, 'SOL', lx + 16, ly - 1, 6, 'left');
 
           ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
-          ctx.font = '500 17px Consolas, "Courier New", monospace';
-          drawTrackedText(ctx, 'SOL • ORIGIN', lx + 16, ly + 28, 3, 'left');
+          ctx.font = `500 17px ${FONT_SET.mono}`;
+          drawTrackedText(ctx, '14 PULSAR MAP', lx + 16, ly + 28, 3, 'left');
           ctx.restore();
         }
 
@@ -784,21 +773,21 @@ mountEditorialPreview({
           ctx.globalAlpha = txtIn;
           ctx.textBaseline = 'middle';
           ctx.fillStyle = 'rgba(253, 224, 71, 0.82)';
-          ctx.font = '600 22px Consolas, "Courier New", monospace';
+          ctx.font = `600 22px ${FONT_SET.mono}`;
           drawTrackedText(ctx, '14 GALACTIC PULSARS  •  BINARY MAP', W / 2, 245, 5, 'center');
 
           ctx.fillStyle = '#F8F4EC';
-          ctx.font = 'italic 44px Georgia, "Times New Roman", serif';
+          ctx.font = `italic 42px ${FONT_SET.serif}`;
           ctx.textAlign = 'center';
           ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 16;
-          ctx.fillText('Alamat pulang Bumi di Galaksi Bima Sakti.', W / 2, 1620 + (1 - txtIn) * 18);
+          ctx.fillText('Peta posisi Matahari • 14 pulsar', W / 2, 1620 + (1 - txtIn) * 18);
           ctx.restore();
         }
       });
     }
 
     // ========================================================================
-    // SCENE 3 (14.6-19.0s): 04 15B Miles Solitude - K02 Pull Out (Cosmic Solitude)
+    // SCENE 3 (14.6-19.0s): 04 16B Miles Away - K02 Pull Out (Cosmic Solitude)
     // ========================================================================
     else if (id === 3) {
       const u = clamp01(localT / 4.4);
@@ -876,11 +865,11 @@ mountEditorialPreview({
           ctx.beginPath(); ctx.arc(dotX, dotY, 17, 0, Math.PI * 2); ctx.stroke();
 
           ctx.fillStyle = '#BAE6FD';
-          ctx.font = '600 19px Consolas, "Courier New", monospace';
+          ctx.font = `600 19px ${FONT_SET.mono}`;
           ctx.textBaseline = 'middle';
           drawTrackedText(ctx, 'PALE BLUE DOT', dotX, dotY + 42, 4, 'center');
           ctx.fillStyle = 'rgba(186, 230, 253, 0.62)';
-          ctx.font = '500 16px Consolas, "Courier New", monospace';
+          ctx.font = `500 16px ${FONT_SET.mono}`;
           drawTrackedText(ctx, 'EARTH', dotX, dotY + 68, 4, 'center');
           ctx.restore();
         }
@@ -903,17 +892,17 @@ mountEditorialPreview({
           ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.arc(voyX, voyY, 24, 0, Math.PI * 2); ctx.stroke();
           ctx.fillStyle = '#FDE68A';
-          ctx.font = '600 19px Consolas, "Courier New", monospace';
+          ctx.font = `600 19px ${FONT_SET.mono}`;
           ctx.textBaseline = 'middle';
           drawTrackedText(ctx, 'VOYAGER 1', voyX, voyY - 46, 4.5, 'center');
           ctx.restore();
         }
 
-        // Live Deep Space Network Telemetry Odometer: 15,400,000,000 MILES FROM HOME
+        // Live Deep Space Network Telemetry Odometer: 16,094,000,000 MILES (NASA Nov 2026)
         const odoIn = easeOut(clamp01((u - 0.06) / 0.28));
         if (odoIn > 0.01) {
           const countU = easeOutQuart(clamp01(u / 0.82));
-          const milesNum = Math.round(lerp(15398740000, 15400000000, countU));
+          const milesNum = Math.round(lerp(16092800000, 16094000000, countU));
           const milesStr = milesNum.toLocaleString('en-US');
 
           ctx.save();
@@ -921,11 +910,11 @@ mountEditorialPreview({
           ctx.textBaseline = 'middle';
 
           ctx.fillStyle = 'rgba(253, 224, 71, 0.72)';
-          ctx.font = '600 20px Consolas, "Courier New", monospace';
-          drawTrackedText(ctx, 'INTERSTELLAR SPACE  •  LIVE TELEMETRY', W / 2, 1345, 4.5, 'center');
+          ctx.font = `600 20px ${FONT_SET.mono}`;
+          drawTrackedText(ctx, 'INTERSTELLAR SPACE  •  NOV 2026', W / 2, 1345, 4.5, 'center');
 
           ctx.fillStyle = '#FFFDF7';
-          ctx.font = '700 84px Consolas, "Courier New", monospace';
+          ctx.font = `700 84px ${FONT_SET.mono}`;
           ctx.shadowColor = 'rgba(250, 204, 21, 0.34)';
           ctx.shadowBlur = 24;
           ctx.textAlign = 'center';
@@ -933,13 +922,13 @@ mountEditorialPreview({
           ctx.shadowBlur = 0;
 
           ctx.fillStyle = '#FDE047';
-          ctx.font = '600 30px Georgia, "Times New Roman", serif';
-          drawTrackedText(ctx, 'MILES FROM HOME', W / 2, 1510, 10, 'center');
+          ctx.font = `600 28px ${FONT_SET.serif}`;
+          drawTrackedText(ctx, 'MILES  •  ONE LIGHT-DAY', W / 2, 1510, 7, 'center');
 
           ctx.fillStyle = 'rgba(203, 213, 225, 0.74)';
-          ctx.font = 'italic 28px Georgia, "Times New Roman", serif';
+          ctx.font = `italic 28px ${FONT_SET.serif}`;
           ctx.textAlign = 'center';
-          ctx.fillText('22 jam perjalanan dengan kecepatan cahaya.', W / 2, 1575);
+          ctx.fillText('Satu hari cahaya dari Bumi.', W / 2, 1575);
           ctx.restore();
         }
       });
@@ -989,7 +978,7 @@ mountEditorialPreview({
           horizonRim: true
         });
 
-        // Carl Sagan's real quote (Murmurs of Earth, 1978) over the dark starfield
+        // Carl Sagan verbatim English quote (NASA Golden Record Contents)
         const line1In = easeOut(clamp01((u - 0.06) / 0.30));
         const line2In = easeOut(clamp01((u - 0.22) / 0.32));
         const attrIn  = easeOut(clamp01((u - 0.44) / 0.30));
@@ -1017,10 +1006,10 @@ mountEditorialPreview({
           ctx.globalAlpha = line1In;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#FCF9F2';
-          ctx.font = 'italic 400 76px Georgia, "Times New Roman", serif';
+          ctx.font = `italic 400 62px ${FONT_SET.serif}`;
           ctx.shadowColor = 'rgba(250, 204, 21, 0.24)';
           ctx.shadowBlur = 28;
-          ctx.fillText('"A bottle cast', W / 2, 745 + (1 - line1In) * 22);
+          ctx.fillText('"...launching of this bottle', W / 2, 745 + (1 - line1In) * 22);
           ctx.restore();
         }
 
@@ -1029,10 +1018,10 @@ mountEditorialPreview({
           ctx.globalAlpha = line2In;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#FDE68A';
-          ctx.font = 'italic 400 76px Georgia, "Times New Roman", serif';
+          ctx.font = `italic 400 62px ${FONT_SET.serif}`;
           ctx.shadowColor = 'rgba(250, 204, 21, 0.34)';
           ctx.shadowBlur = 32;
-          ctx.fillText('into the cosmic ocean."', W / 2, 845 + (1 - line2In) * 22);
+          ctx.fillText('into the cosmic ocean..."', W / 2, 845 + (1 - line2In) * 22);
           ctx.restore();
         }
 
@@ -1049,11 +1038,11 @@ mountEditorialPreview({
           ctx.stroke();
 
           ctx.fillStyle = '#E8DFCF';
-          ctx.font = '600 24px Consolas, "Courier New", monospace';
-          drawTrackedText(ctx, 'CARL SAGAN  •  1977', W / 2, 1005 + (1 - attrIn) * 14, 7, 'center');
+          ctx.font = `600 24px ${FONT_SET.mono}`;
+          drawTrackedText(ctx, 'CARL SAGAN  •  NASA / JPL', W / 2, 1005 + (1 - attrIn) * 14, 7, 'center');
 
           ctx.fillStyle = 'rgba(203, 213, 225, 0.66)';
-          ctx.font = '500 19px Consolas, "Courier New", monospace';
+          ctx.font = `500 19px ${FONT_SET.mono}`;
           drawTrackedText(ctx, 'VOYAGER 1  •  STILL SAILING', W / 2, 1058 + (1 - attrIn) * 10, 5.5, 'center');
           ctx.restore();
         }

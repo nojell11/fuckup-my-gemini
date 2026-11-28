@@ -1,0 +1,65 @@
+{
+  "channel_id": "arsip-fakta-id",
+  "videos": [
+    {
+      "video_id": "01_tulip_mania",
+      "date": "2026-11-24",
+      "topic": "Tulip Mania 1637 di Belanda",
+      "unique_angle": "Membandingkan satu umbi Semper Augustus (5.200 gulden) melawan skala barang nyata (gandum, sapi, rumah kanal Amsterdam) hingga pembekuan kontrak Mei 1637.",
+      "hook_type": "concrete_question",
+      "structure": "price-escalation-crash",
+      "font_set": "set-a-grotesque-serif",
+      "palette": "archival-cream-crimson",
+      "k_codes": ["K28", "K21", "K05", "K07", "K25", "K04", "K02"],
+      "t_codes": ["T20", "T03", "T13", "T01"]
+    },
+    {
+      "video_id": "02_apollo_11_code",
+      "date": "2026-11-25",
+      "topic": "Apollo 11 AGC Alarm 1202 (20 Juli 1969)",
+      "unique_angle": "Membedah bagaimana aturan prioritas perangkat lunak tim Margaret Hamilton membuang tugas radar rendezvous berulang saat Executive AGC penuh, menjaga mesin Eagle tetap bekerja.",
+      "hook_type": "stark_number",
+      "structure": "technical-failure-recovery",
+      "font_set": "set-b-slab-mono",
+      "palette": "blueprint-navy-cyan",
+      "k_codes": ["K16", "K14", "K15", "K10", "K02"],
+      "t_codes": ["T37", "T25", "T05", "T11"]
+    },
+    {
+      "video_id": "03_mona_lisa_heist",
+      "date": "2026-11-26",
+      "topic": "Pencurian Mona Lisa di Louvre (1911)",
+      "unique_angle": "Menyoroti jeda 28 jam sebelum petugas menyadari lukisan hilang serta rute tangga dinas Vincenzo Peruggia yang melambungkan ketenaran Mona Lisa.",
+      "hook_type": "physical_object",
+      "structure": "mystery-reconstruction",
+      "font_set": "set-a-grotesque-serif",
+      "palette": "monochrome-sepia-gold",
+      "k_codes": ["K01", "K18", "K27", "K19", "K06"],
+      "t_codes": ["T03", "T12", "T27", "T26"]
+    },
+    {
+      "video_id": "04_blockbuster_netflix",
+      "date": "2026-11-27",
+      "topic": "Tawaran Akuisisi Netflix ke Blockbuster $50 Juta (Awal 2000)",
+      "unique_angle": "Mengontraskan bisnis denda telat Blockbuster (hampir $800 juta pada 2000, puncak 9.100 toko 2004) melawan DVD-by-mail dan streaming Netflix hingga kebangkrutan Chapter 11 pada 2010.",
+      "hook_type": "event_date_place",
+      "structure": "business-versus-timeline",
+      "font_set": "set-c-condensed-script",
+      "palette": "cobalt-halftone-red",
+      "k_codes": ["K05", "K21", "K08", "K03", "K25"],
+      "t_codes": ["T36", "T16", "T29", "T01"]
+    },
+    {
+      "video_id": "05_voyager_golden_record",
+      "date": "2026-11-28",
+      "topic": "Voyager Golden Record (1977 hingga 16 Miliar Mil pada 2026)",
+      "unique_angle": "Membedah isi konkret piringan tembaga berlapis emas 30 cm (55 bahasa termasuk Indonesia, 90 menit musik, 115 gambar, peta 14 pulsar) yang menembus 16,094 miliar mil pada November 2026.",
+      "hook_type": "document_quote_alarm",
+      "structure": "cosmic-artifact-journey",
+      "font_set": "set-b-slab-mono",
+      "palette": "cosmos-obsidian-gold",
+      "k_codes": ["K17", "K12", "K11", "K02", "K24"],
+      "t_codes": ["T23", "T31", "T30", "T11"]
+    }
+  ]
+}
