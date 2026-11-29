@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 STOPWORDS = {
@@ -222,19 +223,23 @@ def build_timeline_voiceover(scenes: list[dict], out_dir: Path, voice: str, rate
         })
 
     master_wav = out_dir / 'voiceover.wav'
+    local_wav = Path(tempfile.gettempdir()) / f'editorial_vo_{os.getpid()}.wav'
     if not placed_clips:
         subprocess.run(
             [
                 'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
-                '-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={total_dur:.3f}',
-                '-c:a', 'pcm_s16le', str(master_wav),
+                '-f', 'lavfi', '-t', f'{total_dur:.3f}', '-i', 'anullsrc=r=48000:cl=stereo',
+                '-t', f'{total_dur:.3f}',
+                '-c:a', 'pcm_s16le', str(local_wav),
             ],
             check=True,
         )
+        shutil.copyfile(local_wav, master_wav)
+        local_wav.unlink(missing_ok=True)
         return master_wav
 
-    inputs = ['-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={total_dur:.3f}']
-    filter_parts = ['[0:a]aformat=sample_rates=48000:channel_layouts=stereo[base]']
+    inputs = ['-f', 'lavfi', '-t', f'{total_dur:.3f}', '-i', 'anullsrc=r=48000:cl=stereo']
+    filter_parts = [f'[0:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS[base]']
     mix_inputs = ['[base]']
 
     for idx, clip in enumerate(placed_clips, start=1):
@@ -249,7 +254,7 @@ def build_timeline_voiceover(scenes: list[dict], out_dir: Path, voice: str, rate
         mix_inputs.append(lbl)
 
     filter_parts.append(
-        f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=longest:dropout_transition=0:normalize=0,"
+        f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:dropout_transition=0:normalize=0,"
         f"atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS[out]"
     )
 
@@ -258,13 +263,17 @@ def build_timeline_voiceover(scenes: list[dict], out_dir: Path, voice: str, rate
         *inputs,
         '-filter_complex', ';'.join(filter_parts),
         '-map', '[out]',
+        '-t', f'{total_dur:.3f}',
         '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2',
-        str(master_wav),
+        str(local_wav),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
+        local_wav.unlink(missing_ok=True)
         raise RuntimeError(f'FFmpeg voiceover assembly failed: {res.stderr.strip()}')
 
+    shutil.copyfile(local_wav, master_wav)
+    local_wav.unlink(missing_ok=True)
     print(f'[INFO] Assembled timeline-locked voiceover: {master_wav} ({total_dur:.2f}s)')
     return master_wav
 
