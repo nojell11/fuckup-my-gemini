@@ -43,13 +43,21 @@ URL_RE = re.compile(rf"https?://[^\s<>()\[\]{MARKERS}]+", re.IGNORECASE)
 # Bare [date] and [name] are left out on purpose: they are how a real template
 # marks a slot, and SKILL.md 22 quotes "as of [date]" as a trigger phrase.
 TEMPLATE_RE = re.compile(
-    r"\[(?:your name|your company|company name|client name|"
-    r"insert [^\]\r\n]{1,40}|x{3,})\]",
+    r"\[(?:your name|your company|company name|client name|channel name|author name|"
+    r"insert [^\]\r\n]{1,40}|todo[:\s][^\]\r\n]{1,40}|tbd|x{3,}|"
+    r"nama anda|nama perusahaan|masukkan [^\]\r\n]{1,40})\]",
     re.IGNORECASE,
 )
 
-# Values of utm_source that only a chatbot writes. SKILL.md 40 names these two.
-CHATBOT_SOURCES = frozenset({"chatgpt.com", "perplexity", "perplexity.ai"})
+# Values of utm_source that only a chatbot writes.
+CHATBOT_SOURCES = frozenset({
+    "chatgpt.com",
+    "perplexity",
+    "perplexity.ai",
+    "claude",
+    "claude.ai",
+    "gemini.google.com",
+})
 
 # Invisible characters with no job in prose. U+00A0 is deliberately absent:
 # Slovak and Czech typography uses it correctly after one-letter prepositions,
