@@ -30,9 +30,15 @@ Options:
   --stills               Capture 1 PNG per scene midpoint into work-dir and exit 0
   --max-seconds <num>    Limit render duration for fast smoke tests (default: 0 = full)
   --resume               Render per-scene segments (seg_00.mp4..) and skip valid existing ones
+  --remux-only           Skip browser/video rendering; remix audio onto existing seg_*.mp4 without touching fingerprint
   --timing <file.json>   Optional audio-first timing.json from align_tts.py (overrides scene start/dur)
   --vo <audio>           Optional voiceover file (.wav / .mp3)
-  --bgm-duck-db <num>    BGM gain in dB when --vo is provided (default: -16)
+  --vo-lufs <num>        Target integrated loudness for VO stem in LUFS (default: -16)
+  --bgm-below-vo-lu <n>  Target BGM loudness in LU below VO when --vo is set (default: 18)
+  --sfx-below-vo-db <n>  Target SFX true peak in dB below VO peak (default: 9; boom capped below VO peak)
+  --target-lufs <num>    Target integrated loudness for final 2-pass loudnorm master (default: -14)
+  --true-peak <num>      Maximum true peak for final master in dBTP (default: -1.5)
+  --bgm-duck-db <num>    Legacy alias (ignored when target-based --bgm-below-vo-lu is active)
   --help                 Show this help text
 `);
 }
@@ -48,8 +54,14 @@ function parseArgs(argv) {
     stills: false,
     maxSeconds: 0,
     resume: false,
+    remuxOnly: false,
     timing: null,
     vo: null,
+    voLufs: -16,
+    bgmBelowVoLu: 18,
+    sfxBelowVoDb: 9,
+    targetLufs: -14,
+    truePeak: -1.5,
     bgmDuckDb: -16,
     help: false
   };
@@ -66,6 +78,10 @@ function parseArgs(argv) {
     }
     if (arg === '--resume') {
       opts.resume = true;
+      continue;
+    }
+    if (arg === '--remux-only') {
+      opts.remuxOnly = true;
       continue;
     }
 
@@ -89,6 +105,11 @@ function parseArgs(argv) {
       case '--max-seconds': opts.maxSeconds = Number(val); break;
       case '--timing': opts.timing = val; break;
       case '--vo': opts.vo = val; break;
+      case '--vo-lufs': opts.voLufs = Number(val); break;
+      case '--bgm-below-vo-lu': opts.bgmBelowVoLu = Number(val); break;
+      case '--sfx-below-vo-db': opts.sfxBelowVoDb = Number(val); break;
+      case '--target-lufs': opts.targetLufs = Number(val); break;
+      case '--true-peak': opts.truePeak = Number(val); break;
       case '--bgm-duck-db': opts.bgmDuckDb = Number(val); break;
       default:
         throw new Error(`Unknown argument: ${arg}`);
@@ -97,6 +118,8 @@ function parseArgs(argv) {
 
   return opts;
 }
+
+// === VIDEO_CODE_FINGERPRINT_START ===
 
 function safeRemoveLinkOrDir(targetPath) {
   if (!fs.existsSync(targetPath)) {
@@ -477,6 +500,131 @@ function concatSegments(segPaths, outVideoPath, workDir) {
   }
 }
 
+// === VIDEO_CODE_FINGERPRINT_END ===
+
+function extractVideoCodeForFingerprint(filePath) {
+  const src = fs.readFileSync(filePath, 'utf8');
+  const startMarker = '// === VIDEO_CODE_FINGERPRINT_START ===';
+  const endMarker = '// === VIDEO_CODE_FINGERPRINT_END ===';
+  const sIdx = src.indexOf(startMarker);
+  const eIdx = src.indexOf(endMarker);
+  if (sIdx !== -1 && eIdx !== -1 && eIdx > sIdx) {
+    return src.slice(sIdx, eIdx);
+  }
+  return src;
+}
+
+function probeMediaDuration(filePath) {
+  const res = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
+    { encoding: 'utf8', timeout: 15000 }
+  );
+  if (res.status !== 0) return 0;
+  const val = Number((res.stdout || '').trim());
+  return Number.isFinite(val) ? val : 0;
+}
+
+function parseMetaAndScenesFromDemoHtml(demoAbs, timingData) {
+  const html = fs.readFileSync(demoAbs, 'utf8');
+  const bgmMatch = html.match(/defaultBgm\s*:\s*['"]([^'"]+)['"]/);
+  const titleMatch = html.match(/title\s*:\s*['"]([^'"]+)['"]/);
+  const defaultBgm = bgmMatch ? bgmMatch[1] : 'assets/bgm_1_dramatic.mp3';
+  const title = titleMatch ? titleMatch[1] : path.basename(demoAbs, path.extname(demoAbs));
+
+  // Extract SCENES array body with bracket/quote awareness
+  const scenes = [];
+  const scStart = html.search(/const\s+SCENES\s*=\s*\[/);
+  if (scStart !== -1) {
+    const arrOpen = html.indexOf('[', scStart);
+    let depth = 0;
+    let braceDepth = 0;
+    let inStr = null;
+    let esc = false;
+    let objStart = -1;
+    let arrEnd = html.length;
+    for (let i = arrOpen; i < html.length; i++) {
+      const ch = html[i];
+      if (inStr) {
+        if (esc) { esc = false; }
+        else if (ch === '\\') { esc = true; }
+        else if (ch === inStr) { inStr = null; }
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') {
+        inStr = ch;
+      } else if (ch === '[') {
+        depth++;
+      } else if (ch === ']') {
+        depth--;
+        if (depth === 0) { arrEnd = i; break; }
+      } else if (depth === 1 && ch === '{') {
+        if (braceDepth === 0) objStart = i;
+        braceDepth++;
+      } else if (depth === 1 && ch === '}' && braceDepth > 0) {
+        braceDepth--;
+        if (braceDepth === 0 && objStart !== -1) {
+          const obj = html.slice(objStart, i + 1);
+          const idM = obj.match(/\bid\s*:\s*(\d+)/);
+          const stM = obj.match(/\bstart\s*:\s*([0-9.]+)/);
+          const duM = obj.match(/\bdur\s*:\s*([0-9.]+)/);
+          const nmM = obj.match(/\bname\s*:\s*(['"`])((?:\\.|(?!\1).)*)\1/);
+          const sfM = obj.match(/\bsfx\s*:\s*(['"])([^'"]+)\1/);
+          scenes.push({
+            id: idM ? Number(idM[1]) : scenes.length,
+            start: stM ? Number(stM[1]) : 0,
+            dur: duM ? Number(duM[1]) : 0,
+            name: nmM ? nmM[2] : `Scene ${scenes.length}`,
+            sfx: sfM ? sfM[2] : null
+          });
+          objStart = -1;
+        }
+      }
+    }
+    void arrEnd;
+  }
+
+  // Apply timing.json overrides identically to engine hydration
+  if (timingData && Array.isArray(timingData.scenes) && timingData.scenes.length > 0) {
+    const byId = new Map(timingData.scenes.map((ts) => [Number(ts.id), ts]));
+    let cursor = 0;
+    for (const sc of scenes) {
+      const ts = byId.get(Number(sc.id));
+      if (ts && Number(ts.dur) > 0) {
+        sc.start = Number.isFinite(Number(ts.start)) ? Number(ts.start) : cursor;
+        sc.dur = Number(ts.dur);
+      } else {
+        sc.start = cursor;
+      }
+      cursor = sc.start + sc.dur;
+    }
+  } else {
+    let cursor = 0;
+    for (const sc of scenes) {
+      if (!Number.isFinite(sc.start)) sc.start = cursor;
+      cursor = sc.start + sc.dur;
+    }
+  }
+
+  const totalDur = scenes.reduce((s, sc) => s + Number(sc.dur || 0), 0);
+  return {
+    meta: {
+      version: 'remux-only',
+      title,
+      totalDur,
+      defaultBgm,
+      sfxMap: {
+        whoosh: 'assets/sfx_whoosh.mp3',
+        paper: 'assets/sfx_paper.mp3',
+        pop: 'assets/sfx_pop.mp3',
+        boom: 'assets/sfx_boom.mp3'
+      },
+      exportMode: true
+    },
+    scenes
+  };
+}
+
 function resolveAudioFile(relOrAbs, assetsAbs, stageDir) {
   if (!relOrAbs) return null;
   if (path.isAbsolute(relOrAbs) && fs.existsSync(relOrAbs)) return relOrAbs;
@@ -493,6 +641,105 @@ function resolveAudioFile(relOrAbs, assetsAbs, stageDir) {
   return null;
 }
 
+function measureEbur128(filePath, { extraInputArgs = [], extraFilter = '' } = {}) {
+  const filterGraph = extraFilter ? `${extraFilter},ebur128=peak=true` : 'ebur128=peak=true';
+  const args = [
+    '-nostdin',
+    '-hide_banner',
+    ...extraInputArgs,
+    '-i', filePath,
+    '-filter_complex', filterGraph,
+    '-f', 'null',
+    '-'
+  ];
+  const res = spawnSync('ffmpeg', args, { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+  if (res.status !== 0) {
+    throw new Error(`FFmpeg ebur128 failed for ${filePath}: ${(res.stderr || '').slice(-600)}`);
+  }
+  const err = res.stderr || '';
+  // Parse Summary block at end of ebur128 stderr
+  const sumIdx = err.lastIndexOf('Summary:');
+  const block = sumIdx !== -1 ? err.slice(sumIdx) : err;
+
+  const iMatch = block.match(/Integrated loudness:[\s\S]*?I:\s*([-+]?\d+(?:\.\d+)?)\s*LUFS/);
+  const lraMatch = block.match(/Loudness range:[\s\S]*?LRA:\s*([-+]?\d+(?:\.\d+)?)\s*LU/);
+  const tpMatch = block.match(/True peak:[\s\S]*?Peak:\s*([-+]?\d+(?:\.\d+)?)\s*dBFS/);
+
+  const integrated_lufs = iMatch ? Number(iMatch[1]) : null;
+  const lra_lu = lraMatch ? Number(lraMatch[1]) : null;
+  const true_peak_dbtp = tpMatch ? Number(tpMatch[1]) : null;
+
+  return {
+    integrated_lufs,
+    lra_lu,
+    true_peak_dbtp
+  };
+}
+
+function loudnormTwoPass(inPath, outWavPath, { targetI, targetTp, targetLra = 11, extraFilter = '' }) {
+  const prefix = extraFilter ? `${extraFilter},` : '';
+  const pass1Filter = `${prefix}loudnorm=I=${targetI}:TP=${targetTp}:LRA=${targetLra}:print_format=json`;
+  const p1 = spawnSync(
+    'ffmpeg',
+    ['-nostdin', '-hide_banner', '-i', inPath, '-af', pass1Filter, '-f', 'null', '-'],
+    { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+  );
+  if (p1.status !== 0) {
+    throw new Error(`FFmpeg loudnorm pass 1 failed for ${inPath}: ${(p1.stderr || '').slice(-600)}`);
+  }
+  const stderr = p1.stderr || '';
+  const jsonStart = stderr.lastIndexOf('{');
+  const jsonEnd = stderr.lastIndexOf('}');
+  if (jsonStart === -1 || jsonEnd <= jsonStart) {
+    throw new Error(`Could not parse loudnorm pass 1 JSON for ${inPath}`);
+  }
+  const m = JSON.parse(stderr.slice(jsonStart, jsonEnd + 1));
+  const inI = Number(m.input_i);
+  if (!Number.isFinite(inI) || inI <= -69.5) {
+    // Near-silent input: copy cleanly at 48kHz stereo PCM
+    const cp = spawnSync(
+      'ffmpeg',
+      ['-nostdin', '-y', '-hide_banner', '-loglevel', 'error', '-i', inPath, '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', outWavPath],
+      { encoding: 'utf8' }
+    );
+    if (cp.status !== 0) throw new Error(`FFmpeg silent fallback failed: ${cp.stderr}`);
+    return { pass1: m, linear: false };
+  }
+
+  const pass2Filter =
+    `${prefix}loudnorm=I=${targetI}:TP=${targetTp}:LRA=${targetLra}` +
+    `:measured_I=${m.input_i}:measured_LRA=${m.input_lra}:measured_TP=${m.input_tp}` +
+    `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true:print_format=summary`;
+  const p2 = spawnSync(
+    'ffmpeg',
+    [
+      '-nostdin', '-y', '-hide_banner', '-loglevel', 'info',
+      '-i', inPath,
+      '-af', pass2Filter,
+      '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+      outWavPath
+    ],
+    { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 }
+  );
+  if (p2.status !== 0) {
+    throw new Error(`FFmpeg loudnorm pass 2 failed for ${inPath}: ${(p2.stderr || '').slice(-600)}`);
+  }
+  const usedLinear = /Normalization Type:\s*Linear/i.test(p2.stderr || '');
+  return { pass1: m, linear: usedLinear };
+}
+
+function runFfmpegChecked(args, label) {
+  const res = spawnSync('ffmpeg', ['-nostdin', ...args], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+  if (res.status !== 0) {
+    throw new Error(`FFmpeg ${label} failed: ${(res.stderr || '').slice(-800)}`);
+  }
+  return res;
+}
+
+function round2(v) {
+  return Number.isFinite(v) ? Number(v.toFixed(2)) : null;
+}
+
 function mixAudioAndFinalize({
   videoOnlyPath,
   outPath,
@@ -501,135 +748,310 @@ function mixAudioAndFinalize({
   effectiveDur,
   assetsAbs,
   stageDir,
+  workDir,
   voPath,
-  bgmDuckDb
+  voLufs = -16,
+  bgmBelowVoLu = 18,
+  sfxBelowVoDb = 9,
+  targetLufs = -14,
+  truePeak = -1.5
 }) {
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  const audioTmp = path.join(stageDir, '_audio_mix');
+  fs.rmSync(audioTmp, { recursive: true, force: true });
+  fs.mkdirSync(audioTmp, { recursive: true });
 
-  const inputs = ['-i', videoOnlyPath];
-  const filterParts = [];
-  const mixLabels = [];
-  let nextIdx = 1;
+  const durStr = effectiveDur.toFixed(3);
+  const fadeDur = Math.min(0.40, Math.max(0.08, effectiveDur * 0.12));
+  const fadeStart = Math.max(0, effectiveDur - fadeDur).toFixed(3);
 
-  // 1. Optional Voiceover
+  const report = {
+    version: '12.1',
+    effective_dur_s: round2(effectiveDur),
+    targets: {
+      vo_lufs: voLufs,
+      vo_max_tp_dbtp: -3.0,
+      bgm_below_vo_lu: bgmBelowVoLu,
+      sfx_below_vo_db: sfxBelowVoDb,
+      boom_below_vo_db: Math.max(2.0, sfxBelowVoDb - 4.0),
+      final_target_lufs: targetLufs,
+      final_max_tp_dbtp: truePeak
+    },
+    raw_stems: {
+      vo: null,
+      bgm: null,
+      sfx: {}
+    },
+    processed_stems: {
+      vo: null,
+      bgm: null,
+      sfx: {}
+    },
+    relative_to_vo: {
+      bgm_vs_vo_lu: null,
+      sfx_peak_vs_vo_peak_db: {}
+    },
+    final_mix: null,
+    target_check: null
+  };
+
+  // 1. Measure & Normalize VO Stem (-16 LUFS, TP <= -3.0 dBTP via 2-pass loudnorm)
   let hasVo = false;
-  let voIdx = -1;
+  let voNormPath = null;
+  let voNormMeas = null;
   if (voPath) {
     const absVo = path.resolve(voPath);
     if (fs.existsSync(absVo)) {
       hasVo = true;
-      voIdx = nextIdx++;
-      inputs.push('-i', absVo);
+      const voRawTrim = path.join(audioTmp, 'vo_raw_trim.wav');
+      runFfmpegChecked([
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', absVo,
+        '-af', `aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${durStr},atrim=0:${durStr},asetpts=PTS-STARTPTS`,
+        '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+        voRawTrim
+      ], 'VO trim');
+      const voRawMeas = measureEbur128(voRawTrim);
+      report.raw_stems.vo = { file: path.basename(absVo), ...voRawMeas };
+      console.log(`[AUDIO MEASURE] Raw VO (${path.basename(absVo)}): ${voRawMeas.integrated_lufs} LUFS, TP ${voRawMeas.true_peak_dbtp} dBTP, LRA ${voRawMeas.lra_lu} LU`);
+
+      voNormPath = path.join(audioTmp, 'vo_norm.wav');
+      const voLn = loudnormTwoPass(voRawTrim, voNormPath, {
+        targetI: voLufs,
+        targetTp: -3.0,
+        targetLra: 11
+      });
+      voNormMeas = measureEbur128(voNormPath);
+      report.processed_stems.vo = {
+        ...voNormMeas,
+        linear: voLn.linear
+      };
+      console.log(`[AUDIO NORM]    VO -> ${voNormMeas.integrated_lufs} LUFS, TP ${voNormMeas.true_peak_dbtp} dBTP (target ${voLufs} LUFS, max -3.0 dBTP)`);
     } else {
       console.warn(`[WARN] Voiceover file not found, skipping --vo: ${absVo}`);
     }
   }
 
-  // 2. Background Music
+  // 2. Measure & Target-Gain BGM Stem (-18 LU below VO + sidechain ducking when VO speaks)
   const bgmResolved = resolveAudioFile(meta.defaultBgm, assetsAbs, stageDir);
   let hasBgm = false;
-  let bgmIdx = -1;
+  let bgmFinalPath = null;
+  let bgmFinalMeas = null;
   if (bgmResolved) {
     hasBgm = true;
-    bgmIdx = nextIdx++;
-    inputs.push('-stream_loop', '-1', '-i', bgmResolved);
+    const bgmRawTrim = path.join(audioTmp, 'bgm_raw_trim.wav');
+    runFfmpegChecked([
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-stream_loop', '-1', '-i', bgmResolved,
+      '-af', `aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:${durStr},asetpts=PTS-STARTPTS`,
+      '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+      bgmRawTrim
+    ], 'BGM trim');
+    const bgmRawMeas = measureEbur128(bgmRawTrim);
+    report.raw_stems.bgm = { file: path.basename(bgmResolved), ...bgmRawMeas };
+    console.log(`[AUDIO MEASURE] Raw BGM (${path.basename(bgmResolved)}): ${bgmRawMeas.integrated_lufs} LUFS, TP ${bgmRawMeas.true_peak_dbtp} dBTP, LRA ${bgmRawMeas.lra_lu} LU`);
+
+    bgmFinalPath = path.join(audioTmp, 'bgm_final.wav');
+    if (hasVo && Number.isFinite(voNormMeas.integrated_lufs) && Number.isFinite(bgmRawMeas.integrated_lufs)) {
+      const targetBgmLufs = voNormMeas.integrated_lufs - bgmBelowVoLu;
+      // Initial pre-duck gain with +2.0 dB compensation for average sidechain ducking
+      const preGainDb = Math.max(-45, Math.min(12, (targetBgmLufs + 2.0) - bgmRawMeas.integrated_lufs));
+      const bgmDuckedPath = path.join(audioTmp, 'bgm_ducked.wav');
+      runFfmpegChecked([
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', bgmRawTrim,
+        '-i', voNormPath,
+        '-filter_complex',
+        `[0:a]volume=${preGainDb.toFixed(2)}dB[bgm_pre];` +
+        `[bgm_pre][1:a]sidechaincompress=threshold=0.025:ratio=3.5:attack=25:release=380:makeup=1,` +
+        `atrim=0:${durStr},afade=t=out:st=${fadeStart}:d=${fadeDur.toFixed(3)}[bgm_out]`,
+        '-map', '[bgm_out]',
+        '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+        bgmDuckedPath
+      ], 'BGM sidechain duck');
+
+      const duckedMeas = measureEbur128(bgmDuckedPath);
+      const trimDb = Number.isFinite(duckedMeas.integrated_lufs)
+        ? Math.max(-18, Math.min(12, targetBgmLufs - duckedMeas.integrated_lufs))
+        : 0;
+      if (Math.abs(trimDb) > 0.25) {
+        runFfmpegChecked([
+          '-y', '-hide_banner', '-loglevel', 'error',
+          '-i', bgmDuckedPath,
+          '-af', `volume=${trimDb.toFixed(2)}dB`,
+          '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+          bgmFinalPath
+        ], 'BGM target trim');
+      } else {
+        fs.copyFileSync(bgmDuckedPath, bgmFinalPath);
+      }
+      bgmFinalMeas = measureEbur128(bgmFinalPath);
+      const relLu = round2(bgmFinalMeas.integrated_lufs - voNormMeas.integrated_lufs);
+      report.processed_stems.bgm = {
+        ...bgmFinalMeas,
+        target_lufs: round2(targetBgmLufs),
+        pre_gain_db: round2(preGainDb),
+        post_duck_trim_db: round2(trimDb),
+        sidechain_ducking: true
+      };
+      report.relative_to_vo.bgm_vs_vo_lu = relLu;
+      console.log(`[AUDIO NORM]    BGM -> ${bgmFinalMeas.integrated_lufs} LUFS (${relLu} LU vs VO, target -${bgmBelowVoLu} LU), TP ${bgmFinalMeas.true_peak_dbtp} dBTP`);
+    } else {
+      // No VO: normalize BGM cleanly to targetLufs - 2 LU headroom for SFX
+      loudnormTwoPass(bgmRawTrim, bgmFinalPath, {
+        targetI: targetLufs - 2,
+        targetTp: -3.0,
+        targetLra: 11,
+        extraFilter: `afade=t=out:st=${fadeStart}:d=${fadeDur.toFixed(3)}`
+      });
+      bgmFinalMeas = measureEbur128(bgmFinalPath);
+      report.processed_stems.bgm = { ...bgmFinalMeas, sidechain_ducking: false };
+    }
   } else if (meta.defaultBgm) {
     console.warn(`[WARN] Missing BGM audio file: ${meta.defaultBgm}`);
   }
 
-  // 3. Per-scene SFX
+  // 3. Measure ALL SFX stems (whoosh, paper, pop, boom) & normalize relative to VO True Peak
   const sfxMap = meta.sfxMap || {
     whoosh: 'assets/sfx_whoosh.mp3',
     paper: 'assets/sfx_paper.mp3',
     pop: 'assets/sfx_pop.mp3',
     boom: 'assets/sfx_boom.mp3'
   };
+  const voRefPeak = hasVo && Number.isFinite(voNormMeas.true_peak_dbtp) ? voNormMeas.true_peak_dbtp : -3.0;
+  const normalizedSfxByKind = new Map();
+
+  // Measure every known SFX in sfxMap (plus any custom scene SFX) so mix_report.json has full visibility
+  const allSfxKinds = new Set(Object.keys(sfxMap));
+  for (const sc of scenes) {
+    if (sc.sfx) allSfxKinds.add(sc.sfx);
+  }
+
+  for (const kind of allSfxKinds) {
+    const rawRef = sfxMap[kind] || kind;
+    const resolved = resolveAudioFile(rawRef, assetsAbs, stageDir);
+    if (!resolved) continue;
+
+    const rawMeas = measureEbur128(resolved);
+    report.raw_stems.sfx[kind] = { file: path.basename(resolved), ...rawMeas };
+    console.log(`[AUDIO MEASURE] Raw SFX '${kind}' (${path.basename(resolved)}): ${rawMeas.integrated_lufs} LUFS, TP ${rawMeas.true_peak_dbtp} dBTP`);
+
+    // Target TP: standard SFX 8-10 dB below VO peak (default --sfx-below-vo-db 9);
+    // boom slightly louder for punch, strictly below VO peak (<= voRefPeak - 1.5 dB)
+    const isBoom = kind.toLowerCase() === 'boom';
+    const belowVo = isBoom ? Math.max(2.0, Math.min(sfxBelowVoDb, sfxBelowVoDb - 4.0)) : sfxBelowVoDb;
+    const targetTp = isBoom ? Math.min(voRefPeak - 1.5, voRefPeak - belowVo) : (voRefPeak - belowVo);
+    const gainDb = Number.isFinite(rawMeas.true_peak_dbtp)
+      ? Math.max(-40, Math.min(18, targetTp - rawMeas.true_peak_dbtp))
+      : -12;
+
+    const normSfxPath = path.join(audioTmp, `sfx_${kind.replace(/[^a-z0-9_-]/gi, '_')}_norm.wav`);
+    runFfmpegChecked([
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-i', resolved,
+      '-af', `aformat=sample_rates=48000:channel_layouts=stereo,volume=${gainDb.toFixed(2)}dB`,
+      '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+      normSfxPath
+    ], `SFX ${kind} norm`);
+    const normMeas = measureEbur128(normSfxPath);
+    const peakVsVo = round2(normMeas.true_peak_dbtp - voRefPeak);
+    report.processed_stems.sfx[kind] = {
+      ...normMeas,
+      target_tp_dbtp: round2(targetTp),
+      applied_gain_db: round2(gainDb)
+    };
+    report.relative_to_vo.sfx_peak_vs_vo_peak_db[kind] = peakVsVo;
+    normalizedSfxByKind.set(kind, normSfxPath);
+    console.log(`[AUDIO NORM]    SFX '${kind}' -> TP ${normMeas.true_peak_dbtp} dBTP (${peakVsVo} dB vs VO peak ${voRefPeak} dBTP, gain ${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(2)} dB)`);
+  }
+
+  // Build scene SFX trigger list
   const sfxEvents = [];
   for (const sc of scenes) {
     if (!sc.sfx || sc.start >= effectiveDur) continue;
-    const rawSfx = sfxMap[sc.sfx] || sc.sfx;
-    const resolved = resolveAudioFile(rawSfx, assetsAbs, stageDir);
-    if (!resolved) {
-      console.warn(`[WARN] Missing SFX audio file for scene ${sc.id} (${sc.sfx}): ${rawSfx}`);
+    const normPath = normalizedSfxByKind.get(sc.sfx);
+    if (!normPath) {
+      console.warn(`[WARN] Missing SFX audio file for scene ${sc.id} (${sc.sfx}): ${sfxMap[sc.sfx] || sc.sfx}`);
       continue;
     }
-    const idx = nextIdx++;
-    inputs.push('-i', resolved);
     sfxEvents.push({
-      idx,
-      delayMs: Math.max(0, Math.round(sc.start * 1000)),
-      gainDb: sc.sfx === 'boom' ? -4 : -6
+      kind: sc.sfx,
+      path: normPath,
+      delayMs: Math.max(0, Math.round(sc.start * 1000))
     });
   }
 
   // If no audio inputs resolved, copy silent video cleanly
   if (!hasVo && !hasBgm && sfxEvents.length === 0) {
     console.warn('[WARN] No valid audio files found; exporting silent MP4.');
-    const copyRes = spawnSync(
-      'ffmpeg',
-      ['-y', '-hide_banner', '-loglevel', 'error', '-i', videoOnlyPath, '-c', 'copy', '-movflags', '+faststart', outPath],
-      { encoding: 'utf8' }
-    );
-    if (copyRes.status !== 0) {
-      throw new Error(`FFmpeg finalize failed: ${copyRes.stderr}`);
-    }
-    return;
+    runFfmpegChecked([
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-i', videoOnlyPath, '-c', 'copy', '-movflags', '+faststart', outPath
+    ], 'silent finalize');
+    return report;
   }
 
-  const durStr = effectiveDur.toFixed(3);
-  const fadeDur = Math.min(0.35, Math.max(0.05, effectiveDur * 0.15));
-  const fadeStart = Math.max(0, effectiveDur - fadeDur).toFixed(3);
+  // 4. Sum normalized stems into pre_master.wav (NO alimiter — 2-pass loudnorm masters next!)
+  const sumInputs = [];
+  const sumFilters = [];
+  const mixLabels = [];
+  let idx = 0;
 
-  if (hasVo && hasBgm) {
-    filterParts.push(
-      `[${voIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:${durStr},asetpts=PTS-STARTPTS,asplit=2[vo_main][vo_sc]`
-    );
-    filterParts.push(
-      `[${bgmIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${bgmDuckDb}dB,atrim=0:${durStr},asetpts=PTS-STARTPTS[bgm_pre]`
-    );
-    filterParts.push(
-      `[bgm_pre][vo_sc]sidechaincompress=threshold=0.03:ratio=4:attack=30:release=350[bgm_duck]`
-    );
-    mixLabels.push('[vo_main]', '[bgm_duck]');
-  } else if (hasVo) {
-    filterParts.push(
-      `[${voIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:${durStr},asetpts=PTS-STARTPTS[vo_main]`
-    );
-    mixLabels.push('[vo_main]');
-  } else if (hasBgm) {
-    filterParts.push(
-      `[${bgmIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=-8dB,atrim=0:${durStr},asetpts=PTS-STARTPTS[bgm_lvl]`
-    );
-    mixLabels.push('[bgm_lvl]');
+  if (hasVo) {
+    sumInputs.push('-i', voNormPath);
+    sumFilters.push(`[${idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:${durStr},asetpts=PTS-STARTPTS[vo_m]`);
+    mixLabels.push('[vo_m]');
+    idx++;
   }
-
+  if (hasBgm) {
+    sumInputs.push('-i', bgmFinalPath);
+    sumFilters.push(`[${idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:${durStr},asetpts=PTS-STARTPTS[bgm_m]`);
+    mixLabels.push('[bgm_m]');
+    idx++;
+  }
   sfxEvents.forEach((ev, n) => {
+    sumInputs.push('-i', ev.path);
+    const delayF = ev.delayMs > 0 ? `,adelay=${ev.delayMs}|${ev.delayMs}` : '';
     const lbl = `[sfx_${n}]`;
-    const delayFilter = ev.delayMs > 0 ? `,adelay=${ev.delayMs}|${ev.delayMs}` : '';
-    filterParts.push(
-      `[${ev.idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${ev.gainDb}dB${delayFilter},atrim=0:${durStr},asetpts=PTS-STARTPTS${lbl}`
-    );
+    sumFilters.push(`[${idx}:a]aformat=sample_rates=48000:channel_layouts=stereo${delayF},atrim=0:${durStr},asetpts=PTS-STARTPTS${lbl}`);
     mixLabels.push(lbl);
+    idx++;
   });
 
   if (mixLabels.length === 1) {
-    filterParts.push(
-      `${mixLabels[0]}atrim=0:${durStr},afade=t=out:st=${fadeStart}:d=${fadeDur.toFixed(3)},alimiter=limit=0.95[aout]`
-    );
+    sumFilters.push(`${mixLabels[0]}atrim=0:${durStr},asetpts=PTS-STARTPTS[pre_out]`);
   } else {
-    filterParts.push(
-      `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=longest:dropout_transition=0:normalize=0,atrim=0:${durStr},afade=t=out:st=${fadeStart}:d=${fadeDur.toFixed(3)},alimiter=limit=0.95[aout]`
-    );
+    sumFilters.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=longest:dropout_transition=0:normalize=0,atrim=0:${durStr},asetpts=PTS-STARTPTS[pre_out]`);
   }
 
-  const ffArgs = [
-    '-y',
-    '-hide_banner',
-    '-loglevel', 'error',
-    ...inputs,
-    '-filter_complex', filterParts.join(';'),
+  const preMasterPath = path.join(audioTmp, 'pre_master.wav');
+  runFfmpegChecked([
+    '-y', '-hide_banner', '-loglevel', 'error',
+    ...sumInputs,
+    '-filter_complex', sumFilters.join(';'),
+    '-map', '[pre_out]',
+    '-t', durStr,
+    '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
+    preMasterPath
+  ], 'pre-master sum');
+
+  // 5. Final 2-pass loudnorm master (-14 LUFS integrated, TP <= -1.5 dBTP) replacing alimiter
+  // Apply -0.35 dB WAV TP cushion so lossy AAC 192k inter-sample peaks stay strictly <= truePeak
+  const wavTpTarget = Number((truePeak - 0.35).toFixed(2));
+  const masterWavPath = path.join(audioTmp, 'master_norm.wav');
+  const masterLn = loudnormTwoPass(preMasterPath, masterWavPath, {
+    targetI: targetLufs,
+    targetTp: wavTpTarget,
+    targetLra: 11
+  });
+
+  // 6. Mux video stream (stream copy) + mastered AAC audio into final MP4
+  runFfmpegChecked([
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-i', videoOnlyPath,
+    '-i', masterWavPath,
     '-map', '0:v:0',
-    '-map', '[aout]',
+    '-map', '1:a:0',
     '-c:v', 'copy',
     '-c:a', 'aac',
     '-b:a', '192k',
@@ -638,12 +1060,41 @@ function mixAudioAndFinalize({
     '-shortest',
     '-movflags', '+faststart',
     outPath
-  ];
+  ], 'final AAC mux');
 
-  const mixRes = spawnSync('ffmpeg', ffArgs, { encoding: 'utf8' });
-  if (mixRes.status !== 0) {
-    throw new Error(`FFmpeg audio mix failed: ${mixRes.stderr}`);
+  // 7. Post-encode ebur128 verification on the actual final MP4 + write mix_report.json
+  const finalMeas = measureEbur128(outPath);
+  const lufsOk = Number.isFinite(finalMeas.integrated_lufs) && Math.abs(finalMeas.integrated_lufs - targetLufs) <= 1.0;
+  const tpOk = Number.isFinite(finalMeas.true_peak_dbtp) && finalMeas.true_peak_dbtp <= truePeak + 0.01;
+  report.final_mix = {
+    ...finalMeas,
+    loudnorm_linear: masterLn.linear,
+    wav_tp_cushion_dbtp: wavTpTarget
+  };
+  report.target_check = {
+    lufs_within_1lu: lufsOk,
+    true_peak_within_limit: tpOk,
+    all_targets_met: Boolean(lufsOk && tpOk)
+  };
+
+  console.log(
+    `[AUDIO MASTER]  Final MP4: ${finalMeas.integrated_lufs} LUFS (target ${targetLufs} ±1), ` +
+    `TP ${finalMeas.true_peak_dbtp} dBTP (max ${truePeak}), LRA ${finalMeas.lra_lu} LU`
+  );
+  if (!lufsOk) {
+    console.warn(`[WARN] Final integrated loudness ${finalMeas.integrated_lufs} LUFS outside ${targetLufs} ±1.0 LUFS`);
   }
+  if (!tpOk) {
+    console.warn(`[WARN] Final true peak ${finalMeas.true_peak_dbtp} dBTP exceeds limit ${truePeak} dBTP`);
+  }
+
+  if (workDir) {
+    const reportPath = path.join(workDir, 'mix_report.json');
+    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', 'utf8');
+    console.log(`[INFO] Wrote audio mix report: ${reportPath}`);
+  }
+
+  return report;
 }
 
 async function main() {
@@ -690,12 +1141,85 @@ async function main() {
     console.log(`[INFO] Loaded audio-first timing.json: ${timingAbs} (total_dur=${timingData.total_dur}s)`);
   }
 
-  // Invalidate stale --resume segments automatically when demo HTML, engine, renderer, timing, fps, or maxSeconds change
+  // Fast --remux-only path: reuse existing seg_*.mp4 without touching fingerprint or launching Playwright!
+  if (opts.remuxOnly) {
+    console.log(`[REMUX-ONLY] Reusing existing seg_*.mp4 in ${workDir} (fingerprint & segments untouched)`);
+    const segFiles = fs.readdirSync(workDir)
+      .filter((f) => /^seg_\d+\.mp4$/.test(f))
+      .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+    if (segFiles.length === 0) {
+      throw new Error(`--remux-only requires existing seg_*.mp4 files in ${workDir}, but none were found.`);
+    }
+    const segPaths = segFiles.map((f) => path.join(workDir, f));
+    for (const sp of segPaths) {
+      if (!isValidSegment(sp)) {
+        throw new Error(`Cached segment is invalid/corrupt: ${sp}`);
+      }
+    }
+
+    const metaCacheFile = path.join(workDir, '.render_scenes_meta.json');
+    let meta;
+    let scenes;
+    if (fs.existsSync(metaCacheFile)) {
+      const cached = JSON.parse(fs.readFileSync(metaCacheFile, 'utf8'));
+      meta = cached.meta;
+      scenes = cached.scenes;
+      if (timingData && Array.isArray(timingData.scenes)) {
+        const parsed = parseMetaAndScenesFromDemoHtml(demoAbs, timingData);
+        scenes = parsed.scenes;
+        meta.totalDur = parsed.meta.totalDur;
+      }
+    } else {
+      const parsed = parseMetaAndScenesFromDemoHtml(demoAbs, timingData);
+      meta = parsed.meta;
+      scenes = parsed.scenes;
+    }
+
+    const videoOnlyPath = path.join(stageDir, `${demoStem}_video_only.mp4`);
+    console.log(`[INFO] Concatenating ${segPaths.length} existing segments (${segFiles.join(', ')})...`);
+    concatSegments(segPaths, videoOnlyPath, stageDir);
+
+    const probedDur = probeMediaDuration(videoOnlyPath);
+    const effectiveDur =
+      opts.maxSeconds > 0
+        ? Math.min(probedDur || meta.totalDur, opts.maxSeconds)
+        : (probedDur > 0 ? probedDur : meta.totalDur);
+
+    console.log(`[INFO] Remuxing target-based audio mix (${effectiveDur.toFixed(2)}s)...`);
+    const localFinalPath = path.join(stageDir, `${demoStem}_final.mp4`);
+    mixAudioAndFinalize({
+      videoOnlyPath,
+      outPath: localFinalPath,
+      meta,
+      scenes,
+      effectiveDur,
+      assetsAbs,
+      stageDir,
+      workDir,
+      voPath: opts.vo,
+      voLufs: opts.voLufs,
+      bgmBelowVoLu: opts.bgmBelowVoLu,
+      sfxBelowVoDb: opts.sfxBelowVoDb,
+      targetLufs: opts.targetLufs,
+      truePeak: opts.truePeak
+    });
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.copyFileSync(localFinalPath, outPath);
+    fs.rmSync(localFinalPath, { force: true });
+    fs.rmSync(videoOnlyPath, { force: true });
+
+    const outSizeMb = (fs.statSync(outPath).size / (1024 * 1024)).toFixed(2);
+    console.log(`[DONE] Remuxed ${outPath} (${outSizeMb} MB, ${effectiveDur.toFixed(2)}s)`);
+    return;
+  }
+
+  // Video-only fingerprint: depends ONLY on demo HTML, engine, timing.json, fps, maxSeconds,
+  // and video capture/encode code (excludes audio mixing section so audio tweaks never wipe seg_*.mp4!).
   const fpHash = crypto
     .createHash('sha256')
     .update(fs.readFileSync(demoAbs))
     .update(fs.readFileSync(path.join(engineDirAbs, 'editorial_engine.js')))
-    .update(fs.readFileSync(__filename))
+    .update(extractVideoCodeForFingerprint(__filename))
     .update(timingRaw)
     .update(`fps=${opts.fps}|max=${opts.maxSeconds}`)
     .digest('hex');
@@ -707,7 +1231,7 @@ async function main() {
         const stale = fs.readdirSync(workDir).filter((f) => /^seg_\d+\.mp4$/.test(f));
         for (const f of stale) fs.rmSync(path.join(workDir, f), { force: true });
         if (stale.length > 0) {
-          console.log(`[RESUME] Source/config changed; cleared ${stale.length} stale cached segment(s).`);
+          console.log(`[RESUME] Video source/config changed; cleared ${stale.length} stale cached segment(s).`);
         }
       }
     } catch {
@@ -930,7 +1454,14 @@ async function main() {
       });
     }
 
-    console.log('[INFO] Mixing audio tracks (BGM + SFX' + (opts.vo ? ' + VO ducking' : '') + ')...');
+    // Save resolved scene/meta snapshot for fast --remux-only runs
+    fs.writeFileSync(
+      path.join(workDir, '.render_scenes_meta.json'),
+      JSON.stringify({ meta, scenes }, null, 2) + '\n',
+      'utf8'
+    );
+
+    console.log('[INFO] Mixing target-based audio tracks (BGM + SFX' + (opts.vo ? ' + VO loudnorm/ducking' : '') + ')...');
     const localFinalPath = path.join(stageDir, `${demoStem}_final.mp4`);
     mixAudioAndFinalize({
       videoOnlyPath,
@@ -940,8 +1471,13 @@ async function main() {
       effectiveDur,
       assetsAbs,
       stageDir,
+      workDir,
       voPath: opts.vo,
-      bgmDuckDb: opts.bgmDuckDb
+      voLufs: opts.voLufs,
+      bgmBelowVoLu: opts.bgmBelowVoLu,
+      sfxBelowVoDb: opts.sfxBelowVoDb,
+      targetLufs: opts.targetLufs,
+      truePeak: opts.truePeak
     });
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.copyFileSync(localFinalPath, outPath);
