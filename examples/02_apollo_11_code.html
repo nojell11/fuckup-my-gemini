@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="stylesheet" href="preview.css" /></head><body>
 <script src="editorial_engine.js"></script>
 <script>
@@ -21,35 +21,40 @@ const SCENES = [
     name: '01 72KB Blueprint (K16)',
     camLabel: 'K16 Top-Down Blueprint Pan',
     trans: null, sfx: 'pop',
-    narration: 'Komputer pendarat punya 72 kilobyte memori program. Data radar membanjirinya.'
+    narration: 'The lunar lander carried 72 KB of program memory. Radar flooded it.',
+    narration_spoken: 'The lunar lander carried seventy-two kilobytes of program memory. Radar flooded it.'
   },
   {
     id: 1, start: 4.6, dur: 5.0,
     name: '02 Z-Space Descent (K14)',
     camLabel: 'K14 Z-Space Typography Descent',
     trans: 'T37_objectScaleThrough', sfx: 'whoosh',
-    narration: 'Beberapa menit sebelum mendarat, alarm menyala di kokpit. Kode 1202.'
+    narration: 'Minutes before landing, an alarm fired in the cockpit. Program alarm 1202.',
+    narration_spoken: 'Minutes before landing, an alarm fired in the cockpit. Program alarm twelve oh two.'
   },
   {
     id: 2, start: 9.6, dur: 5.0,
     name: '03 Priority Code (K15)',
     camLabel: 'K15 3D Perspective Card Tilt',
     trans: 'T25_linearWipe', sfx: 'pop',
-    narration: 'Tim Margaret Hamilton sudah menulis aturan prioritas untuk membuang tugas radar.'
+    narration: "Margaret Hamilton's team had written priority rules to drop low-priority radar jobs.",
+    narration_spoken: "Margaret Hamilton's team had written priority rules to drop low-priority radar jobs."
   },
   {
     id: 3, start: 14.6, dur: 4.4,
     name: '04 Eagle Lands (K10)',
     camLabel: 'K10 Dolly In 2.5D (Z-Axis)',
     trans: 'T05_matchCut', transDur: 0.28, sfx: 'boom',
-    narration: 'Komputer sempat restart. Eagle tetap turun ke Laut Ketenangan.'
+    narration: 'The AGC restarted, and Eagle kept firing its descent engine.',
+    narration_spoken: 'The A G C restarted, and Eagle kept firing its descent engine.'
   },
   {
     id: 4, start: 19.0, dur: 4.0,
     name: '05 1969 Mission Control (K02)',
     camLabel: 'K02 Pull Out (Archival Closure)',
     trans: 'T11_crossDissolve', sfx: 'paper',
-    narration: 'Eagle mendarat 20 Juli 1969, tersisa 30 detik bahan bakar.'
+    narration: 'Eagle landed July 20, 1969, with 30 seconds of fuel left.',
+    narration_spoken: 'Eagle landed July twentieth, nineteen sixty-nine, with thirty seconds of fuel left.'
   }
 ];
 
@@ -405,10 +410,10 @@ function drawLunarCrater(ctx, x, y, rx, ry) {
 }
 
 mountEditorialPreview({
-  title: '02. Apollo 11 AGC (1969): 72 KB ke Bulan',
+  title: '02. Apollo 11 AGC (1969): 72 KB to the Moon',
   presetBadge: 'SPACE & TECH • TECHNICAL BLUEPRINT',
-  moodLabel: 'SUASANA: SAINS & TEKNIS • K16 / K14 / K15 / K10 / K02 • T37 / T25 / T05 / T11',
-  summary: 'Juli 1969, komputer Apollo 11 dengan memori 72 KB kelebihan beban beberapa menit sebelum mendarat di Bulan. Kode prioritas tim Margaret Hamilton membuang tugas radar dan menjaga mesin Eagle tetap bekerja.',
+  moodLabel: 'MOOD: SCIENCE & TECHNICAL • K16 / K14 / K15 / K10 / K02 • T37 / T25 / T05 / T11',
+  summary: "In July 1969, Apollo 11's 72 KB guidance computer overloaded minutes before landing on the Moon. Margaret Hamilton's priority software dropped radar tasks and kept Eagle's descent engine running.",
   scenes: SCENES,
   defaultBgm: 'assets/bgm_2_cinematic.mp3',
   lightScenes: [],
@@ -946,7 +951,7 @@ mountEditorialPreview({
           }
         );
 
-        drawTapeReveal(ctx, 'RADAR DIBUANG • MESIN TETAP JALAN', W / 2, 1122, (localT - 1.90) / 0.75, '#FACC15', '#0B1120', 0, 28, 'center');
+        drawTapeReveal(ctx, 'RADAR DROPPED • ENGINE ACTIVE', W / 2, 1122, (localT - 1.90) / 0.75, '#FACC15', '#0B1120', 0, 28, 'center');
 
         // --- GROUNDED KEYBOARD + TYPING HANDS (LOCKED TOGETHER IN SAME DEPTH LAYER) ---
         const kbY = 1495;
@@ -1219,7 +1224,7 @@ mountEditorialPreview({
         ctx.restore();
 
         // Editorial Touchdown Callout (real Neil Armstrong quote preserved intact)
-        drawTapeReveal(ctx, 'KOMPUTER STABIL • EAGLE MENDARAT', W / 2, 1468, (localT - 2.35) / 0.65, '#FACC15', '#0B1120', 0, 27, 'center');
+        drawTapeReveal(ctx, 'COMPUTER RECOVERED • EAGLE LANDS', W / 2, 1468, (localT - 2.35) / 0.65, '#FACC15', '#0B1120', 0, 27, 'center');
         drawSerifPunch(
           ctx,
           [['The Eagle has landed.', '#F8FAFC']],
@@ -1346,8 +1351,8 @@ mountEditorialPreview({
         drawSerifPunch(
           ctx,
           [
-            ['Tugas radar dibuang.', '#F8FAFC'],
-            ['Sisa bahan bakar 30 detik.', '#FDE047']
+            ['Radar jobs dropped.', '#F8FAFC'],
+            ['30 seconds of fuel left.', '#FDE047']
           ],
           W / 2,
           1520,

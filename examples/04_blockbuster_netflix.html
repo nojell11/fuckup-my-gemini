@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="stylesheet" href="preview.css" /></head><body>
 <script src="editorial_engine.js"></script>
 <script>
@@ -19,35 +19,40 @@ const SCENES = [
     name: '01 VCR Play 2000 (K05)',
     camLabel: 'K05 Diagonal Drift (VCR Overlay)',
     trans: null, transDur: 0, sfx: 'pop',
-    narration: 'Awal 2000 di Dallas, Netflix menawarkan perusahaannya ke Blockbuster.'
+    narration: 'In early 2000 in Dallas, Netflix offered to sell to Blockbuster.',
+    narration_spoken: 'In early two thousand in Dallas, Netflix offered to sell to Blockbuster.'
   },
   {
     id: 1, start: 4.0, dur: 4.5,
     name: '02 The $50M Offer (K21)',
     camLabel: 'K21 Crash Zoom (Snap Zoom)',
     trans: 'T36_vhsStatic', transDur: 0.36, sfx: 'whoosh',
-    narration: 'Harganya 50 juta dolar untuk seluruh perusahaan. Blockbuster menolak.'
+    narration: 'The price was $50 million for the whole company. Blockbuster declined.',
+    narration_spoken: 'The price was fifty million dollars for the whole company. Blockbuster declined.'
   },
   {
     id: 2, start: 8.5, dur: 5.0,
     name: '03 Stores vs Mail (K08 Whip)',
     camLabel: 'K08 In-Scene Whip Pan (Left ↔ Right)',
     trans: 'T16_whipPan', transDur: 0.32, sfx: 'whoosh',
-    narration: 'Blockbuster punya 9.000 toko dan denda telat. Netflix mengirim DVD lewat pos.'
+    narration: 'Blockbuster had nearly 9,000 stores and late fees. Netflix mailed DVDs.',
+    narration_spoken: 'Blockbuster had nearly nine thousand stores and late fees. Netflix mailed D V Ds.'
   },
   {
     id: 3, start: 13.5, dur: 4.5,
     name: '04 2000-2010 Race (K03 Pan)',
     camLabel: 'K03 Horizontal Panorama Timeline',
     trans: 'T29_sliceBlinds', transDur: 0.44, sfx: 'pop',
-    narration: 'Tahun 2007 Netflix mulai streaming. Pelanggan kaset pindah pelan-pelan.'
+    narration: 'In 2007, Netflix launched streaming. Store video rentals steadily fell behind.',
+    narration_spoken: 'In two thousand seven, Netflix launched streaming. Store video rentals steadily fell behind.'
   },
   {
     id: 4, start: 18.0, dur: 4.0,
     name: '05 2010 Bankruptcy (K25 Impact)',
     camLabel: 'K25 Impact Shake + Split Punchline',
     trans: 'T01_hardCut', transDur: 0, sfx: 'boom',
-    narration: 'Blockbuster mengajukan kebangkrutan pada 2010. Netflix sudah tiga tahun streaming.'
+    narration: 'Blockbuster filed for bankruptcy in 2010, three years after Netflix streamed.',
+    narration_spoken: 'Blockbuster filed for bankruptcy in twenty ten, three years after Netflix streamed.'
   }
 ];
 
@@ -181,10 +186,10 @@ function drawWhipStreaks(ctx, velocity) {
 }
 
 mountEditorialPreview({
-  title: '04. Blockbuster vs Netflix (2000): Rapat $50 Juta',
+  title: '04. Blockbuster vs Netflix (2000): The $50M Meeting',
   presetBadge: 'BUSINESS • HALFTONE VERSUS',
-  moodLabel: 'SUASANA: ENERGIK & VERSUS • K05 / K21 / K08 / K03 / K25 • T36 / T16 / T29 / T01',
-  summary: 'Awal 2000 di Dallas: Netflix menawarkan seluruh perusahaannya seharga $50 juta dan ditolak Blockbuster, sebelum streaming 2007 membalikkan pasar hingga kebangkrutan 2010.',
+  moodLabel: 'MOOD: ENERGETIC & VERSUS • K05 / K21 / K08 / K03 / K25 • T36 / T16 / T29 / T01',
+  summary: 'Early 2000 in Dallas: Netflix offered to sell the whole company to Blockbuster for $50 million and Blockbuster declined, before 2007 streaming reshaped the market ahead of the 2010 bankruptcy.',
   scenes: SCENES,
   defaultBgm: 'assets/bgm_5_funky.mp3',
   lightScenes: [1, 3],
@@ -852,7 +857,7 @@ mountEditorialPreview({
 
         ctx.fillStyle = '#FFFFFF';
         ctx.font = `900 40px ${FONT_SET.label}`;
-        ctx.fillText('2000–2010: PENDAPATAN BERBALIK', W / 2, 254);
+        ctx.fillText('2000–2010: REVENUE REVERSAL', W / 2, 254);
 
         ctx.font = `800 20px ${FONT_SET.mono}`;
         ctx.fillStyle = '#60A5FA';

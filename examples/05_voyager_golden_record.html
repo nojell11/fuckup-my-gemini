@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="stylesheet" href="preview.css" /></head><body>
 <script src="editorial_engine.js"></script>
 <script>
@@ -380,43 +380,48 @@ const SCENES = [
     name: '01 Golden Horizon (K17 Crane)',
     camLabel: 'K17 Crane Up 2.5D (Pedestal Lift)',
     trans: null, transDur: 0, sfx: null,
-    narration: 'Piringan tembaga berlapis emas 30 sentimeter dibawa Voyager 1.'
+    narration: 'Voyager 1 and 2 launched in 1977 carrying gold-plated copper records.',
+    narration_spoken: 'Voyager one and two launched in nineteen seventy-seven carrying gold-plated copper records.'
   },
   {
     id: 1, start: 4.6, dur: 5.0,
     name: '02 Inside Grooves (K12 Fly)',
     camLabel: 'K12 Fly-Through (Multi-Layer)',
     trans: 'T23_filmBurn', transDur: 0.50, sfx: 'whoosh',
-    narration: 'Isinya 90 menit musik, 115 gambar, dan salam 55 bahasa termasuk Indonesia.'
+    narration: 'Each disc holds 90 minutes of music, 115 images, and 55 languages.',
+    narration_spoken: 'Each disc holds ninety minutes of music, one hundred fifteen images, and fifty-five languages.'
   },
   {
     id: 2, start: 9.6, dur: 5.0,
     name: '03 Pulsar Map (K11 Orbit)',
     camLabel: 'K11 Orbit / Arc Shot 2.5D',
     trans: 'T31_lightLeak', transDur: 0.50, sfx: 'pop',
-    narration: 'Di sampulnya terukir peta posisi Matahari relatif terhadap 14 pulsar.'
+    narration: "The cover carries a map showing the Sun's position among 14 pulsars.",
+    narration_spoken: "The cover carries a map showing the Sun's position among fourteen pulsars."
   },
   {
     id: 3, start: 14.6, dur: 4.4,
     name: '04 16B Miles Away (K02)',
     camLabel: 'K02 Pull Out (Cosmic Solitude)',
     trans: 'T30_defocusBlur', transDur: 0.52, sfx: 'boom',
-    narration: 'Voyager 1 kini lebih dari 16 miliar mil jauhnya dari Bumi.'
+    narration: 'By November 2026, Voyager 1 reached 16 billion miles from Earth.',
+    narration_spoken: 'By November twenty twenty-six, Voyager one reached sixteen billion miles from Earth.'
   },
   {
     id: 4, start: 19.0, dur: 4.0,
     name: '05 Still Sailing (K24 Float)',
     camLabel: 'K24 Floating / Breathing Camera',
     trans: 'T11_crossDissolve', transDur: 0.55, sfx: 'paper',
-    narration: 'Carl Sagan menyebutnya botol yang dilempar ke samudra kosmik.'
+    narration: 'Carl Sagan called it a bottle cast into the cosmic ocean.',
+    narration_spoken: 'Carl Sagan called it a bottle cast into the cosmic ocean.'
   }
 ];
 
 mountEditorialPreview({
-  title: '05. Voyager Golden Record (1977): Piringan Emas di Luar Tata Surya',
+  title: '05. Voyager Golden Record (1977): Gold Disc Beyond the Solar System',
   presetBadge: 'SCIENCE & COSMOS • ARCHIVAL GOLD',
-  moodLabel: 'SUASANA: REFLEKTIF & KOSMIK • K17 / K12 / K11 / K02 / K24 • T23 / T31 / T30 / T11',
-  summary: 'Piringan tembaga berlapis emas Voyager 1 (1977): terbit dari tepian logam (K17 Crane Up), masuk ke alur 55 bahasa, 115 gambar, dan 90 menit musik (K12 Fly-Through), mengorbit peta 14 pulsar (K11 Orbit), menjauh hingga 16,094 miliar mil atau satu hari cahaya (K02 Pull Out), sampai kutipan Carl Sagan (K24 Float).',
+  moodLabel: 'MOOD: REFLECTIVE & COSMIC • K17 / K12 / K11 / K02 / K24 • T23 / T31 / T30 / T11',
+  summary: "Voyager 1's 1977 gold-plated copper record: 55 languages, 115 images, 90 minutes of music, a 14-pulsar map, 16.094 billion miles (one light-day) from Earth by November 2026, and Carl Sagan's quote.",
   scenes: SCENES,
   defaultBgm: 'assets/bgm_4_calm.mp3',
   lightScenes: [],
@@ -520,7 +525,7 @@ mountEditorialPreview({
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#F1ECE1';
           ctx.font = `italic 36px ${FONT_SET.serif}`;
-          ctx.fillText('Dua piringan identik, 1977.', W / 2, 1555 + (1 - capIn) * 20);
+          ctx.fillText('Two identical records, 1977.', W / 2, 1555 + (1 - capIn) * 20);
           ctx.restore();
         }
       });
@@ -580,7 +585,7 @@ mountEditorialPreview({
             kicker: 'GROOVE 01  •  VOICES OF EARTH',
             title: '55 LANGUAGES',
             titleSize: 70, tracking: 6,
-            sub: '55 bahasa, termasuk bahasa Indonesia',
+            sub: '55 languages, including Indonesian',
             motif: 'voice', xOff: -18, yOff: 12
           },
           {
@@ -780,7 +785,7 @@ mountEditorialPreview({
           ctx.font = `italic 42px ${FONT_SET.serif}`;
           ctx.textAlign = 'center';
           ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 16;
-          ctx.fillText('Peta posisi Matahari • 14 pulsar', W / 2, 1620 + (1 - txtIn) * 18);
+          ctx.fillText('Sun position map • 14 pulsars', W / 2, 1620 + (1 - txtIn) * 18);
           ctx.restore();
         }
       });
@@ -928,7 +933,7 @@ mountEditorialPreview({
           ctx.fillStyle = 'rgba(203, 213, 225, 0.74)';
           ctx.font = `italic 28px ${FONT_SET.serif}`;
           ctx.textAlign = 'center';
-          ctx.fillText('Satu hari cahaya dari Bumi.', W / 2, 1575);
+          ctx.fillText('One light-day from Earth.', W / 2, 1575);
           ctx.restore();
         }
       });

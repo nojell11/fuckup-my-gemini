@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="stylesheet" href="preview.css" /></head><body>
 <script src="editorial_engine.js"></script>
 <script>
@@ -13,35 +13,40 @@ const SCENES = [
     name: '01 The Empty Wall (K01+T03)',
     camLabel: 'K01 Ultra-Slow Push In + Internal T03 Smash Cut',
     trans: null, transDur: 0, sfx: null,
-    narration: 'Empat kait besi di Louvre kosong. Mona Lisa hilang.'
+    narration: 'Four iron hooks sat empty at the Louvre. Mona Lisa vanished.',
+    narration_spoken: 'Four iron hooks sat empty at the Louvre. Mona Lisa vanished.'
   },
   {
     id: 1, start: 4.2, dur: 5.0,
     name: '02 28 Hours Vertigo (K18)',
     camLabel: 'K18 Dolly Zoom (Vertigo Effect, 1x Climax)',
     trans: 'T12_dipToBlack', transDur: 0.55, sfx: 'boom',
-    narration: 'Baru 28 jam kemudian petugas sadar. Mereka kira sedang difoto.'
+    narration: 'Staff noticed 28 hours later. They assumed the painting was being photographed.',
+    narration_spoken: 'Staff noticed twenty-eight hours later. They assumed the painting was being photographed.'
   },
   {
     id: 2, start: 9.2, dur: 5.0,
     name: '03 Escape Route (K27 Path)',
     camLabel: 'K27 Path Follow / Route Tracking',
     trans: 'T27_radialWipe', transDur: 0.48, sfx: 'whoosh',
-    narration: 'Pelakunya melepas bingkai di tangga, lalu keluar membawa kanvasnya.'
+    narration: 'The thief stripped its frame on the stairs and hid the panel.',
+    narration_spoken: 'The thief stripped its frame on the stairs and hid the panel.'
   },
   {
     id: 3, start: 14.2, dur: 4.6,
     name: '04 Rack Focus Clue (K19)',
     camLabel: 'K19 Rack Focus (FG / BG Focus Pull)',
     trans: 'T12_dipToBlack', transDur: 0.45, sfx: 'paper',
-    narration: 'Dua tahun kemudian, Vincenzo Peruggia ditangkap di Florence, Italia.'
+    narration: 'Two years later, in December 1913, Vincenzo Peruggia was arrested in Florence.',
+    narration_spoken: 'Two years later, in December nineteen thirteen, Vincenzo Peh-roo-jah was arrested in Florence.'
   },
   {
     id: 4, start: 18.8, dur: 4.2,
     name: '05 Silent Film 1911 (K06)',
     camLabel: 'K06 Ken Burns + T26 Silent-Film Iris',
     trans: 'T26_irisWipe', transDur: 0.55, sfx: 'pop',
-    narration: 'Ia bekas tukang kaca Louvre. Pencurian itu membuat lukisannya terkenal.'
+    narration: 'He had worked at the Louvre. The theft made it famous.',
+    narration_spoken: 'He had worked at the Louvre. The theft made it famous.'
   }
 ];
 
@@ -365,8 +370,8 @@ function drawMapCallout(ctx, x, y, title, sub, prog, accent = '#1C1917', textCol
 mountEditorialPreview({
   title: '03. Pencurian Mona Lisa (1911): Hilang di Siang Bolong',
   presetBadge: 'CRIME & MYSTERY • 1911 ARCHIVAL',
-  moodLabel: 'SUASANA: KETEGANGAN & MISTERI • K01 / K18 / K27 / K19 / K06 • T03 / T12 / T27 / T26',
-  summary: 'Kisah pencurian Mona Lisa dari Louvre pada 21 Agustus 1911: hilang 28 jam tanpa disadari, dibawa keluar di balik baju kerja oleh bekas tukang kaca museum.',
+  moodLabel: 'MOOD: SUSPENSE & MYSTERY • K01 / K18 / K27 / K19 / K06 • T03 / T12 / T27 / T26',
+  summary: 'The August 21, 1911 theft of the Mona Lisa from the Louvre: unnoticed for 28 hours, carried out under a work smock by a former museum glazier.',
   scenes: SCENES,
   defaultBgm: 'assets/bgm_3_suspense.mp3',
   lightScenes: [2],
@@ -495,9 +500,9 @@ mountEditorialPreview({
         ctx.fillText('LA JOCONDE • L. DA VINCI', cx, 1361);
 
         if (!isGone) {
-          drawSerifPunch(ctx, [['Senin, 21 Agustus 1911.', '#E2E8F0'], ['Louvre tutup untuk perawatan.', '#A8A29E']], cx, 1605, (p - 0.08) * 3.0, { size: 54, lineHeight: 70, shadow: true });
+          drawSerifPunch(ctx, [['Monday, August 21, 1911.', '#E2E8F0'], ['The Louvre closed for maintenance.', '#A8A29E']], cx, 1605, (p - 0.08) * 3.0, { size: 54, lineHeight: 70, shadow: true });
         } else {
-          drawSerifPunch(ctx, [['Empat kait besi kosong.', '#F8FAFC'], ['Ia keluar lewat pintu belakang.', '#EF4444']], cx, 1605, (p - 0.54) * 3.8, { size: 54, lineHeight: 70, shadow: true });
+          drawSerifPunch(ctx, [['Four iron hooks empty.', '#F8FAFC'], ['He walked out the back door.', '#EF4444']], cx, 1605, (p - 0.54) * 3.8, { size: 54, lineHeight: 70, shadow: true });
         }
       });
 
@@ -615,7 +620,7 @@ mountEditorialPreview({
 
         drawTapeReveal(ctx, 'UNNOTICED', cx, cy + 122, (p - 0.24) * 3.8, '#B91C1C', '#FFFFFF', 0, 38);
 
-        drawSerifPunch(ctx, [['Petugas mengira lukisan', '#E2E8F0'], ['sedang dibawa berfoto.', '#FDE047']], cx, 1490, (p - 0.34) * 2.8, { size: 58, lineHeight: 74, shadow: true });
+        drawSerifPunch(ctx, [['Staff assumed the painting', '#E2E8F0'], ['was out being photographed.', '#FDE047']], cx, 1490, (p - 0.34) * 2.8, { size: 58, lineHeight: 74, shadow: true });
       });
 
       drawSource(ctx, 'Source: Musée du Louvre Security Inquiry, Aug 1911', true);
@@ -817,7 +822,7 @@ mountEditorialPreview({
           ctx.fillStyle = '#F8FAFC';
           ctx.font = 'italic 700 42px Georgia, "Times New Roman", serif';
           ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 16;
-          ctx.fillText('Disembunyikan 2 tahun di koper kayu.', fx, 322);
+          ctx.fillText('Hidden 2 years in a wooden trunk.', fx, 322);
           ctx.restore();
         }
       });
@@ -914,13 +919,13 @@ mountEditorialPreview({
         ctx.stroke();
 
         drawSerifPunch(ctx, [
-          ['Sebelum dicuri,', '#F8F4E8'],
-          ['ia nyaris tak dikenal.', '#FDE047']
+          ['Before the theft,', '#F8F4E8'],
+          ['few people knew it.', '#FDE047']
         ], W / 2, 1525, (p - 0.14) * 2.5, { size: 70, lineHeight: 86, shadow: true });
 
         ctx.fillStyle = 'rgba(226, 232, 240, 0.62)';
         ctx.font = '700 20px Consolas, monospace';
-        ctx.fillText('DITEMUKAN DI FLORENCE, DESEMBER 1913 • 2 TAHUN HILANG', W / 2, 1690);
+        ctx.fillText('FOUND IN FLORENCE, DECEMBER 1913 • MISSING 2 YEARS', W / 2, 1690);
       });
 
       drawSource(ctx, 'Source: Musée du Louvre • Archival Monograph', true);

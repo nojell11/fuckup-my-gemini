@@ -1,63 +1,63 @@
 # Fact Ledger - 5 Editorial Motion Showcase Examples
 
-> Status policy: a row counts as verified only when its Status is exactly `terverifikasi` AND its Source cell contains an http(s) URL (`check_script.py --final` enforces this). Everything else blocks a final render. Rows for demos 02, 04 and 05 were checked against the full source pages on 28 Nov 2026 and all factual corrections were applied to those three demos in v11; demos 01 and 03 are still unchecked (see audit notes below).
+> Status policy: a row counts as verified only when its Status is `verified` (or Indonesian alias `terverifikasi`) AND its Source cell contains an http(s) URL (`check_script.py --final` enforces this). Everything else blocks a final render. Rows for demos 02, 04, and 05 were checked against the full source pages on 28 Nov 2026 and all factual corrections were applied to those three demos in v11; demos 01 and 03 remain unchecked (see audit notes below).
 
 ## 01. Tulip Mania (`01_tulip_mania.html`)
-| Teks / Klaim | Sumber | Status |
+| Claim / Screen Text | Source | Status |
 |---|---|---|
-| 1636, 1637, 3 Februari 1637 (Haarlem), Mei 1637 | Sejarah Tulip Mania (perlu verifikasi arsip primer Belanda) | perlu verifikasi |
-| 15, 450, 5.200, 50 gulden, 99 persen, 12 minggu | Literatur ekonomi Tulip Mania (perlu verifikasi) | perlu verifikasi |
-| Semper Augustus, Amsterdam, Haarlem | Nama kultivar & kota historis (perlu verifikasi) | perlu verifikasi |
+| 1636, 1637, February 3, 1637 (Feb 1637, Haarlem), May 1637 | Tulip Mania historical accounts (needs primary Dutch archive verification) | needs verification |
+| 15, 450, 5,200 (5.200), 50 gulden, 99 percent (-99%), 12 weeks | Tulip Mania economic literature (needs verification) | needs verification |
+| Semper Augustus, Amsterdam, Haarlem, Dutch, Holland | Historical cultivar & Dutch city names (needs verification) | needs verification |
+| `TULIP MANIA`, `THE BUBBLE`, `PEAK PRICE`, `BULB`, `CRASH`, `COLLAPSE`, `COURTS`, `ARCHIVE`, `CONTRACTS`, `AUCTION`, `BUYERS`, `VALUE`, `GULDEN`, `WEEKS`, `MARKET` | Visual newspaper, ledger, and chart decoration props | illustrative prop |
 
 ## 02. Apollo 11 AGC (`02_apollo_11_code.html`)
-| Teks / Klaim | Sumber | Status |
+| Claim / Screen Text | Source | Status |
 |---|---|---|
-| Alarm 1202 (executive overflow, komputer diminta mengerjakan terlalu banyak hal sekaligus) dan alarm 1201 muncul saat Eagle turun | https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-11-4.html (NASA SP-350, bab 11) | terverifikasi |
-| Houston memanggil 30 detik sisa bahan bakar tepat sebelum kontak, dan mesin turun Eagle mendarat dengan sisa bahan bakar tinggal beberapa detik | https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-11-4.html (NASA SP-350, bab 11) | terverifikasi |
-| Alarm 1202 terjadi saat tujuh core set Executive penuh oleh pekerjaan data radar rendezvous yang berulang. Setiap alarm membuat komputer restart dan hanya menjalankan ulang pekerjaan penting seperti mengarahkan mesin turun dan menjalankan DSKY | https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.1201-pa.html (NASA, Apollo 11 Lunar Surface Journal, catatan insinyur MIT Peter Adler) | terverifikasi |
-| Block II (AGC Block II): 36.864 kata 16 bit memori tetap (sekitar 72 KB ROM / memori program), 2.048 kata memori terhapus (sekitar 4 KB RAM), berat 70,1 pound (sekitar 32 kg), clock satu megahertz (1.0 MHz), berupa core rope untuk memori tetap | https://www.nasa.gov/wp-content/uploads/static/history/computers/Ch2-5.html (NASA, Computers in Spaceflight, bab 2) dan https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.1201-pa.html | terverifikasi |
-| Margaret Hamilton memimpin tim perangkat lunak terbang Apollo di MIT Instrumentation Laboratory. Beberapa menit sebelum Eagle mendarat pada 20 Juli 1969, alarm muncul karena komputer kelebihan beban, dan perangkat lunak berprioritasnya membuang pekerjaan prioritas rendah serta menjaga fungsi pendaratan | https://cacm.acm.org/news/in-memoriam-margaret-hamilton-1936-2026/ (CACM, 17 Nov 2026) | terverifikasi |
-| Laut Ketenangan sebagai lokasi pendaratan (NASA SP-350 hanya menyebut Tranquility Base) | perlu halaman misi Apollo 11 dari NASA | perlu verifikasi |
-| LM-5 dan nama Priority Executive (sumber memakai istilah executive dan priority scheduling) | perlu dokumen NASA atau MIT | perlu verifikasi |
-| Memori tetap dianyam dengan tangan (`HAND-WOVEN COPPER CORE ROPE ROM`) | perlu sumber NASA atau MIT (sumber yang dibaca hanya menyebut core rope sulit dibuat) | perlu verifikasi |
-| Register DSKY & label blueprint/HUD (`06`, `68`, `64`, `+42800`, `-00075`, `+00124`, `01`, `11`, `17`, `099`, `5081`, `20:17 UTC`, `PGNS`, `DSKY INTERFACE`, `UPLINK ACTY`, `TEMP`, `GIMBAL LOCK`, `STBY`, `PROG`, `RESTART`, `TRACKER`, `COMP ACTY`, `VERB`, `NOUN`, `MEMORY SPEC COMPARISON`, `MODERN SMARTWATCH`, `GIGABYTES`, `WEIGHT`, `DESCENT`, `POWERED DESCENT`, `RADAR LOAD`, `OVERFLOW`, `SYSTEM WARNING`, `COCKPIT ALERT`, `PROGRAM ALARM`, `LUMINARY`, `LANDING RADAR`, `THRUST`, `ATTITUDE STABILIZATION`, `RENDEZVOUS RADAR SPAM`, `DROPPED`, `ACTIVE`, `CONTACT LIGHT`, `MISSION CONTROL`, `RECOVERED`) | Properti dekorasi layar DSKY, kartu punch-card, dan HUD | properti ilustratif |
+| Alarm 1202 (executive overflow, computer asked to do too many things at once) and alarm 1201 triggered during Eagle's descent | https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-11-4.html (NASA SP-350, Chapter 11) | verified |
+| Houston called 30 seconds of fuel remaining just before contact, and Eagle's descent engine landed with only seconds of fuel left | https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-11-4.html (NASA SP-350, Chapter 11) | verified |
+| Alarm 1202 occurred when all seven Executive core sets filled up with repeated rendezvous radar data jobs. Each alarm forced a computer restart that re-ran only critical tasks such as steering the descent engine and running the DSKY | https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.1201-pa.html (NASA, Apollo 11 Lunar Surface Journal, MIT engineer Peter Adler notes) | verified |
+| Block II (AGC Block II): 36,864 words of 16-bit fixed memory (about 72 KB ROM / program memory), 2,048 words of erasable memory (about 4 KB RAM), weight 70.1 pounds (about 32 kg), 1.0 MHz clock, core rope fixed memory | https://www.nasa.gov/wp-content/uploads/static/history/computers/Ch2-5.html (NASA, Computers in Spaceflight, Chapter 2) and https://www.nasa.gov/wp-content/uploads/static/history/alsj/a11/a11.1201-pa.html | verified |
+| Margaret Hamilton led the Apollo flight software team at the MIT Instrumentation Laboratory. Minutes before Eagle landed on July 20, 1969, overload alarms fired, and her priority software dropped low-priority tasks while keeping landing guidance running | https://cacm.acm.org/news/in-memoriam-margaret-hamilton-1936-2026/ (CACM, 17 Nov 2026) | verified |
+| Sea of Tranquility as landing site name (NASA SP-350 cites Tranquility Base) | Needs NASA Apollo 11 mission page | needs verification |
+| LM-5 and the label Priority Executive (sources use "executive" and "priority scheduling") | Needs NASA or MIT primary document | needs verification |
+| Hand-woven fixed memory (`HAND-WOVEN COPPER CORE ROPE ROM`) | Needs NASA or MIT source (read sources note core rope was hard to manufacture) | needs verification |
+| DSKY registers & blueprint/HUD labels (`06`, `68`, `64`, `+42800`, `-00075`, `+00124`, `01`, `11`, `17`, `099`, `5081`, `20:17 UTC`, `PGNS`, `DSKY INTERFACE`, `DISPLAY`, `UPLINK ACTY`, `TEMP`, `GIMBAL LOCK`, `STBY`, `PROG`, `RESTART`, `TRACKER`, `COMP ACTY`, `VERB`, `NOUN`, `MEMORY SPEC COMPARISON`, `MODERN SMARTWATCH`, `GIGABYTES`, `WEIGHT`, `DESCENT`, `POWERED DESCENT`, `RADAR LOAD`, `OVERFLOW`, `SYSTEM WARNING`, `COCKPIT ALERT`, `PROGRAM ALARM`, `LUMINARY`, `LANDING RADAR`, `THRUST`, `ATTITUDE STABILIZATION`, `RENDEZVOUS RADAR SPAM`, `DROPPED`, `ACTIVE`, `CONTACT LIGHT`, `MISSION CONTROL`, `RECOVERED`, `PRIORITY`, `CODE`, `ENGINE`, `COMPUTER`, `LANDS`, `SECONDS`, `FUEL`) | DSKY screen, punch-card, and HUD visual decoration props | illustrative prop |
 
-## 03. Pencurian Mona Lisa (`03_mona_lisa_heist.html`)
-| Teks / Klaim | Sumber | Status |
+## 03. The Mona Lisa Heist (`03_mona_lisa_heist.html`)
+| Claim / Screen Text | Source | Status |
 |---|---|---|
-| 21 Agustus 1911, 28 jam, Desember 1913, 2 tahun | Arsip pemberitaan pencurian Louvre 1911 (perlu verifikasi) | perlu verifikasi |
-| Vincenzo Peruggia, Salon Carre, Musee du Louvre, Florence, Italia | Catatan kasus pencurian Mona Lisa (perlu verifikasi) | perlu verifikasi |
-| Jam `07:15`, `11:15`, nomor berkas `200` | Properti visual jam & berkas polisi | properti ilustratif |
+| August 21, 1911 (Aug 21, 1911), 28 hours, December 1913 (Dec 1913), 2 years | 1911 Louvre theft press archives (needs verification) | needs verification |
+| Vincenzo Peruggia, Salon Carre, Musee du Louvre, Louvre, Paris, Florence, Italy, Mona Lisa | Mona Lisa theft case records (needs verification) | needs verification |
+| Clock times `07:15`, `07:30`, `11:15`, case labels, `EMPTY`, `WALL`, `HOOKS`, `SMOCK`, `STAIRS`, `MISSING`, `STOLEN`, `FOUND`, `ARRESTED`, `GALLERY`, `FRAME`, `MUSEUM`, `HOURS`, `PANEL` | Clock, newspaper, and police file visual props | illustrative prop |
 
 ## 04. Blockbuster vs Netflix (`04_blockbuster_netflix.html`)
-| Teks / Klaim | Sumber | Status |
+| Claim / Screen Text | Source | Status |
 |---|---|---|
-| Pada awal 2000 (Early 2000) di Renaissance Tower, Dallas, Texas, Reed Hastings dan Marc Randolph menawarkan Netflix ke Blockbuster seharga $50 juta ($50,000,000, $50M). CEO Blockbuster John Antioco menolak (declined). Saat itu Blockbuster punya hampir 9.000 toko (9,000) | https://www.marketplace.org/story/2020/09/08/ceo-reed-hastings-on-how-netflix-beat-blockbuster (kutipan buku Hastings, No Rules Rules) | terverifikasi |
-| Pada 2000 denda telat Blockbuster hampir $800 juta ($800M), sekitar 16 persen pendapatan | https://www.nbcnews.com/id/wbna39332696 (AP via NBC News, 23 Sep 2010) | terverifikasi |
-| Jumlah toko Blockbuster memuncak di 9.100 (9,100) pada 2004 | https://www.nbcnews.com/id/wbna39332696 (AP via NBC News, 23 Sep 2010) | terverifikasi |
-| Blockbuster masuk perlindungan kebangkrutan Chapter 11 pada Kamis 23 September 2010 (Sep 23, 2010) | https://www.nbcnews.com/id/wbna39332696 (AP via NBC News, 23 Sep 2010) | terverifikasi |
-| Netflix mulai streaming pada 2007 | perlu siaran pers Netflix Januari 2007 | perlu verifikasi |
-| Netflix sudah tiga tahun streaming saat Blockbuster bangkrut (turunan dari baris di atas) | bergantung pada baris di atas | perlu verifikasi |
-| `CONFIDENTIAL`, `ACQUISITION TERM SHEET`, `PROPOSED SALE`, `DATE`, `LOCATION`, `BUYER`, `TARGET COMPANY`, `FORMAT`, `SECTION 1.0`, `VALUATION OFFER`, `MEETING OUTCOME`, `DECLINED`, `NETFLIX ACQUISITION PITCH`, `CH 03`, `SP MODE`, `VHS HI-FI`, `DVD BY MAIL`, `FIRST CLASS MAIL`, `NO LATE FEES`, `STORES`, `ENVELOPE`, `LATE FEE REVENUE`, `BUSINESS MODEL CLASH`, `PEAK STORE COUNT`, `STREAMING LAUNCH`, `ONLINE VIDEO ERA`, `YEAR`, `FILED`, `STARTED`, `MARKET RACE`, `PENDAPATAN BERBALIK`, `BLUE`, `RED`, `REW` | Properti visual dokumen, VCR HUD, grafik, dan UI | properti ilustratif |
+| In early 2000 at Renaissance Tower in Dallas, Texas, Reed Hastings and Marc Randolph offered to sell Netflix to Blockbuster for $50 million ($50,000,000, $50M). Blockbuster CEO John Antioco declined. Blockbuster operated nearly 9,000 stores at the time | https://www.marketplace.org/story/2020/09/08/ceo-reed-hastings-on-how-netflix-beat-blockbuster (Reed Hastings book excerpt, No Rules Rules) | verified |
+| In 2000 Blockbuster collected nearly $800 million ($800M) in late fees, roughly 16 percent of its revenue | https://www.nbcnews.com/id/wbna39332696 (AP via NBC News, 23 Sep 2010) | verified |
+| Blockbuster store count peaked at 9,100 stores in 2004 | https://www.nbcnews.com/id/wbna39332696 (AP via NBC News, 23 Sep 2010) | verified |
+| Blockbuster filed for Chapter 11 bankruptcy protection on Thursday, September 23, 2010 (Sep 23, 2010) | https://www.nbcnews.com/id/wbna39332696 (AP via NBC News, 23 Sep 2010) | verified |
+| Netflix launched streaming in 2007 | Needs January 2007 Netflix press release | needs verification |
+| Netflix had been streaming for three years when Blockbuster filed for bankruptcy (derived from row above) | Depends on row above | needs verification |
+| `CONFIDENTIAL`, `ACQUISITION TERM SHEET`, `PROPOSED SALE`, `DATE`, `LOCATION`, `BUYER`, `TARGET COMPANY`, `FORMAT`, `SECTION 1.0`, `VALUATION OFFER`, `MEETING OUTCOME`, `DECLINED`, `NETFLIX ACQUISITION PITCH`, `CH 03`, `SP MODE`, `VHS HI-FI`, `DVD BY MAIL`, `DVDs`, `10`, `FIRST CLASS MAIL`, `NO LATE FEES`, `STORES`, `ENVELOPE`, `LATE FEE REVENUE`, `BUSINESS MODEL CLASH`, `PEAK STORE COUNT`, `STREAMING LAUNCH`, `ONLINE VIDEO ERA`, `YEAR`, `FILED`, `STARTED`, `MARKET RACE`, `REVENUE REVERSAL`, `BLUE`, `RED`, `REW`, `BANKRUPT`, `CHAPTER`, `OFFER` | Document, VCR HUD, chart, and UI visual props | illustrative prop |
 
 ## 05. Voyager Golden Record (`05_voyager_golden_record.html`)
-| Teks / Klaim | Sumber | Status |
+| Claim / Screen Text | Source | Status |
 |---|---|---|
-| Voyager 1 dan Voyager 2 diluncurkan pada 1977, masing-masing membawa piringan tembaga berlapis emas berdiameter 12 inci (30 cm, dua piringan identik) | https://science.nasa.gov/mission/voyager/voyager-golden-record-overview/ (NASA) dan https://www.loc.gov/item/cosmos000115/ (Library of Congress) | terverifikasi |
-| Isi piringan: 115 gambar (115 images), suara alam (sounds of Earth), musik berdurasi 90 menit (90 minutes of music), dan salam lisan dalam 55 bahasa (55 languages) | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) | terverifikasi |
-| Salam dalam 55 bahasa termasuk bahasa Indonesia | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) dan https://www.un.org/ungifts/golden-record-sounds-earth (PBB) | terverifikasi |
-| Sampul piringan memuat peta posisi Matahari (Sol) relatif terhadap 14 pulsar | https://en.wikipedia.org/wiki/Voyager_Golden_Record (kandidat, perlu sumber primer NASA/JPL) | perlu verifikasi |
-| Voyager 1 mencapai 16,094 miliar mil (16 miliar mil / 16,094,000,000 miles, 25,902 miliar kilometer) atau satu hari cahaya (one light-day) dari Bumi pada 18 November 2026 (Nov 2026) | https://www.nasa.gov/news-release/nasas-voyager-1-makes-history-reaching-one-light-day-from-earth/ (NASA, 19 Nov 2026) | terverifikasi |
-| Kutipan Carl Sagan (verbatim bahasa Inggris): "The spacecraft will be encountered and the record played only if there are advanced spacefaring civilizations in interstellar space. But the launching of this bottle into the cosmic ocean says something very hopeful about life on this planet." | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) | terverifikasi |
-| `VOYAGER`, `GOLDEN PHONOGRAPH RECORD`, `NASA`, `JPL`, `SIDE A`, `GROOVE 01-03`, `VOICES OF EARTH`, `MUSIC OF EARTH`, `GOLDEN ARCHIVE`, `BACH`, `MOZART`, `CHUCK BERRY`, `INSIDE THE ETCHED GROOVES`, `GALACTIC PULSARS`, `BINARY MAP`, `PULSAR MAP`, `PALE BLUE DOT`, `EARTH`, `INTERSTELLAR SPACE`, `MILES`, `LIGHT`, `STILL SAILING` | Properti visual piringan, telemetri, dan label arsip | properti ilustratif |
+| Voyager 1 and Voyager 2 launched in 1977, each carrying a 12-inch (30 cm) gold-plated copper phonograph record (two identical discs) | https://science.nasa.gov/mission/voyager/voyager-golden-record-overview/ (NASA) and https://www.loc.gov/item/cosmos000115/ (Library of Congress) | verified |
+| Record contents: 115 images, sounds of Earth, 90 minutes of music, and spoken greetings in 55 languages | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) | verified |
+| Greetings in 55 languages include Indonesian | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) and https://www.un.org/ungifts/golden-record-sounds-earth (United Nations) | verified |
+| The record cover carries a map showing the Sun's (Sol) position relative to 14 pulsars | https://en.wikipedia.org/wiki/Voyager_Golden_Record (candidate; needs primary NASA/JPL source) | needs verification |
+| Voyager 1 reached 16.094 billion miles (16 billion miles / 16,094,000,000 miles, 25.902 billion kilometers) or one light-day from Earth on November 18, 2026 (Nov 2026) | https://www.nasa.gov/news-release/nasas-voyager-1-makes-history-reaching-one-light-day-from-earth/ (NASA, 19 Nov 2026) | verified |
+| Carl Sagan quote (verbatim English): "The spacecraft will be encountered and the record played only if there are advanced spacefaring civilizations in interstellar space. But the launching of this bottle into the cosmic ocean says something very hopeful about life on this planet." | https://science.nasa.gov/mission/voyager/golden-record-contents/ (NASA) | verified |
+| `VOYAGER`, `GOLDEN PHONOGRAPH RECORD`, `NASA`, `JPL`, `SIDE A`, `GROOVE 01-03`, `VOICES OF EARTH`, `MUSIC OF EARTH`, `GOLDEN ARCHIVE`, `BACH`, `MOZART`, `CHUCK BERRY`, `INSIDE THE ETCHED GROOVES`, `GALACTIC PULSARS`, `BINARY MAP`, `PULSAR MAP`, `PALE BLUE DOT`, `EARTH`, `INTERSTELLAR SPACE`, `MILES`, `LIGHT`, `STILL SAILING`, `GOLDEN`, `RECORD`, `COPPER`, `HOURS` | Record, telemetry, and archive label visual props | illustrative prop |
 
-## Catatan Audit Tersisa (bukan bagian demo mana pun)
-Bagian ini sengaja berjudul tanpa nomor supaya checker tidak mencocokkannya ke demo. Semua 13 koreksi untuk Demo 02, 04, dan 05 telah diterapkan pada v11. Berikut item audit yang masih perlu sumber primer dan/atau perbaikan sebelum `--final` pada Demo 01 dan 03:
+## Remaining Audit Notes (not scoped to any demo)
+This section is intentionally unnumbered so `check_script.py` never matches it to a demo. All 13 corrections for Demos 02, 04, and 05 were applied in v11. Remaining audit items before `--final` on Demos 01 and 03:
 
-- **Audit Demo 01 (`01_tulip_mania.html`) — belum diverifikasi sumber primer:**
-  - Perlu sumber sejarah ekonomi primer/akademik (mis. Anne Goldgar *Tulipmania*, Peter Garber *Famous First Bubbles*, atau arsip kota Haarlem/Amsterdam) untuk angka puncak `5.200 gulden` (*Semper Augustus* di Amsterdam, Feb 1637), tanggal lelang `3 Februari 1637` di Haarlem tanpa penawar, penurunan `12 minggu` ke `50 gulden` (`-99%`), serta pembekuan kontrak oleh pengadilan Belanda pada `Mei 1637`.
-  - Perlu verifikasi atau penandaan ilustratif pada tangga perbandingan barter Adegan 0 (`1 cart of grain`, `4 oxen`, `1 Amsterdam canal house`) yang sering berasal dari pamflet satir 1637, bukan transaksi tercatat tunggal.
-- **Audit Demo 03 (`03_mona_lisa_heist.html`) — belum diverifikasi sumber primer + temuan koreksi awal:**
-  - **Koreksi faktual material lukisan:** Narasi Adegan 2 menyebut `"keluar membawa kanvasnya"`, padahal *Mona Lisa* dilukis di atas **panel kayu poplar**, bukan kanvas. Ganti `"kanvasnya"` ke `"panel lukisannya"` atau `"lukisannya"` saat mengaudit Demo 03.
-  - **Label arsip sintetis di berkas polisi:** Adegan 3 menampilkan `DOSSIER N° 1911-409`, `PRINT #04-A`, dan kutipan berkas `"Suspect fitted the glass case in 1910; knew all 4 wall hooks."` — hapus nomor berkas/kutipan rekaan tersebut atau ganti dengan label netral sesuai aturan Fact Ledger.
-  - Perlu sumber arsip primer (arsip Musée du Louvre, koran Paris Agustus 1911, berkas persidangan Florence Desember 1913) untuk tanggal `21 Agustus 1911`, jeda `28 jam`, jam keluar `07:30 AM`, detail persembunyian semalam di lemari tangga, pemasangan kotak kaca `1910`, dan penangkapan Vincenzo Peruggia di Florence pada `Desember 1913`.
+- **Demo 01 Audit (`01_tulip_mania.html`) — primary sources still needed:**
+  - Needs primary/academic economic history sources (e.g., Anne Goldgar *Tulipmania*, Peter Garber *Famous First Bubbles*, or Haarlem/Amsterdam municipal archives) for the `5,200 gulden` peak (*Semper Augustus* in Amsterdam, Feb 1637), the `February 3, 1637` Haarlem auction with no bidders, the `12-week` fall to `50 gulden` (`-99%`), and the `May 1637` Dutch court contract suspension.
+  - Needs verification or illustrative marking for Scene 0's barter ladder (`1 cart of grain`, `4 oxen`, `1 Amsterdam canal house`), which frequently traces to 1637 satirical pamphlets rather than a single recorded sale.
+- **Demo 03 Audit (`03_mona_lisa_heist.html`) — primary sources still needed:**
+  - Material fact fix applied during English localization: *Mona Lisa* was painted on a **poplar wood panel**, not canvas (Scene 2 uses "painting" / "panel", not "canvas").
+  - Needs removal or neutral replacement of synthetic dossier numbers (`DOSSIER N° 1911-409`, `PRINT #04-A`, and fabricated dossier quote) and primary archival sources (Musée du Louvre archives, August 1911 Paris press, December 1913 Florence trial records) for `August 21, 1911`, `28 hours`, `07:30 AM`, overnight stairwell closet, `1910` glass case fitting, and Vincenzo Peruggia's arrest in Florence in `December 1913`.

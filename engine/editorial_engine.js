@@ -632,9 +632,29 @@ function mountEditorialPreview(config) {
   };
 
   const exportMode = detectExportMode(config);
+
+  // Audio-first timing.json override (injected by render.mjs --timing or config.timing)
+  const timingSpec = config.timing || global.__EDITORIAL_TIMING__ || null;
+  if (timingSpec && Array.isArray(timingSpec.scenes) && timingSpec.scenes.length > 0) {
+    const byId = new Map(timingSpec.scenes.map(ts => [Number(ts.id), ts]));
+    let cursor = 0;
+    scenes.forEach(sc => {
+      const ts = byId.get(Number(sc.id));
+      if (ts && Number(ts.dur) > 0) {
+        sc.start = Number.isFinite(Number(ts.start)) ? Number(ts.start) : cursor;
+        sc.dur = Number(ts.dur);
+        if (Array.isArray(ts.words)) sc.words = ts.words;
+        if (ts.anchorWord) sc.anchorWord = ts.anchorWord;
+      } else {
+        sc.start = cursor;
+      }
+      cursor = sc.start + sc.dur;
+    });
+  }
+
   const totalDur = scenes.reduce((s, sc) => s + sc.dur, 0);
 
-  document.title = `${title} — Editorial Motion v11`;
+  document.title = `${title} — Editorial Motion v12`;
 
   if (exportMode) {
     document.documentElement.style.cssText = 'margin:0;padding:0;background:#000;overflow:hidden;';
@@ -661,14 +681,14 @@ function mountEditorialPreview(config) {
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <span class="badge">${presetBadge}</span>
-        <a href="index.html" style="color:#94A3B8;font-size:12px;text-decoration:none;font-weight:700;white-space:nowrap;">← Semua 5 Demo</a>
+        <a href="index.html" style="color:#94A3B8;font-size:12px;text-decoration:none;font-weight:700;white-space:nowrap;">← All 5 Demos</a>
       </div>
       <h1>${title}</h1>
       ${moodLabel ? `<div style="font-size:11px;font-weight:700;color:#7DD3FC;letter-spacing:0.04em;margin-top:-6px;">${moodLabel}</div>` : ''}
       <p class="sub">${summary}</p>
       <div class="cam-readout"><span id="camModeTxt">CAM</span><span id="camValTxt">Z:1.00×</span></div>
       <div id="narrationBox" style="display:none;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.22);border-left:3px solid #FACC15;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;color:#E2E8F0;">
-        <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#FDE047;margin-bottom:4px;text-transform:uppercase;">Naskah Narasi (Voiceover — Humanized)</div>
+        <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:#FDE047;margin-bottom:4px;text-transform:uppercase;">Narration Script (Voiceover — Humanized)</div>
         <div id="narrationTxt"></div>
       </div>
       <div class="controls">
@@ -680,11 +700,11 @@ function mountEditorialPreview(config) {
         <input id="scrub" type="range" min="0" max="${totalDur}" step="0.02" value="0" />
         <div class="time-row"><span id="timeTxt">00:00.00 / ${formatTime(totalDur)}</span><span id="shotTxt">SCENE 1 / ${scenes.length}</span></div>
       </div>
-      <div class="section-label">Pilih Backsound Dokumenter (Owner Gate)</div>
+      <div class="section-label">Select Documentary Backsound (Owner Gate)</div>
       <div class="bgm-list">
         ${bgmOptionsHtml}
       </div>
-      <div class="section-label">Loncat ke Adegan (${scenes.length} Scene Unik)</div>
+      <div class="section-label">Jump to Scene (${scenes.length} Unique Scenes)</div>
       <div class="shots" id="shotsGrid"></div>
     </div>
   </div>

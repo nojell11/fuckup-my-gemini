@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="stylesheet" href="preview.css" /></head><body>
 <script src="editorial_engine.js"></script>
 <script>
@@ -17,35 +17,40 @@ const SCENES = [
     name: '01 Price Ladder (K28 Scroll)',
     camLabel: 'K28 Vertical Scroll Tracking',
     trans: null, sfx: 'paper',
-    narration: 'Kenapa satu umbi bunga pernah lebih mahal dari rumah?'
+    narration: 'Why did one tulip bulb sell for more than a house?',
+    narration_spoken: 'Why did one tulip bulb sell for more than a house?'
   },
   {
     id: 1, start: 4.2, dur: 4.3,
     name: '02 1637 Mania Peak (K21)',
     camLabel: 'K21 Crash Zoom + K05 Drift',
     trans: 'T20_paperTear', sfx: 'paper',
-    narration: 'Februari 1637, Semper Augustus ditawar 5.200 gulden di Amsterdam.'
+    narration: 'In February 1637, a Semper Augustus fetched 5,200 gulden in Amsterdam.',
+    narration_spoken: 'In February sixteen thirty-seven, a Semper Augustus fetched five thousand two hundred guilders in Amsterdam.'
   },
   {
     id: 2, start: 8.5, dur: 4.3,
     name: '03 Feb 3 Freeze (K07+K25)',
     camLabel: 'K07 Camera Roll (-6°) + K25 Impact Shake',
     trans: 'T03_smashCut', transDur: 0.14, sfx: 'boom',
-    narration: 'Tiga Februari di Haarlem, lelang dibuka tanpa satu penawar.'
+    narration: 'On February 3 in Haarlem, a bulb auction opened without bidders.',
+    narration_spoken: 'On February third in Haarlem, a bulb auction opened without bidders.'
   },
   {
     id: 3, start: 12.8, dur: 4.7,
     name: '04 Freefall -99% (K04)',
     camLabel: 'K04 Tilt Down (Crash Chart)',
     trans: 'T13_dipToWhite', sfx: 'whoosh',
-    narration: 'Dua belas minggu kemudian, harganya jatuh ke 50 gulden.'
+    narration: 'Twelve weeks later, tulip prices dropped 99 percent down to 50 gulden.',
+    narration_spoken: 'Twelve weeks later, tulip prices dropped ninety-nine percent down to fifty guilders.'
   },
   {
     id: 4, start: 17.5, dur: 4.5,
-    name: '05 Mei 1637 (K02+K07)',
+    name: '05 May 1637 (K02+K07)',
     camLabel: 'K02 Pull Out + K07 Roll Recovery 0°',
     trans: 'T01_hardCut', transDur: 0, sfx: 'pop',
-    narration: 'Pengadilan Belanda membekukan kontrak lama. Pasar bunga itu bubar.'
+    narration: 'In May 1637, Dutch courts froze unpaid contracts. The market collapsed.',
+    narration_spoken: 'In May sixteen thirty-seven, Dutch courts froze unpaid contracts. The market collapsed.'
   }
 ];
 
@@ -281,10 +286,10 @@ function drawGavel(ctx, x, y, slamAngle, hitFlash) {
 }
 
 mountEditorialPreview({
-  title: '01. Tulip Mania (1637): Gelembung Finansial Pertama',
+  title: '01. Tulip Mania (1637): The First Financial Bubble',
   presetBadge: 'FINANCE • CRISIS TIMELINE',
-  moodLabel: 'SUASANA: KEKACAUAN & KRISIS • K28 / K21 / K07 / K25 / K04 • T20 / T03 / T13 / T01',
-  summary: 'Kisah gelembung tulip Belanda 1637, dari satu umbi seharga 5.200 gulden di Amsterdam sampai lelang Haarlem yang tak lagi ditawar.',
+  moodLabel: 'MOOD: CHAOS & CRISIS • K28 / K21 / K07 / K25 / K04 • T20 / T03 / T13 / T01',
+  summary: 'The 1637 Dutch tulip bubble, from a single bulb quoted at 5,200 gulden in Amsterdam to the Haarlem auction where bidding stopped.',
   scenes: SCENES,
   defaultBgm: 'assets/bgm_1_dramatic.mp3',
   lightScenes: [0, 3],
@@ -354,17 +359,17 @@ mountEditorialPreview({
         ctx.fillStyle = '#0F172A';
         ctx.font = '900 32px "Segoe UI", Impact, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText('BUKU BESAR HARGA • AMSTERDAM 1636–1637', 200, 2905);
+        ctx.fillText('PRICE LEDGER • AMSTERDAM 1636–1637', 200, 2905);
         ctx.fillStyle = '#B91C1C';
         ctx.font = 'italic 700 28px Georgia, serif';
-        ctx.fillText('Skala nilai tukar 1 umbi tulip langka', 200, 2948);
+        ctx.fillText('Trade scale for 1 rare tulip bulb', 200, 2948);
         ctx.restore();
 
         const rungs = [
-          { y: 2600, tag: 'BASELINE • 1634',    title: '1 SMALL BULB',            price: '15 GULDEN',    sub: 'Umbi tulip biasa di pasar kebun', icon: drawBulbIcon,       accent: '#334155', revealT: 0.00 },
-          { y: 2060, tag: 'STAPLE GOODS',       title: '1 CART OF GRAIN',         price: '450 GULDEN',   sub: '2 karung gandum & gerobak kayu',  icon: drawGrainCartIcon,  accent: '#B45309', revealT: 0.72 },
-          { y: 1520, tag: 'FARM LIVESTOCK',     title: '4 FAT OXEN',              price: '1.200 GULDEN', sub: 'Empat ekor lembu ternak dewasa',  icon: drawOxenIcon,       accent: '#9A3412', revealT: 1.56 },
-          { y: 980,  tag: 'HERENGRACHT ESTATE', title: '1 AMSTERDAM CANAL HOUSE', price: '3.500 GULDEN', sub: 'Rumah bata di tepi kanal',        icon: drawCanalHouseIcon, accent: '#991B1B', revealT: 2.38 }
+          { y: 2600, tag: 'BASELINE • 1634',    title: '1 SMALL BULB',            price: '15 GULDEN',    sub: 'Common garden tulip bulb', icon: drawBulbIcon,       accent: '#334155', revealT: 0.00 },
+          { y: 2060, tag: 'STAPLE GOODS',       title: '1 CART OF GRAIN',         price: '450 GULDEN',   sub: '2 grain sacks and wood cart',  icon: drawGrainCartIcon,  accent: '#B45309', revealT: 0.72 },
+          { y: 1520, tag: 'FARM LIVESTOCK',     title: '4 FAT OXEN',              price: '1,200 GULDEN', sub: 'Four full-grown farm oxen',  icon: drawOxenIcon,       accent: '#9A3412', revealT: 1.56 },
+          { y: 980,  tag: 'HERENGRACHT ESTATE', title: '1 AMSTERDAM CANAL HOUSE', price: '3,500 GULDEN', sub: 'Brick house along the canal',        icon: drawCanalHouseIcon, accent: '#991B1B', revealT: 2.38 }
         ];
 
         rungs.forEach((r, idx) => {
@@ -478,7 +483,7 @@ mountEditorialPreview({
 
         ctx.fillStyle = '#FDE047';
         ctx.font = 'italic 700 32px Georgia, serif';
-        ctx.fillText('1 bunga > 1 rumah', 588, 122);
+        ctx.fillText('1 flower > 1 house', 588, 122);
         ctx.fillText('kanal Amsterdam.', 588, 162);
 
         ctx.restore();
@@ -557,7 +562,7 @@ mountEditorialPreview({
 
       // Framed strictly inside 1.58x safe zone (x:240..840, y:430..1460)
       withCam(ctx, cam, 1.00, () => {
-        drawTapeReveal(ctx, 'SEMPER AUGUSTUS • PUNCAK 1637', W / 2, 515, (ltRaw - 0.15) / 0.45, '#FACC15', '#111111', -0.012, 24);
+        drawTapeReveal(ctx, 'SEMPER AUGUSTUS • 1637 PEAK', W / 2, 515, (ltRaw - 0.15) / 0.45, '#FACC15', '#111111', -0.012, 24);
 
         if (imgReady(IMG.tulip)) {
           ctx.save();
@@ -582,7 +587,7 @@ mountEditorialPreview({
 
         drawSerifPunch(
           ctx,
-          [['Satu umbi tulip,', '#F8FAFC'], ['lebih mahal dari rumah kanal.', '#FDE047']],
+          [['One tulip bulb,', '#F8FAFC'], ['cost more than a canal house.', '#FDE047']],
           W / 2,
           1348,
           (ltRaw - 1.15) / 0.95,
@@ -643,7 +648,7 @@ mountEditorialPreview({
         ctx.fillStyle = '#FACC15';
         ctx.font = '800 25px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('HAARLEM TAVERN AUCTION • 3 FEBRUARI 1637', W / 2, 418);
+        ctx.fillText('HAARLEM TAVERN AUCTION • FEB 3, 1637', W / 2, 418);
 
         ctx.strokeStyle = 'rgba(248, 250, 252, 0.28)';
         ctx.lineWidth = 3;
@@ -653,9 +658,9 @@ mountEditorialPreview({
         ctx.fillStyle = 'rgba(226, 232, 240, 0.58)';
         ctx.font = '700 22px monospace';
         ctx.fillText('LOT', 196, 490);
-        ctx.fillText('VARIETAS TULIP', 286, 490);
+        ctx.fillText('TULIP VARIETY', 286, 490);
         ctx.textAlign = 'right';
-        ctx.fillText('PENAWARAN', 884, 490);
+        ctx.fillText('BID', 884, 490);
 
         const rows = [
           { lot: '#14', name: 'VICEROY BULB',       bid: '3.200 fl.', y: 565, sold: true  },
@@ -682,11 +687,11 @@ mountEditorialPreview({
           const blink = Math.floor(time * 6) % 2 === 0;
           ctx.fillStyle = blink ? '#FDE047' : 'rgba(253, 224, 71, 0.45)';
           ctx.font = '800 34px "Segoe UI", Impact, sans-serif';
-          ctx.fillText('MENUNGGU PENAWAR PERTAMA...', W / 2, 875);
+          ctx.fillText('WAITING FOR FIRST BID...', W / 2, 875);
         } else {
           ctx.fillStyle = 'rgba(226, 232, 240, 0.84)';
           ctx.font = 'italic 700 26px Georgia, serif';
-          ctx.fillText('3 Februari 1637. Tak satu pun tangan terangkat.', W / 2, 1068);
+          ctx.fillText('Feb 3, 1637. Not one hand rose.', W / 2, 1068);
         }
 
         drawInkStamp(
@@ -699,7 +704,7 @@ mountEditorialPreview({
           { color: '#EF4444', bg: 'rgba(18, 12, 14, 0.92)', rot: 0.055, size: 90, padX: 36, padY: 22, subSize: 24 }
         );
 
-        drawTapeReveal(ctx, 'LELANG HAARLEM DITUTUP • PANIK DIMULAI', W / 2, 1162, (ltRaw - secondHitT) / 0.42, '#DC2626', '#FFFFFF', -0.018, 25);
+        drawTapeReveal(ctx, 'HAARLEM AUCTION FROZE • PANIC BEGAN', W / 2, 1162, (ltRaw - secondHitT) / 0.42, '#DC2626', '#FFFFFF', -0.018, 25);
 
         let gavelAngle = -0.58;
         if (ltRaw < gavelHitT - 0.16) {
@@ -759,11 +764,11 @@ mountEditorialPreview({
         ctx.beginPath(); ctx.moveTo(150, 220); ctx.lineTo(150, 2760); ctx.lineTo(990, 2760); ctx.stroke();
 
         const tiers = [
-          { y: 360,  val: '5.200 fl.', note: '3 FEB • PUNCAK MANIA',    col: '#B91C1C' },
+          { y: 360,  val: '5.200 fl.', note: '3 FEB • PEAK MANIA',    col: '#B91C1C' },
           { y: 880,  val: '3.000 fl.', note: 'KONTRAK BERJANGKA MACET', col: '#475569' },
           { y: 1400, val: '1.500 fl.', note: 'AKSI JUAL PANIK MASSAL',  col: '#475569' },
-          { y: 1920, val: '400 fl.',   note: 'DEKRIT PARLEMEN BELANDA', col: '#475569' },
-          { y: 2480, val: '50 fl.',    note: 'MEI 1637 • LANTAI HARGA', col: '#DC2626' }
+          { y: 1920, val: '400 fl.',   note: 'DUTCH PARLIAMENT DECREE', col: '#475569' },
+          { y: 2480, val: '50 fl.',    note: 'MAY 1637 • PRICE FLOOR', col: '#DC2626' }
         ];
         tiers.forEach(tr => {
           ctx.strokeStyle = tr.y === 2480 || tr.y === 360 ? 'rgba(220, 38, 38, 0.35)' : 'rgba(30, 41, 59, 0.18)';
@@ -885,7 +890,7 @@ mountEditorialPreview({
         ctx.restore();
 
         const floorU = clamp01((ltRaw - 3.25) / 0.45);
-        drawTapeReveal(ctx, '-99% DALAM 12 MINGGU', W / 2 + 20, 2635, floorU, '#DC2626', '#FFFFFF', -0.012, 52);
+        drawTapeReveal(ctx, '-99% IN 12 WEEKS', W / 2 + 20, 2635, floorU, '#DC2626', '#FFFFFF', -0.012, 52);
         drawSerifPunch(
           ctx,
           [['Dari 5.200 gulden,', '#0F172A'], ['jatuh ke 50 gulden.', '#B91C1C']],
@@ -928,7 +933,7 @@ mountEditorialPreview({
       });
 
       withCam(ctx, cam, 1.00, () => {
-        drawTapeReveal(ctx, 'AMSTERDAM • MEI 1637', W / 2, 275, (ltRaw - 0.60) / 0.55, '#1C1917', '#FDE047', 0, 28);
+        drawTapeReveal(ctx, 'AMSTERDAM • MAY 1637', W / 2, 275, (ltRaw - 0.60) / 0.55, '#1C1917', '#FDE047', 0, 28);
 
         if (imgReady(IMG.tulip)) {
           const wiltFade = easeInOut(clamp01((ltRaw - 1.15) / 2.2));
@@ -949,7 +954,7 @@ mountEditorialPreview({
 
         drawSerifPunch(
           ctx,
-          [['Kontraknya batal.', '#F8FAFC'], ['Hakim menolak menagihnya.', '#FACC15']],
+          [['Contracts voided.', '#F8FAFC'], ['Courts refused to enforce them.', '#FACC15']],
           W / 2,
           1430,
           (ltRaw - 1.05) / 1.15,
@@ -969,7 +974,7 @@ mountEditorialPreview({
           ctx.fillStyle = '#CBD5E1';
           ctx.font = '700 24px "Segoe UI", sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('DEKRIT PENGADILAN BELANDA • 1637', W / 2, 1636);
+          ctx.fillText('DUTCH COURT DECREE • 1637', W / 2, 1636);
           ctx.restore();
         }
       });
