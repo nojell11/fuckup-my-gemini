@@ -30,6 +30,7 @@ Options:
   --stills               Capture 1 PNG per scene midpoint into work-dir and exit 0
   --max-seconds <num>    Limit render duration for fast smoke tests (default: 0 = full)
   --resume               Render per-scene segments (seg_00.mp4..) and skip valid existing ones
+  --timing <file.json>   Optional audio-first timing.json from align_tts.py (overrides scene start/dur)
   --vo <audio>           Optional voiceover file (.wav / .mp3)
   --bgm-duck-db <num>    BGM gain in dB when --vo is provided (default: -16)
   --help                 Show this help text
@@ -47,6 +48,7 @@ function parseArgs(argv) {
     stills: false,
     maxSeconds: 0,
     resume: false,
+    timing: null,
     vo: null,
     bgmDuckDb: -16,
     help: false
@@ -85,6 +87,7 @@ function parseArgs(argv) {
       case '--work-dir': opts.workDir = val; break;
       case '--fps': opts.fps = Number(val); break;
       case '--max-seconds': opts.maxSeconds = Number(val); break;
+      case '--timing': opts.timing = val; break;
       case '--vo': opts.vo = val; break;
       case '--bgm-duck-db': opts.bgmDuckDb = Number(val); break;
       default:
@@ -675,12 +678,25 @@ async function main() {
     demoStem
   });
 
-  // Invalidate stale --resume segments automatically when demo HTML, engine, renderer, fps, or maxSeconds change
+  let timingData = null;
+  let timingRaw = '';
+  if (opts.timing) {
+    const timingAbs = path.resolve(opts.timing);
+    if (!fs.existsSync(timingAbs)) {
+      throw new Error(`Timing file not found: ${timingAbs}`);
+    }
+    timingRaw = fs.readFileSync(timingAbs, 'utf8');
+    timingData = JSON.parse(timingRaw);
+    console.log(`[INFO] Loaded audio-first timing.json: ${timingAbs} (total_dur=${timingData.total_dur}s)`);
+  }
+
+  // Invalidate stale --resume segments automatically when demo HTML, engine, renderer, timing, fps, or maxSeconds change
   const fpHash = crypto
     .createHash('sha256')
     .update(fs.readFileSync(demoAbs))
     .update(fs.readFileSync(path.join(engineDirAbs, 'editorial_engine.js')))
     .update(fs.readFileSync(__filename))
+    .update(timingRaw)
     .update(`fps=${opts.fps}|max=${opts.maxSeconds}`)
     .digest('hex');
   const fpFile = path.join(workDir, '.render_fingerprint.json');
@@ -728,10 +744,13 @@ async function main() {
     });
     const page = await context.newPage();
 
-    // Belt-and-suspenders export mode flag before any page script executes
-    await page.addInitScript(() => {
+    // Belt-and-suspenders export mode flag + optional audio-first timing.json before any page script executes
+    await page.addInitScript((timingPayload) => {
       window.__EDITORIAL_EXPORT__ = true;
-    });
+      if (timingPayload) {
+        window.__EDITORIAL_TIMING__ = timingPayload;
+      }
+    }, timingData);
 
     page.on('console', (msg) => {
       const type = msg.type();
