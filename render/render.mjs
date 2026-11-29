@@ -34,8 +34,8 @@ Options:
   --timing <file.json>   Optional audio-first timing.json from align_tts.py (overrides scene start/dur)
   --vo <audio>           Optional voiceover file (.wav / .mp3)
   --vo-lufs <num>        Target integrated loudness for VO stem in LUFS (default: -16)
-  --bgm-below-vo-lu <n>  Target BGM loudness in LU below VO when --vo is set (default: 18)
-  --sfx-below-vo-db <n>  Target SFX true peak in dB below VO peak (default: 9; boom capped below VO peak)
+  --bgm-below-vo-lu <n>  Target BGM loudness in LU below VO when --vo is set (default: 24)
+  --sfx-below-vo-db <n>  Target SFX true peak in dB below VO peak (default: 15; boom capped in TP & LUFS)
   --target-lufs <num>    Target integrated loudness for final 2-pass loudnorm master (default: -14)
   --true-peak <num>      Maximum true peak for final master in dBTP (default: -1.5)
   --bgm-duck-db <num>    Legacy alias (ignored when target-based --bgm-below-vo-lu is active)
@@ -58,8 +58,8 @@ function parseArgs(argv) {
     timing: null,
     vo: null,
     voLufs: -16,
-    bgmBelowVoLu: 18,
-    sfxBelowVoDb: 9,
+    bgmBelowVoLu: 24,
+    sfxBelowVoDb: 15,
     targetLufs: -14,
     truePeak: -1.5,
     bgmDuckDb: -16,
@@ -751,8 +751,8 @@ function mixAudioAndFinalize({
   workDir,
   voPath,
   voLufs = -16,
-  bgmBelowVoLu = 18,
-  sfxBelowVoDb = 9,
+  bgmBelowVoLu = 24,
+  sfxBelowVoDb = 15,
   targetLufs = -14,
   truePeak = -1.5
 }) {
@@ -765,15 +765,19 @@ function mixAudioAndFinalize({
   const fadeDur = Math.min(0.40, Math.max(0.08, effectiveDur * 0.12));
   const fadeStart = Math.max(0, effectiveDur - fadeDur).toFixed(3);
 
+  const voMaxTp = -4.0;
+  const boomBelowVoDb = Math.max(4.0, sfxBelowVoDb - 3.0);
   const report = {
-    version: '12.1',
+    version: '12.2',
     effective_dur_s: round2(effectiveDur),
     targets: {
       vo_lufs: voLufs,
-      vo_max_tp_dbtp: -3.0,
+      vo_max_tp_dbtp: voMaxTp,
       bgm_below_vo_lu: bgmBelowVoLu,
       sfx_below_vo_db: sfxBelowVoDb,
-      boom_below_vo_db: Math.max(2.0, sfxBelowVoDb - 4.0),
+      boom_below_vo_db: boomBelowVoDb,
+      boom_min_below_vo_lu: 10.0,
+      sfx_min_below_vo_lu: 12.0,
       final_target_lufs: targetLufs,
       final_max_tp_dbtp: truePeak
     },
@@ -789,13 +793,14 @@ function mixAudioAndFinalize({
     },
     relative_to_vo: {
       bgm_vs_vo_lu: null,
-      sfx_peak_vs_vo_peak_db: {}
+      sfx_peak_vs_vo_peak_db: {},
+      sfx_lufs_vs_vo_lufs_lu: {}
     },
     final_mix: null,
     target_check: null
   };
 
-  // 1. Measure & Normalize VO Stem (-16 LUFS, TP <= -3.0 dBTP via 2-pass loudnorm)
+  // 1. Measure & Normalize VO Stem (-16 LUFS, TP <= -4.0 dBTP via 2-pass loudnorm so final master stays linear)
   let hasVo = false;
   let voNormPath = null;
   let voNormMeas = null;
@@ -818,7 +823,7 @@ function mixAudioAndFinalize({
       voNormPath = path.join(audioTmp, 'vo_norm.wav');
       const voLn = loudnormTwoPass(voRawTrim, voNormPath, {
         targetI: voLufs,
-        targetTp: -3.0,
+        targetTp: voMaxTp,
         targetLra: 11
       });
       voNormMeas = measureEbur128(voNormPath);
@@ -826,13 +831,13 @@ function mixAudioAndFinalize({
         ...voNormMeas,
         linear: voLn.linear
       };
-      console.log(`[AUDIO NORM]    VO -> ${voNormMeas.integrated_lufs} LUFS, TP ${voNormMeas.true_peak_dbtp} dBTP (target ${voLufs} LUFS, max -3.0 dBTP)`);
+      console.log(`[AUDIO NORM]    VO -> ${voNormMeas.integrated_lufs} LUFS, TP ${voNormMeas.true_peak_dbtp} dBTP (target ${voLufs} LUFS, max ${voMaxTp} dBTP)`);
     } else {
       console.warn(`[WARN] Voiceover file not found, skipping --vo: ${absVo}`);
     }
   }
 
-  // 2. Measure & Target-Gain BGM Stem (-18 LU below VO + sidechain ducking when VO speaks)
+  // 2. Measure & Target-Gain BGM Stem (--bgm-below-vo-lu below VO + sidechain ducking when VO speaks)
   const bgmResolved = resolveAudioFile(meta.defaultBgm, assetsAbs, stageDir);
   let hasBgm = false;
   let bgmFinalPath = null;
@@ -854,8 +859,8 @@ function mixAudioAndFinalize({
     bgmFinalPath = path.join(audioTmp, 'bgm_final.wav');
     if (hasVo && Number.isFinite(voNormMeas.integrated_lufs) && Number.isFinite(bgmRawMeas.integrated_lufs)) {
       const targetBgmLufs = voNormMeas.integrated_lufs - bgmBelowVoLu;
-      // Initial pre-duck gain with +2.0 dB compensation for average sidechain ducking
-      const preGainDb = Math.max(-45, Math.min(12, (targetBgmLufs + 2.0) - bgmRawMeas.integrated_lufs));
+      // Initial pre-duck gain with +2.5 dB compensation for sidechain ducking during speech
+      const preGainDb = Math.max(-50, Math.min(12, (targetBgmLufs + 2.5) - bgmRawMeas.integrated_lufs));
       const bgmDuckedPath = path.join(audioTmp, 'bgm_ducked.wav');
       runFfmpegChecked([
         '-y', '-hide_banner', '-loglevel', 'error',
@@ -863,7 +868,7 @@ function mixAudioAndFinalize({
         '-i', voNormPath,
         '-filter_complex',
         `[0:a]volume=${preGainDb.toFixed(2)}dB[bgm_pre];` +
-        `[bgm_pre][1:a]sidechaincompress=threshold=0.025:ratio=3.5:attack=25:release=380:makeup=1,` +
+        `[bgm_pre][1:a]sidechaincompress=threshold=0.015:ratio=4.5:attack=20:release=450:makeup=1,` +
         `atrim=0:${durStr},afade=t=out:st=${fadeStart}:d=${fadeDur.toFixed(3)}[bgm_out]`,
         '-map', '[bgm_out]',
         '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
@@ -872,7 +877,7 @@ function mixAudioAndFinalize({
 
       const duckedMeas = measureEbur128(bgmDuckedPath);
       const trimDb = Number.isFinite(duckedMeas.integrated_lufs)
-        ? Math.max(-18, Math.min(12, targetBgmLufs - duckedMeas.integrated_lufs))
+        ? Math.max(-24, Math.min(12, targetBgmLufs - duckedMeas.integrated_lufs))
         : 0;
       if (Math.abs(trimDb) > 0.25) {
         runFfmpegChecked([
@@ -911,14 +916,15 @@ function mixAudioAndFinalize({
     console.warn(`[WARN] Missing BGM audio file: ${meta.defaultBgm}`);
   }
 
-  // 3. Measure ALL SFX stems (whoosh, paper, pop, boom) & normalize relative to VO True Peak
+  // 3. Measure ALL SFX stems (whoosh, paper, pop, boom) & normalize relative to BOTH VO True Peak & VO LUFS
   const sfxMap = meta.sfxMap || {
     whoosh: 'assets/sfx_whoosh.mp3',
     paper: 'assets/sfx_paper.mp3',
     pop: 'assets/sfx_pop.mp3',
     boom: 'assets/sfx_boom.mp3'
   };
-  const voRefPeak = hasVo && Number.isFinite(voNormMeas.true_peak_dbtp) ? voNormMeas.true_peak_dbtp : -3.0;
+  const voRefPeak = hasVo && Number.isFinite(voNormMeas.true_peak_dbtp) ? voNormMeas.true_peak_dbtp : voMaxTp;
+  const voRefLufs = hasVo && Number.isFinite(voNormMeas.integrated_lufs) ? voNormMeas.integrated_lufs : voLufs;
   const normalizedSfxByKind = new Map();
 
   // Measure every known SFX in sfxMap (plus any custom scene SFX) so mix_report.json has full visibility
@@ -936,14 +942,22 @@ function mixAudioAndFinalize({
     report.raw_stems.sfx[kind] = { file: path.basename(resolved), ...rawMeas };
     console.log(`[AUDIO MEASURE] Raw SFX '${kind}' (${path.basename(resolved)}): ${rawMeas.integrated_lufs} LUFS, TP ${rawMeas.true_peak_dbtp} dBTP`);
 
-    // Target TP: standard SFX 8-10 dB below VO peak (default --sfx-below-vo-db 9);
-    // boom slightly louder for punch, strictly below VO peak (<= voRefPeak - 1.5 dB)
+    // Cap each SFX by BOTH True Peak (below VO peak) AND Integrated Loudness (so dense SFX like boom never rival VO)
     const isBoom = kind.toLowerCase() === 'boom';
-    const belowVo = isBoom ? Math.max(2.0, Math.min(sfxBelowVoDb, sfxBelowVoDb - 4.0)) : sfxBelowVoDb;
-    const targetTp = isBoom ? Math.min(voRefPeak - 1.5, voRefPeak - belowVo) : (voRefPeak - belowVo);
-    const gainDb = Number.isFinite(rawMeas.true_peak_dbtp)
-      ? Math.max(-40, Math.min(18, targetTp - rawMeas.true_peak_dbtp))
-      : -12;
+    const belowVoPeak = isBoom ? boomBelowVoDb : sfxBelowVoDb;
+    const targetTp = voRefPeak - belowVoPeak;
+    const peakGainDb = Number.isFinite(rawMeas.true_peak_dbtp)
+      ? targetTp - rawMeas.true_peak_dbtp
+      : -18;
+
+    const minBelowVoLu = isBoom ? 10.0 : 12.0;
+    const maxSfxLufs = voRefLufs - minBelowVoLu;
+    const lufsCapGainDb =
+      Number.isFinite(rawMeas.integrated_lufs) && rawMeas.integrated_lufs > -65
+        ? maxSfxLufs - rawMeas.integrated_lufs
+        : peakGainDb;
+
+    const gainDb = Math.max(-45, Math.min(18, Math.min(peakGainDb, lufsCapGainDb)));
 
     const normSfxPath = path.join(audioTmp, `sfx_${kind.replace(/[^a-z0-9_-]/gi, '_')}_norm.wav`);
     runFfmpegChecked([
@@ -955,14 +969,22 @@ function mixAudioAndFinalize({
     ], `SFX ${kind} norm`);
     const normMeas = measureEbur128(normSfxPath);
     const peakVsVo = round2(normMeas.true_peak_dbtp - voRefPeak);
+    const lufsVsVo = Number.isFinite(normMeas.integrated_lufs)
+      ? round2(normMeas.integrated_lufs - voRefLufs)
+      : null;
     report.processed_stems.sfx[kind] = {
       ...normMeas,
       target_tp_dbtp: round2(targetTp),
+      max_lufs_cap: round2(maxSfxLufs),
       applied_gain_db: round2(gainDb)
     };
     report.relative_to_vo.sfx_peak_vs_vo_peak_db[kind] = peakVsVo;
+    report.relative_to_vo.sfx_lufs_vs_vo_lufs_lu[kind] = lufsVsVo;
     normalizedSfxByKind.set(kind, normSfxPath);
-    console.log(`[AUDIO NORM]    SFX '${kind}' -> TP ${normMeas.true_peak_dbtp} dBTP (${peakVsVo} dB vs VO peak ${voRefPeak} dBTP, gain ${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(2)} dB)`);
+    console.log(
+      `[AUDIO NORM]    SFX '${kind}' -> ${normMeas.integrated_lufs} LUFS (${lufsVsVo} LU vs VO), ` +
+      `TP ${normMeas.true_peak_dbtp} dBTP (${peakVsVo} dB vs VO peak ${voRefPeak} dBTP, gain ${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(2)} dB)`
+    );
   }
 
   // Build scene SFX trigger list
