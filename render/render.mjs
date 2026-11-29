@@ -34,7 +34,7 @@ Options:
   --timing <file.json>   Optional audio-first timing.json from align_tts.py (overrides scene start/dur)
   --vo <audio>           Optional voiceover file (.wav / .mp3)
   --vo-lufs <num>        Target integrated loudness for VO stem in LUFS (default: -16)
-  --bgm-below-vo-lu <n>  Target BGM loudness in LU below VO when --vo is set (default: 24)
+  --bgm-below-vo-lu <n>  Target BGM loudness in LU below VO when --vo is set (default: 20)
   --sfx-below-vo-db <n>  Target SFX true peak in dB below VO peak (default: 15; boom capped in TP & LUFS)
   --target-lufs <num>    Target integrated loudness for final 2-pass loudnorm master (default: -14)
   --true-peak <num>      Maximum true peak for final master in dBTP (default: -1.5)
@@ -58,7 +58,7 @@ function parseArgs(argv) {
     timing: null,
     vo: null,
     voLufs: -16,
-    bgmBelowVoLu: 24,
+    bgmBelowVoLu: 20,
     sfxBelowVoDb: 15,
     targetLufs: -14,
     truePeak: -1.5,
@@ -751,7 +751,7 @@ function mixAudioAndFinalize({
   workDir,
   voPath,
   voLufs = -16,
-  bgmBelowVoLu = 24,
+  bgmBelowVoLu = 20,
   sfxBelowVoDb = 15,
   targetLufs = -14,
   truePeak = -1.5
@@ -859,8 +859,8 @@ function mixAudioAndFinalize({
     bgmFinalPath = path.join(audioTmp, 'bgm_final.wav');
     if (hasVo && Number.isFinite(voNormMeas.integrated_lufs) && Number.isFinite(bgmRawMeas.integrated_lufs)) {
       const targetBgmLufs = voNormMeas.integrated_lufs - bgmBelowVoLu;
-      // Initial pre-duck gain with +2.5 dB compensation for sidechain ducking during speech
-      const preGainDb = Math.max(-50, Math.min(12, (targetBgmLufs + 2.5) - bgmRawMeas.integrated_lufs));
+      // Initial pre-duck gain with +1.8 dB compensation for gentle sidechain ducking during speech
+      const preGainDb = Math.max(-50, Math.min(12, (targetBgmLufs + 1.8) - bgmRawMeas.integrated_lufs));
       const bgmDuckedPath = path.join(audioTmp, 'bgm_ducked.wav');
       runFfmpegChecked([
         '-y', '-hide_banner', '-loglevel', 'error',
@@ -868,7 +868,7 @@ function mixAudioAndFinalize({
         '-i', voNormPath,
         '-filter_complex',
         `[0:a]volume=${preGainDb.toFixed(2)}dB[bgm_pre];` +
-        `[bgm_pre][1:a]sidechaincompress=threshold=0.015:ratio=4.5:attack=20:release=450:makeup=1,` +
+        `[bgm_pre][1:a]sidechaincompress=threshold=0.022:ratio=3.0:attack=25:release=400:makeup=1,` +
         `atrim=0:${durStr},afade=t=out:st=${fadeStart}:d=${fadeDur.toFixed(3)}[bgm_out]`,
         '-map', '[bgm_out]',
         '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le',
