@@ -760,14 +760,16 @@ async function main() {
       'Arial Narrow': 'Oswald',
       'Segoe Script': 'Caveat'
     };
-    // Register full + PostScript local() font names so Linux Chromium matches installed TTFs
+    // Register full + PostScript local() font names split by weight so Bold selects true Bold TTF
     const fontCss = [
-      ...Object.entries(FONT_ALIASES).map(
-        ([alias, t]) =>
-          `@font-face{font-family:"${alias}";src:local("${t}"),local("${t} Regular"),local("${t}-Regular"),local("${t} Bold"),local("${t}-Bold");font-weight:100 900;font-style:normal;}`
-      ),
-      `@font-face{font-family:"Georgia";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio");font-weight:100 900;font-style:italic;}`,
-      `@font-face{font-family:"Times New Roman";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio");font-weight:100 900;font-style:italic;}`
+      ...Object.entries(FONT_ALIASES).flatMap(([alias, t]) => [
+        `@font-face{font-family:"${alias}";src:local("${t} Regular"),local("${t}-Regular"),local("${t}");font-weight:100 500;font-style:normal;}`,
+        `@font-face{font-family:"${alias}";src:local("${t} Bold"),local("${t}-Bold"),local("${t} Regular"),local("${t}-Regular"),local("${t}");font-weight:600 900;font-style:normal;}`
+      ]),
+      `@font-face{font-family:"Georgia";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Regular"),local("Gelasio");font-weight:100 500;font-style:italic;}`,
+      `@font-face{font-family:"Georgia";src:local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio");font-weight:600 900;font-style:italic;}`,
+      `@font-face{font-family:"Times New Roman";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Regular"),local("Gelasio");font-weight:100 500;font-style:italic;}`,
+      `@font-face{font-family:"Times New Roman";src:local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio");font-weight:600 900;font-style:italic;}`
     ].join('\n');
     await page.addStyleTag({ content: fontCss });
     await page.evaluate(() =>
@@ -784,24 +786,37 @@ async function main() {
       )
     );
 
-    // Self-test canvas font metrics so silent fallbacks to default font are surfaced loudly in logs
-    const fontOk = await page.evaluate(() => {
+    // Self-test canvas font metrics: confirm alias differs from monospace AND matches target font metrics
+    const fontCheck = await page.evaluate(() => {
       const c = document.createElement('canvas').getContext('2d');
       const w = (f) => {
         c.font = f;
         return c.measureText('ALARM 1202 Rg').width;
       };
-      const base = w('900 100px monospace');
-      return Object.fromEntries(
-        ['Impact', 'Georgia', 'Roboto Slab', 'Oswald'].map((n) => [
-          n,
-          Math.abs(w(`900 100px "${n}", monospace`) - base) > 1
-        ])
-      );
+      const baseMono = w('900 100px monospace');
+      const baseSans = w('900 100px "Liberation Sans", sans-serif');
+      const pairs = [
+        ['Impact', '900 100px', 'Anton'],
+        ['Georgia', '700 100px', 'Gelasio'],
+        ['Roboto Slab', '700 100px', 'Roboto Slab'],
+        ['Oswald', '700 100px', 'Oswald']
+      ];
+      return pairs.map(([alias, spec, target]) => {
+        const wa = w(`${spec} "${alias}", monospace`);
+        const wt = w(`${spec} "${target}", monospace`);
+        const ok =
+          Math.abs(wa - baseMono) > 1 &&
+          Math.abs(wa - wt) <= 2 &&
+          (alias !== 'Impact' || Math.abs(wa - baseSans) > 40);
+        return { alias, target, wa: Number(wa.toFixed(1)), wt: Number(wt.toFixed(1)), ok };
+      });
     });
-    for (const [n, ok] of Object.entries(fontOk)) {
-      if (!ok) console.warn(`[WARN] Font alias not applied in Chromium: ${n}`);
-      else console.log(`[FONT OK] ${n}`);
+    for (const r of fontCheck) {
+      if (!r.ok) {
+        console.warn(`[WARN] Font alias mismatch in Chromium: ${r.alias} (${r.wa}px) vs ${r.target} (${r.wt}px)`);
+      } else {
+        console.log(`[FONT OK] ${r.alias} -> ${r.target} (${r.wa}px)`);
+      }
     }
 
     const { meta, scenes } = await waitForEngineReady(page);
