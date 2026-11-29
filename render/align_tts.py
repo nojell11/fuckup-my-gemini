@@ -344,29 +344,41 @@ def align_with_whisper(audio_path: Path, lang: str, model_size: str, scenes: lis
         except Exception:
             pass
 
-        print(f'[ALIGN] Running faster-whisper ({model_size}, {device}/{compute_type}, lang={lang})...')
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
         audio_input = decode_audio_16k_mono_f32(audio_path)
-        segments, _info = model.transcribe(
-            audio_input,
-            language=lang,
-            word_timestamps=True,
-            vad_filter=True,
-        )
-        words = []
-        for seg in segments:
-            for w in (seg.words or []):
-                tok = (w.word or '').strip()
-                if not tok:
-                    continue
-                t0 = round(float(w.start), 3)
-                t1 = round(max(float(w.end), t0 + 0.05), 3)
-                words.append({
-                    'w': tok,
-                    't0': t0,
-                    't1': t1,
-                    'scene_id': assign_scene_id((t0 + t1) / 2.0, scenes),
-                })
+
+        def _run_fw(dev: str, ctype: str) -> list[dict]:
+            print(f'[ALIGN] Running faster-whisper ({model_size}, {dev}/{ctype}, lang={lang})...')
+            model = WhisperModel(model_size, device=dev, compute_type=ctype)
+            segments, _info = model.transcribe(
+                audio_input,
+                language=lang,
+                word_timestamps=True,
+                vad_filter=True,
+            )
+            out_words = []
+            for seg in segments:
+                for w in (seg.words or []):
+                    tok = (w.word or '').strip()
+                    if not tok:
+                        continue
+                    t0 = round(float(w.start), 3)
+                    t1 = round(max(float(w.end), t0 + 0.05), 3)
+                    out_words.append({
+                        'w': tok,
+                        't0': t0,
+                        't1': t1,
+                        'scene_id': assign_scene_id((t0 + t1) / 2.0, scenes),
+                    })
+            return out_words
+
+        try:
+            words = _run_fw(device, compute_type)
+        except RuntimeError as cuda_err:
+            if device == 'cuda':
+                print(f'[WARN] faster-whisper CUDA failed ({cuda_err}); falling back to cpu/int8...')
+                words = _run_fw('cpu', 'int8')
+            else:
+                raise
         return 'faster-whisper', words
     except ImportError:
         pass
