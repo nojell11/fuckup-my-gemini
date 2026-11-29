@@ -1,7 +1,23 @@
 {
-  "channel_id": "arsip-fakta-id",
-  "niche": "Dokumenter sejarah, sains, bisnis, dan teknologi Indonesia format Shorts 9:16 (20-55 detik)",
-  "voice_persona": "Reporter dokumenter tenang, bahasa Indonesia lisan lugas, 1.8-2.6 kata/detik, berbasis bukti primer, nol hiperbola dan nol moral klise.",
+  "channel_id": "archive-brief-en",
+  "niche": "English historical, science, business, and technology documentary Shorts 9:16 (20-55 seconds)",
+  "voice_persona": "Calm documentary reporter, plain spoken English, 2.1-2.8 words/sec measured from audio, primary-source driven, zero hype and zero moralizing cliches.",
+  "voice_profile": {
+    "engine": "kokoro",
+    "voice_id": "bm_george",
+    "speed": 1.0,
+    "blend": null,
+    "pronunciation_overrides": {
+      "AGC": "A G C",
+      "1202": "twelve oh two",
+      "72 KB": "seventy-two kilobytes",
+      "4 KB": "four kilobytes",
+      "DVD": "D V D",
+      "VHS": "V H S",
+      "NASA": "NASA",
+      "Peruggia": "Peh-roo-jah"
+    }
+  },
   "allowed_structures": [
     "price-escalation-crash",
     "technical-failure-recovery",

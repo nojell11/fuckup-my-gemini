@@ -97,7 +97,7 @@ mountEditorialPreview({
 
             # --final with verified ledger MUST STILL fail because --final implies --strict
             # and catches em dash/motive in summary, >1 stock connectors, hardcoded ctx.font, and >12 words
-            r_final = subprocess.run([sys.executable, SCRIPT_PATH, html_p, led_p, '--final'], capture_output=True, text=True)
+            r_final = subprocess.run([sys.executable, SCRIPT_PATH, html_p, led_p, '--lang', 'id', '--final'], capture_output=True, text=True)
             self.assertEqual(r_final.returncode, 1)
             self.assertIn('Em dash found in summary', r_final.stdout)
             self.assertIn('Stock connector cap exceeded', r_final.stdout)

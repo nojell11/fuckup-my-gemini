@@ -46,7 +46,7 @@ class TestStarters(unittest.TestCase):
     def test_uncorroborated_initial_word_is_review_only(self):
         ledger = '## 04. Demo\n| Dallas, Netflix | https://example.org/a | terverifikasi |\n'
         with tempfile.TemporaryDirectory() as td:
-            r = run(td, 'Pelakunya mengajukan tawaran di Dallas. Netflix menolak.', '3.5', ledger, '--final')
+            r = run(td, 'Pelakunya mengajukan tawaran di Dallas. Netflix menolak.', '3.5', ledger, '--lang', 'id', '--final')
             self.assertEqual(r.returncode, 0, r.stdout)
             self.assertIn('[review]', r.stdout)
             self.assertIn('Pelakunya', r.stdout)

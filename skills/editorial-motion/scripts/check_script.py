@@ -38,11 +38,22 @@ import re
 import sys
 
 STOPWORDS = {
+    # Indonesian function words
     'yang', 'dan', 'di', 'ke', 'dari', 'pada', 'untuk', 'dengan', 'atau', 'ini', 'itu',
     'adalah', 'oleh', 'dalam', 'tidak', 'tak', 'bukan', 'juga', 'sudah', 'akan', 'bisa',
     'cuma', 'hanya', 'lebih', 'sebelum', 'sesudah', 'setelah', 'saat', 'kini', 'masih',
-    'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'were', 'was', 'are',
-    'has', 'had', 'not', 'but', 'its', 'his', 'her', 'their', 'about', 'after', 'before',
+    # English function words
+    'the', 'and', 'for', 'with', 'from', 'into', 'onto', 'over', 'under', 'that', 'this',
+    'these', 'those', 'were', 'was', 'are', 'has', 'had', 'have', 'not', 'but', 'its',
+    'his', 'her', 'their', 'our', 'your', 'they', 'them', 'she', 'him', 'about', 'after',
+    'before', 'during', 'since', 'until', 'while', 'when', 'where', 'why', 'how', 'what',
+    'who', 'which', 'through', 'between', 'against', 'without', 'within', 'across', 'around',
+    'behind', 'above', 'below', 'than', 'then', 'once', 'here', 'there', 'only', 'just',
+    'still', 'also', 'even', 'very', 'too', 'can', 'could', 'would', 'should', 'will',
+    'does', 'did', 'been', 'being', 'both', 'each', 'few', 'more', 'most', 'some', 'such',
+    'all', 'any', 'same', 'other', 'own', 'every', 'never', 'always', 'nearly', 'roughly',
+    'almost', 'because', 'though', 'although', 'unless', 'instead', 'now', 'still',
+    # UI / typography keywords
     'source', 'play', 'loop', 'left', 'right', 'mode', 'font', 'sans', 'serif', 'mono',
     'impact', 'georgia', 'consolas', 'oswald', 'caveat', 'roboto', 'slab', 'jetbrains',
     'arial', 'black', 'helvetica', 'courier', 'times', 'roman', 'cambria', 'rockwell'
@@ -54,12 +65,24 @@ UI_CHROME = {'play', 'rec', 'archive', 'auto', 'tracking', 'mode', 'source', 'fi
 # Function words that open sentences in any script (not tied to any demo). Everything else that
 # starts a sentence is handled by the corroboration rule, not by a word list.
 FUNCTION_STARTERS = {
+    # Indonesian sentence starters
     'kenapa', 'mengapa', 'bagaimana', 'apa', 'siapa', 'kapan', 'dimana', 'tiga', 'dua', 'empat',
     'lima', 'satu', 'beberapa', 'banyak', 'mereka', 'dia', 'ia', 'kami', 'kita', 'sekarang',
     'hingga', 'sampai', 'saat', 'ketika', 'sejak', 'setelah', 'sebelum', 'lalu', 'kemudian',
     'namun', 'tetapi', 'tapi', 'jika', 'kalau', 'karena', 'sebuah', 'ada', 'di', 'ke', 'pada',
-    'the', 'when', 'while', 'after', 'before', 'in', 'on', 'they', 'then', 'but', 'and', 'it',
-    'there', 'this', 'that'
+    # English sentence starters
+    'the', 'this', 'that', 'these', 'those', 'its', 'they', 'their', 'them', 'his', 'her',
+    'our', 'your', 'you', 'she', 'when', 'while', 'where', 'why', 'how', 'what', 'who',
+    'which', 'after', 'before', 'during', 'since', 'until', 'with', 'without', 'within',
+    'from', 'into', 'over', 'under', 'across', 'behind', 'beneath', 'between', 'beyond',
+    'inside', 'outside', 'then', 'next', 'later', 'soon', 'still', 'even', 'only', 'just',
+    'now', 'here', 'there', 'but', 'and', 'nor', 'yet', 'for', 'because', 'although',
+    'though', 'unless', 'instead', 'meanwhile', 'today', 'yesterday', 'nearly', 'roughly',
+    'about', 'almost', 'around', 'every', 'each', 'some', 'many', 'most', 'few', 'several',
+    'both', 'all', 'none', 'neither', 'one', 'two', 'three', 'four', 'five', 'six', 'seven',
+    'eight', 'nine', 'ten', 'twenty', 'thirty', 'forty', 'fifty', 'hundred', 'hundreds',
+    'thousands', 'millions', 'billions', 'seconds', 'minutes', 'hours', 'days', 'weeks',
+    'months', 'years', 'decades'
 }
 
 ARCHIVAL_ID_RE = re.compile(
@@ -73,39 +96,150 @@ MOTIVE_LAUGH_RE = re.compile(
     re.I
 )
 
-STOCK_CONNECTOR_RE = re.compile(r'\b(?:untungnya|ternyata|justru|langsung)\b', re.I)
+STOCK_CONNECTOR_RE_EN = re.compile(
+    r'\b(?:interestingly|notably|surprisingly|ironically|suddenly|turns\s+out|in\s+fact|little\s+did)\b',
+    re.I
+)
+STOCK_CONNECTOR_RE_ID = re.compile(r'\b(?:untungnya|ternyata|justru|langsung)\b', re.I)
+STOCK_CONNECTOR_RE = STOCK_CONNECTOR_RE_EN
+
+
+def get_stock_connector_re(lang: str = 'en'):
+    return STOCK_CONNECTOR_RE_ID if lang == 'id' else STOCK_CONNECTOR_RE_EN
+
+
+VERIFIED_STATUSES = {'verified', 'terverifikasi'}
+ILLUSTRATIVE_STATUSES = {'illustrative prop', 'properti ilustratif'}
+NEEDS_VERIFICATION_STATUSES = {'needs verification', 'perlu verifikasi'}
 
 STRING_PATTERNS = [
-    r"fillText\(\s*'([^']+)'",
-    r'fillText\(\s*"([^"]+)"',
-    r"fillText\(\s*`([^`]+)`",
-    r"drawTapeReveal\([^,]+,\s*'([^']+)'",
-    r'drawTapeReveal\([^,]+,\s*"([^"]+)"',
-    r"\[\s*'([^']+)'\s*,\s*'#[0-9A-Fa-f]{3,6}'\s*\]",
-    r"\b(?:tag|sub|title|year)\s*:\s*'([^']+)'",
-    r'\b(?:tag|sub|title|year)\s*:\s*"([^"]+)"',
-    r"\[\s*'([^']{2,60})'\s*,\s*'([^']{2,80})'\s*\]",
+    r"fillText\(\s*'((?:\\.|[^'\\])+)'",
+    r'fillText\(\s*"((?:\\.|[^"\\])+)"',
+    r"fillText\(\s*`((?:\\.|[^`\\])+)`",
+    r"drawTapeReveal\([^,]+,\s*'((?:\\.|[^'\\])+)'",
+    r'drawTapeReveal\([^,]+,\s*"((?:\\.|[^"\\])+)"',
+    r"\[\s*'((?:\\.|[^'\\])+)'\s*,\s*'#[0-9A-Fa-f]{3,6}'\s*\]",
+    r"\b(?:tag|sub|title|year)\s*:\s*'((?:\\.|[^'\\])+)'",
+    r'\b(?:tag|sub|title|year)\s*:\s*"((?:\\.|[^"\\])+)"',
+    r"\[\s*'((?:\\.|[^'\\]){2,60})'\s*,\s*'((?:\\.|[^'\\]){2,80})'\s*\]",
 ]
 
 
-def parse_scenes(js: str):
-    m = re.search(r'const\s+SCENES\s*=\s*\[(.*?)\];', js, re.S)
+def _extract_js_array_body(text: str, marker_re: str) -> str:
+    """Return content inside `[...]` following `marker_re` using quote- and escape-aware scanning."""
+    m = re.search(marker_re, text, re.S)
     if not m:
+        return ''
+    start = m.end()
+    depth = 1
+    in_str = None
+    escaped = False
+    i = start
+    while i < len(text) and depth > 0:
+        ch = text[i]
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == in_str:
+                in_str = None
+        else:
+            if ch in ("'", '"', '`'):
+                in_str = ch
+            elif ch == '[':
+                depth += 1
+            elif ch == ']':
+                depth -= 1
+                if depth == 0:
+                    return text[start:i]
+        i += 1
+    return ''
+
+
+def _split_top_level_objects(array_body: str):
+    """Split top-level `{...}` object literals inside a JS array body (handles nested objects/strings)."""
+    objs = []
+    depth = 0
+    in_str = None
+    escaped = False
+    obj_start = -1
+    for i, ch in enumerate(array_body):
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == in_str:
+                in_str = None
+            continue
+        if ch in ("'", '"', '`'):
+            in_str = ch
+        elif ch == '{':
+            if depth == 0:
+                obj_start = i + 1
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0 and obj_start != -1:
+                objs.append(array_body[obj_start:i])
+                obj_start = -1
+    return objs
+
+
+def _unescape_js_string(raw: str) -> str:
+    """Unescape common JS escape sequences inside single, double, or template strings."""
+    def _rep(match):
+        esc = match.group(1)
+        mapping = {'n': '\n', 'r': '\r', 't': '\t', "'": "'", '"': '"', '`': '`', '\\': '\\'}
+        return mapping.get(esc, esc)
+    return re.sub(r'\\(.)', _rep, raw)
+
+
+def _extract_js_string(obj: str, key: str):
+    """Extract a JS string property (single, double, or template literal with escapes); None if absent."""
+    m = re.search(rf"\b{re.escape(key)}\s*:\s*(['\"`])", obj)
+    if not m:
+        return None
+    quote = m.group(1)
+    i = m.end()
+    buf = []
+    escaped = False
+    while i < len(obj):
+        ch = obj[i]
+        if escaped:
+            buf.append('\\' + ch)
+            escaped = False
+        elif ch == '\\':
+            escaped = True
+        elif ch == quote:
+            return _unescape_js_string(''.join(buf))
+        else:
+            buf.append(ch)
+        i += 1
+    return None
+
+
+def parse_scenes(js: str):
+    body = _extract_js_array_body(js, r'const\s+SCENES\s*=\s*\[')
+    if not body:
         return []
     scenes = []
-    for obj in re.findall(r'\{(.*?)\}', m.group(1), re.S):
-        id_m = re.search(r'id:\s*(\d+)', obj)
-        dur_m = re.search(r'dur:\s*([0-9.]+)', obj)
-        name_m = re.search(r"name:\s*'([^']*)'|name:\s*\"([^\"]*)\"", obj)
-        nar_m = re.search(r"narration:\s*'([^']*)'|narration:\s*\"([^\"]*)\"", obj)
-        trans_m = re.search(r"trans:\s*'([^']*)'|trans:\s*\"([^\"]*)\"", obj)
+    for obj in _split_top_level_objects(body):
+        id_m = re.search(r'\bid\s*:\s*(\d+)', obj)
+        dur_m = re.search(r'\bdur\s*:\s*([0-9.]+)', obj)
+        start_m = re.search(r'\bstart\s*:\s*([0-9.]+)', obj)
+        name_val = _extract_js_string(obj, 'name')
+        nar_val = _extract_js_string(obj, 'narration')
+        trans_val = _extract_js_string(obj, 'trans')
         scenes.append({
             'id': int(id_m.group(1)) if id_m else len(scenes),
+            'start': float(start_m.group(1)) if start_m else None,
             'dur': float(dur_m.group(1)) if dur_m else 0.0,
-            'name': (name_m.group(1) or name_m.group(2)) if name_m else '',
-            'narration': (nar_m.group(1) or nar_m.group(2)) if nar_m else '',
-            'trans': (trans_m.group(1) or trans_m.group(2)) if trans_m else None,
-            'has_words': 'words:' in obj,
+            'name': name_val if name_val is not None else '',
+            'narration': nar_val if nar_val is not None else '',
+            'trans': trans_val,
+            'has_words': bool(re.search(r'\bwords\s*:', obj)),
         })
     return scenes
 
@@ -164,16 +298,22 @@ def row_status(line: str):
 
 
 def find_unverified_rows(section_low: str):
-    """Return ledger rows that are not 'properti ilustratif' and lack status=='terverifikasi' + URL."""
+    """Return ledger rows that are not illustrative props and lack verified status + URL.
+
+    Accepts bilingual status aliases:
+      verified == terverifikasi
+      illustrative prop == properti ilustratif
+      needs verification == perlu verifikasi
+    """
     unverified = []
     for line in section_low.splitlines():
         s = line.strip()
         if not s.startswith('|') or s.startswith('|---'):
             continue
         status, source = row_status(s)
-        if status in ('status', 'properti ilustratif'):
+        if status in ('status',) or status in ILLUSTRATIVE_STATUSES:
             continue
-        if status != 'terverifikasi' or 'http' not in source:
+        if status not in VERIFIED_STATUSES or 'http' not in source:
             unverified.append(s)
     return unverified
 
@@ -370,7 +510,157 @@ def check_channel_bible(video_entry: dict, bible: dict, texts=None):
                     )
                     break
 
+    vp = bible.get('voice_profile')
+    if vp is not None:
+        if not isinstance(vp, dict):
+            warnings.append('Channel bible: voice_profile must be a JSON object')
+        else:
+            eng = str(vp.get('engine') or '').strip().lower()
+            vid = str(vp.get('voice_id') or '').strip()
+            if eng == 'omnivoice':
+                warnings.append(
+                    'Channel bible: voice_profile.engine "omnivoice" is forbidden (CC-BY-NC non-commercial weights)'
+                )
+            elif eng and eng not in ('kokoro', 'chatterbox', 'edge'):
+                warnings.append(
+                    f'Channel bible: voice_profile.engine {eng!r} not in allowed engines (kokoro, chatterbox, edge)'
+                )
+            if not vid:
+                warnings.append('Channel bible: voice_profile.voice_id is missing or empty')
+
     return warnings
+
+
+def _voice_profile_signature(vp: dict):
+    """Canonical signature for comparing two channel voice_profiles for factory-voice duplication."""
+    if not isinstance(vp, dict):
+        return None
+    eng = str(vp.get('engine') or '').strip().lower()
+    vid = str(vp.get('voice_id') or '').strip().lower()
+    if not eng and not vid:
+        return None
+    try:
+        speed = round(float(vp.get('speed', 1.0)), 3)
+    except (TypeError, ValueError):
+        speed = 1.0
+    blend = vp.get('blend')
+    if isinstance(blend, dict):
+        blend_norm = tuple(sorted((str(k).strip().lower(), round(float(v), 4)) for k, v in blend.items()))
+    elif isinstance(blend, list):
+        blend_norm = tuple(str(x).strip().lower() for x in blend)
+    elif blend:
+        blend_norm = str(blend).strip().lower()
+    else:
+        blend_norm = None
+    return (eng, vid, speed, blend_norm)
+
+
+def check_voice_profiles_unique(bibles):
+    """Reject any two distinct channels sharing an identical voice_profile.
+
+    `bibles` is an iterable of channel bible dicts (each with `channel_id` and `voice_profile`).
+    """
+    warnings = []
+    seen = {}
+    for idx, b in enumerate(bibles or []):
+        if not isinstance(b, dict):
+            continue
+        cid = str(b.get('channel_id') or f'channel_{idx}').strip()
+        sig = _voice_profile_signature(b.get('voice_profile'))
+        if sig is None:
+            continue
+        if sig in seen and seen[sig] != cid:
+            warnings.append(
+                f"Channel governance: channels {seen[sig]!r} and {cid!r} share an identical "
+                f"voice_profile (engine={sig[0]!r}, voice_id={sig[1]!r}, speed={sig[2]}, blend={sig[3]!r}); "
+                f"assign distinct voice_profiles to avoid factory-voice sameness"
+            )
+        else:
+            seen[sig] = cid
+    return warnings
+
+
+def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
+    """Validate pacing from measured TTS audio durations in timing.json (audio-first P1-H).
+
+    Returns (warnings, per_scene_lines). Never allows time-stretching (atempo); recommends
+    trimming the script or adjusting scene duration to match natural voice audio.
+    """
+    warnings = []
+    lines = []
+    if not isinstance(timing_data, dict):
+        return ['Invalid timing.json payload (expected JSON object)'], lines
+
+    if timing_data.get('time_stretch_applied'):
+        warnings.append(
+            'Audio-first violation: timing.json has time_stretch_applied=true (atempo speed-up is forbidden; trim the script or adjust scene duration to audio)'
+        )
+
+    min_wps, max_wps = (1.8, 2.6) if lang == 'id' else (2.1, 2.8)
+    bounds = timing_data.get('pacing_bounds_s') or {}
+    min_dur = float(bounds.get('min', 2.5))
+    max_dur = float(bounds.get('max', 6.5))
+
+    t_scenes_by_id = {
+        int(ts['id']): ts
+        for ts in (timing_data.get('scenes') or [])
+        if isinstance(ts, dict) and 'id' in ts
+    }
+
+    for sc in scenes:
+        sid = sc['id']
+        nar = sc['narration'].strip()
+        wc = len(nar.split()) if nar else 0
+        ts = t_scenes_by_id.get(sid)
+        if ts is None:
+            warnings.append(f'Scene {sid}: missing from timing.json')
+            continue
+
+        clip_dur = float(ts.get('clip_dur') or 0.0)
+        breath = float(ts.get('breath_pause') or 0.0)
+        nat_dur = float(ts.get('dur') or (clip_dur + breath))
+        html_dur = float(sc.get('dur') or 0.0)
+
+        if wc == 0:
+            if nat_dur < 1.5:
+                warnings.append(f'Scene {sid}: silent beat natural duration {nat_dur:.2f}s < 1.5s')
+            lines.append(f'  Scene {sid}: SILENT ({nat_dur:.2f}s audio-first)')
+            continue
+
+        if clip_dur <= 0:
+            warnings.append(f'Scene {sid}: timing.json has non-positive clip_dur ({clip_dur})')
+            continue
+
+        wps = wc / clip_dur
+        rate_ok = (min_wps <= wps <= max_wps)
+        dur_ok = (min_dur <= nat_dur <= max_dur)
+        status = 'OK' if (rate_ok and dur_ok) else 'WARN'
+        if not rate_ok:
+            warnings.append(
+                f'Scene {sid}: measured audio rate {wps:.2f} w/s ({wc}w / {clip_dur:.2f}s clip) '
+                f'outside {min_wps}-{max_wps} (trim/rewrite script, do not speed up audio)'
+            )
+        if nat_dur > max_dur:
+            warnings.append(
+                f'Scene {sid}: natural audio duration {nat_dur:.2f}s (clip {clip_dur:.2f}s + breath {breath:.2f}s) '
+                f'> {max_dur:.2f}s — trim script or split scene, never speed up audio'
+            )
+        elif nat_dur < min_dur:
+            warnings.append(
+                f'Scene {sid}: natural audio duration {nat_dur:.2f}s < {min_dur:.2f}s — '
+                f'expand script or merge scene for readable pacing'
+            )
+        if html_dur > 0 and abs(nat_dur - html_dur) > 0.75:
+            warnings.append(
+                f'Scene {sid}: HTML dur {html_dur:.2f}s drifts from timing.json natural dur {nat_dur:.2f}s '
+                f'(delta {nat_dur - html_dur:+.2f}s) — sync scene dur to timing.json or trim script'
+            )
+        lines.append(
+            f'  Scene {sid}: {wc:2d}w / {clip_dur:.2f}s clip (+{breath:.2f}s breath = {nat_dur:.2f}s) '
+            f'({wps:.2f} w/s) [{status}] [timing.json]'
+        )
+
+    return warnings, lines
 
 
 def check_video_originality(video_entry: dict, ledger_entries, lookback: int = 3):
@@ -448,13 +738,15 @@ def check_video_originality(video_entry: dict, ledger_entries, lookback: int = 3
 
 
 def main():
-    ap = argparse.ArgumentParser(description='Mechanical checker for editorial-motion HTML demos.')
-    ap.add_argument('html_path', help='Path to demo HTML file')
+    ap = argparse.ArgumentParser(description='Mechanical checker for editorial-motion HTML demos and scripts.')
+    ap.add_argument('html_path', help='Path to demo HTML file (or script.json)')
     ap.add_argument('ledger_path', nargs='?', default=None, help='Optional path to ledger.md')
     ap.add_argument('--strict', action='store_true', help='Exit 1 if any warning/violation is found')
     ap.add_argument('--final', action='store_true', help='Publish gate (implies --strict): requires verified ledger with URLs')
-    ap.add_argument('--lang', choices=['id', 'en'], default='id', help='Narration language (default: id)')
+    ap.add_argument('--lang', choices=['id', 'en'], default='en', help='Narration language (default: en)')
+    ap.add_argument('--timing', default=None, help='Optional path to timing.json from align_tts.py (measures pacing from real TTS audio)')
     ap.add_argument('--channel-bible', default=None, help='Optional path to Channel Bible JSON')
+    ap.add_argument('--channels-dir', default=None, help='Optional directory of Channel Bible JSONs to check cross-channel voice_profile uniqueness')
     ap.add_argument('--video-ledger', default=None, help='Optional path to video_ledger.json')
     ap.add_argument('--video-meta', default=None, help='Optional path to single-video metadata JSON')
     ap.add_argument('--lookback', type=int, default=None, help='Lookback window N for originality checks (default: bible.lookback_n or 3)')
@@ -462,31 +754,67 @@ def main():
     if args.final:
         args.strict = True
 
-    with open(args.html_path, encoding='utf-8') as fh:
-        html = fh.read()
-    scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
-    if not scripts:
-        print(f'[ERROR] No inline <script> found in {args.html_path}')
-        sys.exit(1)
-    js = scripts[0]
+    js = ''
+    summary_txt = ''
+    all_canvas_strings = []
+    scene_blocks = {}
+    if args.html_path.lower().endswith('.json'):
+        with open(args.html_path, encoding='utf-8') as fh:
+            script_data = json.load(fh)
+        scenes = []
+        for idx, sc in enumerate(script_data.get('scenes', [])):
+            scenes.append({
+                'id': int(sc.get('id', idx)),
+                'start': sc.get('start'),
+                'dur': float(sc.get('dur', 0.0)),
+                'name': str(sc.get('name') or f'Scene {idx}'),
+                'narration': str(sc.get('narration') or ''),
+                'trans': sc.get('trans'),
+                'has_words': bool(sc.get('words')),
+            })
+            for item in (sc.get('on_screen') or []):
+                if isinstance(item, str) and item.strip():
+                    all_canvas_strings.append(item.strip())
+        summary_txt = str(script_data.get('summary') or '')
+    else:
+        with open(args.html_path, encoding='utf-8') as fh:
+            html = fh.read()
+        scripts = re.findall(r'<script>(.*?)</script>', html, re.S)
+        if not scripts:
+            print(f'[ERROR] No inline <script> found in {args.html_path}')
+            sys.exit(1)
+        js = scripts[0]
+        scenes = parse_scenes(js)
+        scene_blocks = split_scene_blocks(js)
+        summary_txt = _extract_js_string(js, 'summary') or ''
+        body_clean = re.sub(r'const\s+SCENES\s*=\s*\[.*?\];', '', js, flags=re.S)
+        body_clean = re.sub(
+            r"(?:title|presetBadge|moodLabel|summary|defaultBgm)\s*:\s*(?:'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:\\.|[^`\\])*`)",
+            '',
+            body_clean,
+        )
+        all_canvas_strings = extract_strings_from_code(body_clean)
 
     min_wps, max_wps = (1.8, 2.6) if args.lang == 'id' else (2.1, 2.8)
-    scenes = parse_scenes(js)
-    scene_blocks = split_scene_blocks(js)
+    connector_re = get_stock_connector_re(args.lang)
 
     warnings = []
-    summary_txt = ''
-    sum_m = re.search(r"summary:\s*'([^']*)'|summary:\s*\"([^\"]*)\"", js)
-    if sum_m:
-        summary_txt = sum_m.group(1) or sum_m.group(2)
+    if summary_txt:
         if '\u2014' in summary_txt:
             warnings.append('Em dash found in summary')
         if MOTIVE_LAUGH_RE.search(summary_txt):
             warnings.append(f'Unverified motive/laughter claim in summary: {summary_txt!r}')
 
-    body_clean = re.sub(r'const\s+SCENES\s*=\s*\[.*?\];', '', js, flags=re.S)
-    body_clean = re.sub(r'(?:title|presetBadge|moodLabel|summary|defaultBgm):\s*[\'"][^\'"]*[\'"]', '', body_clean)
-    all_canvas_strings = extract_strings_from_code(body_clean)
+    timing_data = None
+    if args.timing:
+        if os.path.exists(args.timing):
+            try:
+                with open(args.timing, encoding='utf-8') as tfh:
+                    timing_data = json.load(tfh)
+            except (OSError, json.JSONDecodeError) as exc:
+                warnings.append(f'Failed to read timing.json {args.timing}: {exc}')
+        else:
+            warnings.append(f'Timing file not found: {args.timing}')
 
     ledger_low = ''
     if args.ledger_path and os.path.exists(args.ledger_path):
@@ -495,6 +823,12 @@ def main():
     section_low = ledger_section(ledger_low, args.html_path) if ledger_low else ''
 
     print(f'=== check_script.py v11.0: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
+
+    if timing_data is not None:
+        t_warns, t_lines = check_timing_pacing(scenes, timing_data, lang=args.lang)
+        warnings.extend(t_warns)
+        for line in t_lines:
+            print(line)
 
     all_claims = set()
     all_proper_nouns = set()
@@ -511,23 +845,26 @@ def main():
             warnings.append(f'Scene {sid}: hanging "..." loop ending in narration: {nar!r}')
         if MOTIVE_LAUGH_RE.search(nar):
             warnings.append(f'Scene {sid}: unverified motive/laughter claim in narration: {nar!r}')
-        stock_connectors.extend(STOCK_CONNECTOR_RE.findall(nar))
+        stock_connectors.extend(connector_re.findall(nar))
         mid_n, init_n = split_name_candidates(nar)
         all_proper_nouns.update(mid_n)
         initial_words.update(init_n)
 
         wc = len(nar.split()) if nar else 0
-        if wc == 0:
-            if dur < 1.5:
-                warnings.append(f'Scene {sid}: silent beat duration {dur:.1f}s < 1.5s')
-            print(f'  Scene {sid}: SILENT ({dur:.1f}s)')
-        else:
-            wps = wc / dur if dur > 0 else 99.0
-            status = 'OK' if (min_wps <= wps <= max_wps) else 'WARN'
-            if status != 'OK':
-                warnings.append(f'Scene {sid}: word rate {wps:.2f} w/s ({wc}w/{dur:.1f}s) outside {min_wps}-{max_wps}')
-            draft_tag = '' if sc['has_words'] else ' [draft-timing]'
-            print(f'  Scene {sid}: {wc:2d}w / {dur:.1f}s ({wps:.2f} w/s) [{status}]{draft_tag}')
+        if timing_data is None:
+            if wc == 0:
+                if dur < 1.5:
+                    warnings.append(f'Scene {sid}: silent beat duration {dur:.1f}s < 1.5s')
+                print(f'  Scene {sid}: SILENT ({dur:.1f}s)')
+            else:
+                wps = wc / dur if dur > 0 else 99.0
+                status = 'OK' if (min_wps <= wps <= max_wps) else 'WARN'
+                if status != 'OK':
+                    warnings.append(f'Scene {sid}: word rate {wps:.2f} w/s ({wc}w/{dur:.1f}s) outside {min_wps}-{max_wps}')
+                draft_tag = '' if sc['has_words'] else ' [draft-timing]'
+                print(f'  Scene {sid}: {wc:2d}w / {dur:.1f}s ({wps:.2f} w/s) [{status}]{draft_tag}')
+
+        if wc > 0:
             for num in re.findall(r'\b\d[\d.,]*\b', nar):
                 all_claims.add(num)
 
@@ -546,7 +883,7 @@ def main():
     if len(stock_connectors) > 1:
         warnings.append(f'Stock connector cap exceeded ({len(stock_connectors)} > 1): {stock_connectors}')
 
-    hardcoded_fonts = re.findall(r"ctx\.font\s*=\s*['\"][^'\"]+['\"]", js)
+    hardcoded_fonts = re.findall(r"ctx\.font\s*=\s*['\"][^'\"]+['\"]", js) if js else []
     if hardcoded_fonts:
         warnings.append(f'Hardcoded ctx.font strings found ({len(hardcoded_fonts)}; prefer FONT_SET template literals)')
 
@@ -594,15 +931,15 @@ def main():
             warnings.append(f'Proper nouns missing from demo section in {os.path.basename(args.ledger_path)}: {missing_names}')
         missing_upper = [w for w in sorted(all_upper_words) if not token_in_ledger(w, section_low)]
         if missing_upper:
-            warnings.append(f'ALL-CAPS canvas words missing from demo section in {os.path.basename(args.ledger_path)} (add a row, or mark pure decoration as "properti ilustratif"): {missing_upper}')
+            warnings.append(f'ALL-CAPS canvas words missing from demo section in {os.path.basename(args.ledger_path)} (add a row, or mark pure decoration as "illustrative prop" / "properti ilustratif"): {missing_upper}')
         review = [w for w in uncorroborated if not token_in_ledger(w, section_low)]
         if review:
             print(f'  [review] sentence-initial capitalized words not corroborated elsewhere and not in ledger (not blocking; names here would slip past the check): {review}')
         unverified = find_unverified_rows(section_low)
         if args.final and unverified:
-            warnings.append(f'{len(unverified)} ledger rows lack status "terverifikasi" + source URL (--final)')
+            warnings.append(f'{len(unverified)} ledger rows lack status "verified"/"terverifikasi" + source URL (--final)')
 
-    # v11.0 Channel Bible & Video Ledger Originality Governance
+    # v11.0+ Channel Bible, Voice Profile Uniqueness & Video Ledger Originality Governance
     bible = None
     if args.channel_bible:
         if os.path.exists(args.channel_bible):
@@ -613,6 +950,24 @@ def main():
                 warnings.append(f'Failed to read channel bible {args.channel_bible}: {exc}')
         else:
             warnings.append(f'Channel bible file not found: {args.channel_bible}')
+
+    # Scan channel directory for cross-channel voice_profile uniqueness
+    scan_channels_dir = args.channels_dir or (os.path.dirname(os.path.abspath(args.channel_bible)) if args.channel_bible and os.path.exists(args.channel_bible) else None)
+    if scan_channels_dir and os.path.isdir(scan_channels_dir):
+        sibling_bibles = []
+        for fname in sorted(os.listdir(scan_channels_dir)):
+            if not fname.lower().endswith('.json'):
+                continue
+            fpath = os.path.join(scan_channels_dir, fname)
+            try:
+                with open(fpath, encoding='utf-8') as sfh:
+                    payload = json.load(sfh)
+                if isinstance(payload, dict) and 'channel_id' in payload and 'voice_profile' in payload:
+                    sibling_bibles.append(payload)
+            except (OSError, json.JSONDecodeError):
+                continue
+        if len(sibling_bibles) >= 2:
+            warnings.extend(check_voice_profiles_unique(sibling_bibles))
 
     ledger_entries = None
     if args.video_ledger:
@@ -637,6 +992,8 @@ def main():
             warnings.append(f'Video meta file not found: {args.video_meta}')
     elif ledger_entries is not None:
         stem = os.path.splitext(os.path.basename(args.html_path))[0]
+        if stem.endswith('.script'):
+            stem = stem[:-7]
         video_entry = next(
             (e for e in ledger_entries if str(e.get('video_id') or '').strip() == stem),
             None
@@ -659,7 +1016,10 @@ def main():
             warnings.extend(
                 check_channel_bible(
                     {'unique_angle': '_no_meta_provided_'},
-                    {'banned_patterns': bible.get('banned_patterns', [])},
+                    {
+                        'banned_patterns': bible.get('banned_patterns', []),
+                        'voice_profile': bible.get('voice_profile'),
+                    },
                     texts=governance_texts,
                 )
             )

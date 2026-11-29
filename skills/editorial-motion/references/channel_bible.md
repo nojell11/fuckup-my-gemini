@@ -12,9 +12,10 @@ Store one JSON file per channel under `channels/<channel_id>.json` (reference ex
 
 | Field | Type | Required | Purpose |
 | :--- | :--- | :---: | :--- |
-| `channel_id` | `string` | Yes | Unique kebab-case identifier for the channel (e.g. `arsip-fakta-id`). |
-| `niche` | `string` | Yes | Editorial scope and format focus (e.g. Indonesian historical & tech documentary Shorts). |
+| `channel_id` | `string` | Yes | Unique kebab-case identifier for the channel (e.g. `archive-brief-en`). |
+| `niche` | `string` | Yes | Editorial scope and format focus (e.g. English historical & tech documentary Shorts). |
 | `voice_persona` | `string` | Yes | Spoken register, pacing, and narrative stance (plain documentary reporter, zero hype). |
+| `voice_profile` | `object` | Yes | Distinct TTS synthesis identity for the channel: `{ engine, voice_id, speed, blend, pronunciation_overrides }`. Allowed engines: `kokoro` (primary, Apache 2.0), `chatterbox` (expressive optional, MIT), `edge` (drafts only). **OmniVoice is forbidden** (CC-BY-NC non-commercial weights). Two channels MUST NOT share an identical `voice_profile`. |
 | `allowed_structures` | `string[]` | Yes | Approved narrative arc IDs allowed on this channel. |
 | `palette` | `object` or `string[]` | Yes | Named channel palette catalog (keyed by palette ID with `bg`, `ink`, `accents`). |
 | `font_sets` | `string[]` or `object` | Yes | Approved font pairing IDs from `references/visual_grammar.md` §6 (`set-a-grotesque-serif`, `set-b-slab-mono`, `set-c-condensed-script`). |
@@ -22,6 +23,25 @@ Store one JSON file per channel under `channels/<channel_id>.json` (reference ex
 | `allowed_t_codes` | `string[]` | Yes | Curated subset of transitions (`T01`–`T39`) excluding off-brand effects. |
 | `banned_patterns` | `string[]` | Yes | Case-insensitive regex or literal phrases banned across narration, summaries, and canvas labels (AI clichés, clickbait hooks, hype fillers). |
 | `lookback_n` | `integer` | No | Rolling window of previous videos checked for repetition (default: `3`). |
+
+### `voice_profile` Sub-Schema (Anti-Factory Voice Uniqueness)
+
+```json
+"voice_profile": {
+  "engine": "kokoro",
+  "voice_id": "am_fenrir",
+  "speed": 1.0,
+  "blend": null,
+  "pronunciation_overrides": {
+    "AGC": "A G C",
+    "1202": "twelve oh two",
+    "72 KB": "seventy-two kilobytes",
+    "gulden": "guilders"
+  }
+}
+```
+- `check_script.py` validates `voice_profile` and **rejects any two channels with an identical `(engine, voice_id, speed, blend)` signature** (via `--channels-dir` or automatic sibling scan next to `--channel-bible`).
+- `pronunciation_overrides` are automatically applied by `align_tts.py` when preparing `narration_spoken` for TTS.
 
 ---
 
