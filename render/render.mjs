@@ -675,11 +675,12 @@ async function main() {
     demoStem
   });
 
-  // Invalidate stale --resume segments automatically when demo HTML, engine, fps, or maxSeconds change
+  // Invalidate stale --resume segments automatically when demo HTML, engine, renderer, fps, or maxSeconds change
   const fpHash = crypto
     .createHash('sha256')
     .update(fs.readFileSync(demoAbs))
     .update(fs.readFileSync(path.join(engineDirAbs, 'editorial_engine.js')))
+    .update(fs.readFileSync(__filename))
     .update(`fps=${opts.fps}|max=${opts.maxSeconds}`)
     .digest('hex');
   const fpFile = path.join(workDir, '.render_fingerprint.json');
@@ -759,15 +760,21 @@ async function main() {
       'Arial Narrow': 'Oswald',
       'Segoe Script': 'Caveat'
     };
-    await page.addStyleTag({
-      content: Object.entries(FONT_ALIASES)
-        .map(([alias, target]) => `@font-face{font-family:"${alias}";src:local("${target}");font-weight:100 900;}`)
-        .join('\n')
-    });
+    // Register full + PostScript local() font names so Linux Chromium matches installed TTFs
+    const fontCss = [
+      ...Object.entries(FONT_ALIASES).map(
+        ([alias, t]) =>
+          `@font-face{font-family:"${alias}";src:local("${t}"),local("${t} Regular"),local("${t}-Regular"),local("${t} Bold"),local("${t}-Bold");font-weight:100 900;font-style:normal;}`
+      ),
+      `@font-face{font-family:"Georgia";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio");font-weight:100 900;font-style:italic;}`,
+      `@font-face{font-family:"Times New Roman";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio");font-weight:100 900;font-style:italic;}`
+    ].join('\n');
+    await page.addStyleTag({ content: fontCss });
     await page.evaluate(() =>
       Promise.allSettled(
         [
           '900 100px Impact',
+          '700 60px Georgia',
           'italic 700 60px Georgia',
           '900 60px "Roboto Slab"',
           '700 28px "JetBrains Mono"',
@@ -776,6 +783,26 @@ async function main() {
         ].map((f) => document.fonts.load(f))
       )
     );
+
+    // Self-test canvas font metrics so silent fallbacks to default font are surfaced loudly in logs
+    const fontOk = await page.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      const w = (f) => {
+        c.font = f;
+        return c.measureText('ALARM 1202 Rg').width;
+      };
+      const base = w('900 100px monospace');
+      return Object.fromEntries(
+        ['Impact', 'Georgia', 'Roboto Slab', 'Oswald'].map((n) => [
+          n,
+          Math.abs(w(`900 100px "${n}", monospace`) - base) > 1
+        ])
+      );
+    });
+    for (const [n, ok] of Object.entries(fontOk)) {
+      if (!ok) console.warn(`[WARN] Font alias not applied in Chromium: ${n}`);
+      else console.log(`[FONT OK] ${n}`);
+    }
 
     const { meta, scenes } = await waitForEngineReady(page);
     if (meta.width !== 1080 || meta.height !== 1920) {
@@ -805,7 +832,9 @@ async function main() {
       opts.maxSeconds > 0 ? Math.min(meta.totalDur, opts.maxSeconds) : meta.totalDur;
     const totalFrames = Math.max(1, Math.round(effectiveDur * opts.fps));
     const encoderArgs = getVideoEncoderArgs();
-    const videoOnlyPath = path.join(workDir, `${demoStem}_video_only.mp4`);
+    // Write FFmpeg outputs (-movflags +faststart) on local SSD (stageDir) first,
+    // then copy to workDir/outPath to avoid Google Drive FUSE slowness/errors.
+    const videoOnlyPath = path.join(stageDir, `${demoStem}_video_only.mp4`);
 
     if (opts.resume) {
       // Build active per-scene segments clipped to [0, effectiveDur]
@@ -828,6 +857,7 @@ async function main() {
       for (const seg of activeSegments) {
         const segName = `seg_${String(seg.idx).padStart(2, '0')}.mp4`;
         const segPath = path.join(workDir, segName);
+        const localSegPath = path.join(stageDir, segName);
         segPaths.push(segPath);
         if (isValidSegment(segPath)) {
           console.log(`[RESUME] Skipping valid cached segment: ${segName}`);
@@ -842,13 +872,15 @@ async function main() {
           totalDur: meta.totalDur,
           fps: opts.fps,
           encoderArgs,
-          outFile: segPath,
+          outFile: localSegPath,
           label: `${segName} (${seg.sc.name})`
         });
+        fs.copyFileSync(localSegPath, segPath);
+        fs.rmSync(localSegPath, { force: true });
       }
 
       console.log(`[INFO] Concatenating ${segPaths.length} segments...`);
-      concatSegments(segPaths, videoOnlyPath, workDir);
+      concatSegments(segPaths, videoOnlyPath, stageDir);
     } else {
       await renderFramesToMp4({
         page,
@@ -865,9 +897,10 @@ async function main() {
     }
 
     console.log('[INFO] Mixing audio tracks (BGM + SFX' + (opts.vo ? ' + VO ducking' : '') + ')...');
+    const localFinalPath = path.join(stageDir, `${demoStem}_final.mp4`);
     mixAudioAndFinalize({
       videoOnlyPath,
-      outPath,
+      outPath: localFinalPath,
       meta,
       scenes,
       effectiveDur,
@@ -876,6 +909,10 @@ async function main() {
       voPath: opts.vo,
       bgmDuckDb: opts.bgmDuckDb
     });
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.copyFileSync(localFinalPath, outPath);
+    fs.rmSync(localFinalPath, { force: true });
+    fs.rmSync(videoOnlyPath, { force: true });
 
     const outSizeMb = (fs.statSync(outPath).size / (1024 * 1024)).toFixed(2);
     console.log(`[DONE] Rendered ${outPath} (${outSizeMb} MB, ${effectiveDur.toFixed(2)}s @ ${opts.fps}fps)`);
