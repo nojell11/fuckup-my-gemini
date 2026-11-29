@@ -10,6 +10,10 @@
       "name": "01 72KB Blueprint (K16)",
       "narration": "The lunar lander carried 72 KB of program memory. Radar flooded it.",
       "narration_spoken": "The lunar lander carried seventy-two kilobytes of program memory. Radar flooded it.",
+      "anchors": [
+        "72",
+        "Radar"
+      ],
       "on_screen": [
         "AGC BLOCK II • 1969",
         "72 KB",
@@ -22,6 +26,10 @@
       "name": "02 Z-Space Descent (K14)",
       "narration": "Minutes before landing, an alarm fired in the cockpit. Program alarm 1202.",
       "narration_spoken": "Minutes before landing, an alarm fired in the cockpit. Program alarm twelve oh two.",
+      "anchors": [
+        "alarm",
+        "1202"
+      ],
       "on_screen": [
         "DESCENT",
         "OVERFLOW",
@@ -34,6 +42,11 @@
       "name": "03 Priority Code (K15)",
       "narration": "Margaret Hamilton's team had written priority rules to drop low-priority radar jobs.",
       "narration_spoken": "Margaret Hamilton's team had written priority rules to drop low-priority radar jobs.",
+      "anchors": [
+        "Margaret",
+        "priority",
+        "drop"
+      ],
       "on_screen": [
         "MARGARET HAMILTON",
         "DROPPED",
@@ -45,7 +58,11 @@
       "dur": 4.4,
       "name": "04 Eagle Lands (K10)",
       "narration": "The AGC restarted, and Eagle kept firing its descent engine.",
-      "narration_spoken": "The A G C restarted, and Eagle kept firing its descent engine.",
+      "narration_spoken": "The guidance computer restarted, and Eagle kept firing its descent engine.",
+      "anchors": [
+        "restarted",
+        "Eagle"
+      ],
       "on_screen": [
         "1969",
         "CONTACT LIGHT"
@@ -57,6 +74,10 @@
       "name": "05 1969 Mission Control (K02)",
       "narration": "Eagle landed July 20, 1969, with 30 seconds of fuel left.",
       "narration_spoken": "Eagle landed July twentieth, nineteen sixty-nine, with thirty seconds of fuel left.",
+      "anchors": [
+        "1969",
+        "30"
+      ],
       "on_screen": [
         "MISSION CONTROL • APOLLO 11 AGC",
         "Radar jobs dropped.",

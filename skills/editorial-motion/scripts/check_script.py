@@ -231,6 +231,7 @@ def parse_scenes(js: str):
         start_m = re.search(r'\bstart\s*:\s*([0-9.]+)', obj)
         name_val = _extract_js_string(obj, 'name')
         nar_val = _extract_js_string(obj, 'narration')
+        nar_spoken_val = _extract_js_string(obj, 'narration_spoken')
         trans_val = _extract_js_string(obj, 'trans')
         scenes.append({
             'id': int(id_m.group(1)) if id_m else len(scenes),
@@ -238,6 +239,7 @@ def parse_scenes(js: str):
             'dur': float(dur_m.group(1)) if dur_m else 0.0,
             'name': name_val if name_val is not None else '',
             'narration': nar_val if nar_val is not None else '',
+            'narration_spoken': nar_spoken_val if nar_spoken_val is not None else '',
             'trans': trans_val,
             'has_words': bool(re.search(r'\bwords\s*:', obj)),
         })
@@ -583,6 +585,8 @@ def check_voice_profiles_unique(bibles):
 def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
     """Validate pacing from measured TTS audio durations in timing.json (audio-first P1-H).
 
+    Measures words/sec from `narration_spoken` (`spoken_word_count` if present) rather than
+    abbreviated display `narration`, and surfaces any `alignment_warnings` from timing.json.
     Returns (warnings, per_scene_lines). Never allows time-stretching (atempo); recommends
     trimming the script or adjusting scene duration to match natural voice audio.
     """
@@ -595,6 +599,20 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
         warnings.append(
             'Audio-first violation: timing.json has time_stretch_applied=true (atempo speed-up is forbidden; trim the script or adjust scene duration to audio)'
         )
+
+    top_align_warns = timing_data.get('alignment_warnings') or []
+    for aw in top_align_warns:
+        if isinstance(aw, str) and aw.strip():
+            warnings.append(f'Alignment warning: {aw.strip()}')
+        elif isinstance(aw, dict):
+            msg = str(aw.get('message') or '').strip()
+            if msg:
+                warnings.append(f'Alignment warning: {msg}')
+            else:
+                aw_sid = aw.get('scene_id')
+                aw_tok = aw.get('word') or aw.get('anchor') or aw.get('key') or ''
+                prefix = f'Scene {aw_sid}: ' if aw_sid is not None else ''
+                warnings.append(f'Alignment warning: {prefix}unmatched script word/anchor {aw_tok!r}')
 
     min_wps, max_wps = (1.8, 2.6) if lang == 'id' else (2.1, 2.8)
     bounds = timing_data.get('pacing_bounds_s') or {}
@@ -609,19 +627,45 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
 
     for sc in scenes:
         sid = sc['id']
-        nar = sc['narration'].strip()
-        wc = len(nar.split()) if nar else 0
         ts = t_scenes_by_id.get(sid)
         if ts is None:
             warnings.append(f'Scene {sid}: missing from timing.json')
             continue
+
+        raw_spoken_wc = ts.get('spoken_word_count')
+        if raw_spoken_wc is not None:
+            spoken_wc = int(raw_spoken_wc)
+        else:
+            ts_spoken = str(ts.get('narration_spoken') or '').strip()
+            if ts_spoken:
+                spoken_wc = len(ts_spoken.split())
+            else:
+                sc_spoken = str(sc.get('narration_spoken') or sc.get('narration') or '').strip()
+                spoken_wc = len(sc_spoken.split()) if sc_spoken else 0
+
+        if not top_align_warns:
+            unmatched = ts.get('unmatched_words') or []
+            if unmatched:
+                warnings.append(
+                    f'Scene {sid}: alignment warning — unmatched script words in timing.json: {list(unmatched)}'
+                )
+            anchors = ts.get('anchors')
+            if isinstance(anchors, dict):
+                unresolved = [
+                    k for k, v in anchors.items()
+                    if isinstance(v, dict) and (v.get('matched') is False or v.get('t0') is None)
+                ]
+                if unresolved:
+                    warnings.append(
+                        f'Scene {sid}: alignment warning — unresolved anchors in timing.json: {unresolved}'
+                    )
 
         clip_dur = float(ts.get('clip_dur') or 0.0)
         breath = float(ts.get('breath_pause') or 0.0)
         nat_dur = float(ts.get('dur') or (clip_dur + breath))
         html_dur = float(sc.get('dur') or 0.0)
 
-        if wc == 0:
+        if spoken_wc == 0:
             if nat_dur < 1.5:
                 warnings.append(f'Scene {sid}: silent beat natural duration {nat_dur:.2f}s < 1.5s')
             lines.append(f'  Scene {sid}: SILENT ({nat_dur:.2f}s audio-first)')
@@ -631,13 +675,13 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
             warnings.append(f'Scene {sid}: timing.json has non-positive clip_dur ({clip_dur})')
             continue
 
-        wps = wc / clip_dur
+        wps = spoken_wc / clip_dur
         rate_ok = (min_wps <= wps <= max_wps)
         dur_ok = (min_dur <= nat_dur <= max_dur)
         status = 'OK' if (rate_ok and dur_ok) else 'WARN'
         if not rate_ok:
             warnings.append(
-                f'Scene {sid}: measured audio rate {wps:.2f} w/s ({wc}w / {clip_dur:.2f}s clip) '
+                f'Scene {sid}: measured audio rate {wps:.2f} w/s ({spoken_wc} spoken w / {clip_dur:.2f}s clip) '
                 f'outside {min_wps}-{max_wps} (trim/rewrite script, do not speed up audio)'
             )
         if nat_dur > max_dur:
@@ -656,7 +700,7 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
                 f'(delta {nat_dur - html_dur:+.2f}s) — sync scene dur to timing.json or trim script'
             )
         lines.append(
-            f'  Scene {sid}: {wc:2d}w / {clip_dur:.2f}s clip (+{breath:.2f}s breath = {nat_dur:.2f}s) '
+            f'  Scene {sid}: {spoken_wc:2d} spoken w / {clip_dur:.2f}s clip (+{breath:.2f}s breath = {nat_dur:.2f}s) '
             f'({wps:.2f} w/s) [{status}] [timing.json]'
         )
 
@@ -769,6 +813,7 @@ def main():
                 'dur': float(sc.get('dur', 0.0)),
                 'name': str(sc.get('name') or f'Scene {idx}'),
                 'narration': str(sc.get('narration') or ''),
+                'narration_spoken': str(sc.get('narration_spoken') or ''),
                 'trans': sc.get('trans'),
                 'has_words': bool(sc.get('words')),
             })

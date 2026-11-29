@@ -98,6 +98,110 @@ function escapeAttr(str) {
     .replace(/>/g, '&gt;');
 }
 
+function finiteNum(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeAnchorToken(val) {
+  return String(val == null ? '' : val)
+    .toLowerCase()
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '')
+    .trim();
+}
+
+function hasTimingData(sc) {
+  if (!sc || typeof sc !== 'object') return false;
+  if (sc._timingHydrated === true) return true;
+  if (sc.anchors && typeof sc.anchors === 'object' && !Array.isArray(sc.anchors) && Object.keys(sc.anchors).length > 0) {
+    return true;
+  }
+  if (Array.isArray(sc.words) && sc.words.some(w => w && w.matched !== false && finiteNum(w.t0) !== null)) {
+    return true;
+  }
+  return finiteNum(sc.t_anchor) !== null || finiteNum(sc.t_in) !== null;
+}
+
+function getAnchorLocalT(sc, key, fallbackRatio = 0.25, offset = -0.05) {
+  const scDur = (sc && finiteNum(sc.dur) !== null && Number(sc.dur) > 0) ? Number(sc.dur) : 4.0;
+  const fallback = scDur * fallbackRatio;
+  if (!sc || typeof sc !== 'object') return fallback;
+
+  const scStart = finiteNum(sc.start) !== null ? Number(sc.start) : 0;
+  const keyStr = key == null ? '' : String(key).trim();
+  const keyLower = keyStr.toLowerCase();
+  const keyClean = normalizeAnchorToken(keyStr);
+  const useDefaultOffset = offset === -0.05;
+
+  // If no key is provided, resolve from scene-level primary anchor
+  if (!keyStr) {
+    const tIn = finiteNum(sc.t_in);
+    const tAnchor = finiteNum(sc.t_anchor);
+    const tAbs = (!useDefaultOffset && tAnchor !== null)
+      ? (tAnchor + offset)
+      : (tIn !== null ? tIn : (tAnchor !== null ? tAnchor + offset : null));
+    if (tAbs !== null) return Math.max(0, tAbs - scStart);
+    return fallback;
+  }
+
+  // 1. Lookup in sc.anchors (case-insensitive / punctuation-stripped)
+  if (sc.anchors && typeof sc.anchors === 'object' && !Array.isArray(sc.anchors)) {
+    let entry = null;
+    if (Object.prototype.hasOwnProperty.call(sc.anchors, keyStr)) {
+      entry = sc.anchors[keyStr];
+    } else {
+      const aKeys = Object.keys(sc.anchors);
+      for (let i = 0; i < aKeys.length; i++) {
+        const ak = aKeys[i];
+        const cand = sc.anchors[ak];
+        if (ak.toLowerCase() === keyLower ||
+            (keyClean && normalizeAnchorToken(ak) === keyClean) ||
+            (cand && keyClean && normalizeAnchorToken(cand.word) === keyClean)) {
+          entry = cand;
+          break;
+        }
+      }
+    }
+    if (entry && typeof entry === 'object' && entry.matched !== false) {
+      const t0 = finiteNum(entry.t0);
+      const tIn = finiteNum(entry.t_in);
+      const tAbs = (!useDefaultOffset && t0 !== null)
+        ? (t0 + offset)
+        : (tIn !== null ? tIn : (t0 !== null ? t0 + offset : null));
+      if (tAbs !== null) return Math.max(0, tAbs - scStart);
+    }
+  }
+
+  // 2. Check scene-level anchorWord when it matches key
+  if (sc.anchorWord && keyClean && normalizeAnchorToken(sc.anchorWord) === keyClean) {
+    const tIn = finiteNum(sc.t_in);
+    const tAnchor = finiteNum(sc.t_anchor);
+    const tAbs = (!useDefaultOffset && tAnchor !== null)
+      ? (tAnchor + offset)
+      : (tIn !== null ? tIn : (tAnchor !== null ? tAnchor + offset : null));
+    if (tAbs !== null) return Math.max(0, tAbs - scStart);
+  }
+
+  // 3. Fallback: scan sc.words for a matched Whisper-aligned word
+  if (Array.isArray(sc.words) && keyClean) {
+    for (let i = 0; i < sc.words.length; i++) {
+      const w = sc.words[i];
+      if (!w || w.matched === false) continue;
+      const t0 = finiteNum(w.t0);
+      if (t0 === null) continue;
+      const wClean = normalizeAnchorToken(w.w != null ? w.w : w.word);
+      const spokenClean = normalizeAnchorToken(w.spoken_w);
+      if (wClean === keyClean || (spokenClean && spokenClean === keyClean)) {
+        return Math.max(0, (t0 + offset) - scStart);
+      }
+    }
+  }
+
+  // 4. Standalone preview fallback (no timing.json anchor/word match)
+  return fallback;
+}
+
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const easeOut = x => { x = clamp01(x); return 1 - Math.pow(1 - x, 3); };
 const easeOutQuart = x => { x = clamp01(x); return 1 - Math.pow(1 - x, 4); };
@@ -635,24 +739,54 @@ function mountEditorialPreview(config) {
 
   // Audio-first timing.json override (injected by render.mjs --timing or config.timing)
   const timingSpec = config.timing || global.__EDITORIAL_TIMING__ || null;
+  let timingHydrated = false;
   if (timingSpec && Array.isArray(timingSpec.scenes) && timingSpec.scenes.length > 0) {
     const byId = new Map(timingSpec.scenes.map(ts => [Number(ts.id), ts]));
-    let cursor = 0;
+    let anyMissingStart = false;
+
     scenes.forEach(sc => {
       const ts = byId.get(Number(sc.id));
-      if (ts && Number(ts.dur) > 0) {
-        sc.start = Number.isFinite(Number(ts.start)) ? Number(ts.start) : cursor;
-        sc.dur = Number(ts.dur);
+      if (ts) {
+        timingHydrated = true;
+        sc._timingHydrated = true;
+        const tsDur = finiteNum(ts.dur);
+        if (tsDur !== null && tsDur > 0) sc.dur = tsDur;
+        const tsStart = finiteNum(ts.start);
+        if (tsStart !== null && tsStart >= 0) {
+          sc.start = tsStart;
+        } else {
+          anyMissingStart = true;
+        }
+        const clipDur = finiteNum(ts.clip_dur);
+        if (clipDur !== null) sc.clip_dur = clipDur;
+        const breathPause = finiteNum(ts.breath_pause);
+        if (breathPause !== null) sc.breath_pause = breathPause;
         if (Array.isArray(ts.words)) sc.words = ts.words;
-        if (ts.anchorWord) sc.anchorWord = ts.anchorWord;
+        if (Object.prototype.hasOwnProperty.call(ts, 'anchorWord')) sc.anchorWord = ts.anchorWord;
+        if (Object.prototype.hasOwnProperty.call(ts, 't_anchor')) sc.t_anchor = finiteNum(ts.t_anchor);
+        if (Object.prototype.hasOwnProperty.call(ts, 't_in')) sc.t_in = finiteNum(ts.t_in);
+        if (ts.anchors && typeof ts.anchors === 'object') sc.anchors = ts.anchors;
+        if (Array.isArray(ts.unmatched_words)) sc.unmatched_words = ts.unmatched_words;
       } else {
-        sc.start = cursor;
+        anyMissingStart = true;
       }
-      cursor = sc.start + sc.dur;
     });
+
+    if (anyMissingStart) {
+      let cursor = 0;
+      scenes.forEach(sc => {
+        sc.start = Number(cursor.toFixed(6));
+        cursor += (finiteNum(sc.dur) !== null && Number(sc.dur) > 0) ? Number(sc.dur) : 0;
+      });
+    }
   }
 
-  const totalDur = scenes.reduce((s, sc) => s + sc.dur, 0);
+  const totalDur = scenes.length > 0
+    ? Number(Math.max(
+        scenes.reduce((s, sc) => s + (finiteNum(sc.dur) || 0), 0),
+        (finiteNum(scenes[scenes.length - 1].start) || 0) + (finiteNum(scenes[scenes.length - 1].dur) || 0)
+      ).toFixed(6))
+    : 0;
 
   document.title = `${title} — Editorial Motion v12`;
 
@@ -775,7 +909,7 @@ function mountEditorialPreview(config) {
     const p = localT / life;
 
     ctxB.clearRect(0, 0, activeW, activeH);
-    lastCam = renderScene(ctxB, sc.id, p, time, IMG, CACHE, HT, localT) || { x: 0, y: 0, zoom: 1, roll: 0 };
+    lastCam = renderScene(ctxB, sc.id, p, time, IMG, CACHE, HT, localT, sc) || { x: 0, y: 0, zoom: 1, roll: 0 };
     mainCtx.clearRect(0, 0, activeW, activeH);
 
     if (scIdx > 0 && sc.trans && tDur > 0 && localT < tDur) {
@@ -783,7 +917,7 @@ function mountEditorialPreview(config) {
       const prevLife = prev.dur + tDur;
       const prevP = Math.min(1.0, (prev.dur + localT) / prevLife);
       ctxA.clearRect(0, 0, activeW, activeH);
-      renderScene(ctxA, prev.id, prevP, time, IMG, CACHE, HT, prev.dur + localT);
+      renderScene(ctxA, prev.id, prevP, time, IMG, CACHE, HT, prev.dur + localT, prev);
       compositeTransition(mainCtx, bufA, bufB, sc.trans, localT / tDur, time);
     } else {
       mainCtx.drawImage(bufB, 0, 0);
@@ -979,6 +1113,6 @@ global.EM = {
   W, H, TRANS_DUR, clamp01, easeOut, easeOutQuart, easeOutExpo, easeIn, easeInOut, easeOutBack,
   lerp, seeded, stepped, impactShake, withCam, drawCover, drawRectCover, traceTornRect,
   drawAnchoredYear, drawTapeReveal, drawSerifPunch, drawSource, drawBlueDottedCurve,
-  getSize, getFonts, getChannelConfig, mountEditorialPreview
+  getSize, getFonts, getChannelConfig, getAnchorLocalT, hasTimingData, mountEditorialPreview
 };
 })(window);
