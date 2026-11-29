@@ -71,3 +71,20 @@ Inventory of all **37** binary media assets used by the local showcase (`D:\Chan
 ### 4. Local Studio & AI-Generated Cutouts (`coffee_mug_cutout.png`, `crowd_*`, `hand_*`, `hands_both_cutout.png`, `keyboard_1962_cutout.png`, `mona_frame_cutout.png`, `tulip_cutout.png`, `vhs_*`)
 - **Provenance & Commercial Rights:** For every AI-generated cutout, record the generator, account plan (confirming commercial usage rights), and prompt/date. For derived cutouts (e.g., `vhs_cutout.png` from `vhs_raw.jpg`), confirm the underlying raw image's license.
 - **Trademark & Platform Disclosure Check:** Inspect `vhs_cutout.png`, `keyboard_1962_cutout.png`, and archival props for unintended third-party logos or brand marks; obscure or replace if needed. Follow platform disclosure rules for synthetic/AI media where applicable.
+
+### 5. Local TTS Models, Watermarks & Voice Cloning Provenance Policy
+
+| TTS Model / Engine | Role | License | Watermark / Technical Notes | Commercial Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Kokoro-82M** (`kokoro` official library) | Primary production TTS | **Apache 2.0** | No audio watermark; runs locally on Colab T4 or CPU; supports distinct per-channel `voice_profile` IDs & blends. | **APPROVED (Primary)** |
+| **Chatterbox TTS** (`chatterbox-tts`) | Optional expressive TTS | **MIT** | **PerTh Watermark:** Chatterbox embeds Resemble AI's imperceptible **PerTh neural watermark** into generated audio outputs. Log usage in channel provenance and verify platform compliance. | **APPROVED (Optional, note PerTh watermark)** |
+| **edge-tts** (Microsoft Edge wrapper) | Fast drafts / smoke tests only | Unofficial wrapper (MIT client, Microsoft service ToS) | Relies on unofficial read-aloud endpoint; limited voice pool risks factory-voice sameness across monetized channels. | **DRAFTS ONLY** |
+| **OmniVoice** | **PROHIBITED** | **CC-BY-NC (Non-Commercial model weights)** | Model weights prohibit commercial / monetized use. **DO NOT USE OmniVoice** in any workflow or channel bible (`check_script.py` and `align_tts.py` reject `omnivoice` automatically). | **FORBIDDEN** |
+
+#### Voice Cloning Reference Clip Policy (if using Chatterbox `--ref-audio`)
+- **Explicit License or Written Consent Required:** Never clone a real person's voice (celebrity, narrator, YouTuber, public figure, or private individual) without documented written permission or an explicit commercial voice-cloning license.
+- **Mandatory Provenance Row:** Before any cloned voice enters production, log a row in this ledger containing:
+  1. Reference clip filename and SHA-256 hash
+  2. Speaker / Licensor name and written consent / license URL or contract ID
+  3. Permitted channels and territory scope
+- **Channel Uniqueness:** Every channel must define a unique `voice_profile` in its Channel Bible (`check_script.py` blocks two channels sharing an identical `voice_profile`).

@@ -1,88 +1,123 @@
-# Editorial Motion (v11) & Humanizer (v5.1) Skills
+# Editorial Motion (v12 Audio-First) & Humanizer (v6.0) Skills
 
-Agent skills, Canvas2D preview/export engine, governance checker, and headless render pipeline for producing 2.5D editorial documentary and photo-collage motion videos, paired with an anti-slop humanizer skill and forensic residue scanner.
+Agent skills, Canvas2D preview/export engine, audio-first local TTS + Whisper forced-alignment pipeline (`Kokoro` / `Chatterbox` → `timing.json`), governance checker, and headless Google Colab MP4 render pipeline for producing 2.5D editorial documentary and photo-collage motion videos for international English audiences (with Indonesian as secondary `--lang id` mode).
+
+## Audio-First Workflow (Mandatory Order)
+
+```text
+script.json (narration + narration_spoken)
+  -> align_tts.py (Kokoro/Chatterbox at 1.0x natural speed, ZERO atempo + Whisper)
+  -> timing.json (natural per-scene clip_dur + breath_pause, words[], anchorWord)
+  -> check_script.py --timing timing.json (trim script if pacing warns; never speed up voice)
+  -> build HTML/Canvas visuals locked to timing.json
+  -> render.mjs --timing timing.json --vo voiceover.wav --resume -> final 1080x1920 MP4 + .srt/.vtt
+```
+
+> **Hard Rule:** Never build scene visuals before `timing.json` exists and passes pacing checks. Never apply `atempo` speed-up to force narration into a scene.
 
 ## Repository Structure
 
 ```text
 .
-├── assets_ledger.md                        # 37-asset provenance inventory & license compliance review
+├── assets_ledger.md                        # 37-asset provenance inventory + TTS model licensing & cloning policy
 ├── README.md
-├── channels/                               # Per-channel originality & style governance configs
-│   ├── example_channel_bible.json          # Sample channel bible (niche, structures, K/T subsets, lookback)
-│   └── video_ledger.json                   # Append-only log of published/draft videos for anti-repetition
+├── channels/                               # Per-channel originality, style & voice_profile governance configs
+│   ├── example_channel_bible.json          # Sample English channel bible (voice_profile, K/T subsets, lookback)
+│   └── video_ledger.json                   # Append-only log of videos for cross-video originality checks
 ├── engine/
-│   ├── editorial_engine.js                 # v11 Canvas2D rig (60fps preview + ?export=1, 9:16 & 16:9, channelConfig)
+│   ├── editorial_engine.js                 # v12 Canvas2D rig (English UI, ?export=1, 9:16/16:9, __EDITORIAL_TIMING__)
 │   └── preview.css                         # Interactive browser preview player layout
-├── render/                                 # Decoupled headless MP4 & forced-alignment pipeline
-│   ├── render.mjs                          # Playwright + FFmpeg deterministic MP4 & scene-still renderer
-│   ├── colab_render.ipynb                  # Google Colab T4 GPU/EGL resumable render notebook (Drive cache)
-│   ├── align_tts.py                        # TTS + Whisper forced alignment -> words.json, narration.srt/.vtt
-│   └── fontconfig_colab.conf               # Linux/Colab fontconfig mapping for cross-OS font parity
-├── examples/                               # 5 code-only HTML/JS showcase demos + fact ledger
+├── render/                                 # Decoupled headless MP4 & Colab pipeline
+│   ├── render.mjs                          # Playwright + FFmpeg deterministic MP4 renderer (--stills, --resume, --timing, --vo)
+│   ├── colab_render.ipynb                  # Google Colab T4 notebook (setup, Voice Audition cell, Kokoro+Whisper, render)
+│   ├── align_tts.py                        # Wrapper delegating to skills/editorial-motion/scripts/align_tts.py
+│   └── fontconfig_colab.conf               # Linux/Colab fontconfig mapping (Impact->Anton, Georgia->Gelasio, etc.)
+├── examples/                               # 5 code-only English HTML/JS showcase demos + script.json + fact ledger
 │   ├── index.html
-│   ├── ledger.md                           # Fact ledger (verified rows for demos 02/04/05 + audit notes for 01/03)
+│   ├── ledger.md                           # English Fact Ledger (verified/needs verification/illustrative prop)
+│   ├── 02_apollo_11_code.script.json       # Pilot single-source script (narration + narration_spoken + on_screen)
 │   ├── 01_tulip_mania.html
 │   ├── 02_apollo_11_code.html
 │   ├── 03_mona_lisa_heist.html
 │   ├── 04_blockbuster_netflix.html
 │   └── 05_voyager_golden_record.html
 └── skills/
-    ├── editorial-motion/                   # Core editorial documentary skill (v11)
-    │   ├── SKILL.md                        # 6-stage (+ Stage 1.5 Originality Brief) workflow & export pipeline
+    ├── editorial-motion/                   # Core editorial documentary skill (v12 Audio-First)
+    │   ├── SKILL.md                        # Audio-first 6-stage (+ Stage 1.5) workflow
     │   ├── references/
     │   │   ├── visual_grammar.md           # 6-layer parallax, cutouts, 3 rotating font sets
     │   │   ├── camera_movement.md          # K01-K30, T01-T39, Movement Ledger & Mood Matrix
     │   │   ├── style_presets.md            # 4 editorial visual presets
-    │   │   ├── channel_bible.md            # Channel Bible, Stage 1.5 Originality Brief & Video Ledger spec
-    │   │   ├── script_and_loop_hook.md     # Pacing (1.8-2.6 w/s), Fact Ledger, word alignment
-    │   │   ├── quality_gate.md             # Consolidated pre-ship QA, Cutout Edge QA, SRT sidecar
+    │   │   ├── channel_bible.md            # Channel Bible (voice_profile), Stage 1.5 Originality Brief & Video Ledger
+    │   │   ├── script_and_loop_hook.md     # English pacing (2.1-2.8 w/s), script.json, timing.json, ID appendix
+    │   │   ├── quality_gate.md             # Audio-first pre-visual gate, Cutout Edge QA, sidecar SRT/VTT
     │   │   └── assets_and_audio.md         # TextureLabs & Mixkit BGM/SFX map
     │   └── scripts/
-    │       ├── check_script.py             # v11.0 mechanical, fact-ledger & channel-governance checker
+    │       ├── align_tts.py                # Kokoro/Chatterbox/Edge TTS + Whisper forced alignment -> timing.json + .srt/.vtt
+    │       ├── check_script.py             # Mechanical, Fact Ledger, --timing pacing & voice_profile governance checker
     │       ├── fetch_texturelabs.py        # Auto-fetch tactile surface textures (TextureLabs.org)
     │       ├── fetch_audio.py              # Auto-fetch Mixkit BGM & tactile SFX
-    │       └── test_check_script*.py       # Unit tests for mechanical checks & v11 governance rules
-    └── humanizer/                          # Anti-slop writing & narration skill (v5.1)
-        ├── SKILL.md                        # §0 Positive Voice Tests + blader/jooray + ID doc rules
+    │       └── test_check_script*.py       # Unit tests (parser, English connectors, timing.json, voice_profile, ledger)
+    └── humanizer/                          # Anti-slop writing & narration skill (v6.0 English-First)
+        ├── SKILL.md                        # §0 Positive Voice Tests + English Documentary TTS rules + ID appendix
         └── scripts/
             └── forensic_residue.py         # Automated machine-residue scanner
 ```
 
 ## Quick Commands
 
-### 1. Automated Script, Fact Ledger & Channel Governance Checker (`check_script.py` v11.0)
+### 1. Stage 3 — Audio-First Local TTS + Whisper Forced Alignment (`align_tts.py`)
 ```bash
-# Draft warning mode (exits 0 with warnings)
+# Dry-run natural-rate timing.json check (no TTS/GPU needed)
+python skills/editorial-motion/scripts/align_tts.py \
+  --script examples/02_apollo_11_code.script.json \
+  --out-dir ./out/02_apollo --dry-run
+
+# Local Kokoro TTS (Apache 2.0, primary) + Whisper word alignment -> voiceover.wav + timing.json + .srt/.vtt
+python skills/editorial-motion/scripts/align_tts.py \
+  --script examples/02_apollo_11_code.script.json \
+  --channel-bible channels/example_channel_bible.json \
+  --engine kokoro --voice bm_george --lang en \
+  --out-dir ./out/02_apollo
+
+# Optional expressive Chatterbox TTS (MIT, PerTh watermarked)
+python skills/editorial-motion/scripts/align_tts.py \
+  --script examples/02_apollo_11_code.script.json \
+  --engine chatterbox --lang en --out-dir ./out/02_apollo
+```
+
+### 2. Automated Script, Fact Ledger, Measured Audio Pacing & Governance Checker (`check_script.py`)
+```bash
+# Default English (--lang en) check against Fact Ledger
 python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md
 
-# Strict mode (exits 1 on any warning/violation)
-python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md --strict
-
-# Final publish gate (implies --strict; requires every non-illustrative row to be "terverifikasi" with an http(s) URL)
-python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md --final
-
-# Channel Bible + Video Ledger originality governance check against the last N videos
+# Audio-first pacing check using real measured durations from timing.json
 python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md \
+  --timing ./out/02_apollo/timing.json --strict
+
+# Final publish gate + Channel Bible (including cross-channel voice_profile uniqueness) + Video Ledger
+python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md \
+  --timing ./out/02_apollo/timing.json \
   --channel-bible channels/example_channel_bible.json \
-  --video-ledger channels/video_ledger.json
+  --video-ledger channels/video_ledger.json \
+  --final
+
+# Run full unit test suite
+python -m unittest discover -s skills/editorial-motion/scripts -p "test_*.py" -v
 ```
 
-### 2. Forced Alignment & Headless MP4 Render (`render/`)
+### 3. Headless MP4 Render (`render/render.mjs` & Google Colab T4)
 ```bash
-# Generate TTS + Whisper word timestamps (words.json) and off-canvas captions (narration.srt / .vtt)
-python render/align_tts.py --demo examples/02_apollo_11_code.html --out-dir ./out/02_apollo
+# Fast scene-midpoint stills QA (verifies [FONT OK] metrics and 13/13 assets)
+node render/render.mjs --demo examples/02_apollo_11_code.html --assets <assets_dir> --engine-dir engine --work-dir ./out/02_apollo --stills
 
-# Capture scene-midpoint QA stills or render final MP4 via Playwright + FFmpeg
-node render/render.mjs --demo examples/02_apollo_11_code.html --assets D:/Channel/_editorial_showcase/assets --engine-dir engine --stills --work-dir ./out/02_apollo
-node render/render.mjs --demo examples/02_apollo_11_code.html --assets D:/Channel/_editorial_showcase/assets --engine-dir engine --out ./out/02_apollo.mp4 --fps 30
+# Full resumable MP4 render locked to timing.json + voiceover.wav (BGM ducked -16 dB + scene SFX)
+node render/render.mjs --demo examples/02_apollo_11_code.html --assets <assets_dir> --engine-dir engine \
+  --work-dir ./out/02_apollo --timing ./out/02_apollo/timing.json --vo ./out/02_apollo/voiceover.wav \
+  --out ./out/02_apollo_11_code.mp4 --fps 30 --resume
 ```
-For GPU/EGL rendering with Google Drive segment caching, open [render/colab_render.ipynb](./render/colab_render.ipynb) (uses [render/fontconfig_colab.conf](./render/fontconfig_colab.conf) for consistent typography on Linux).
+For Google Colab T4 GPU execution—including the **Voice Audition cell** (comparing multiple Kokoro voices + a Chatterbox sample saved to Drive)—open [render/colab_render.ipynb](./render/colab_render.ipynb).
 
 ## Notes
-- `examples/` contains **code-only** HTML/JS files for lightweight reading and review. Binary media assets (PNG cutouts, TextureLabs JPGs, Mixkit MP3s) are omitted from git and tracked in [assets_ledger.md](./assets_ledger.md); running a local preview requires placing `editorial_engine.js`, `preview.css`, and an `assets/` folder beside the HTML files.
-- **v11 Highlights:**
-  - `editorial_engine.js` v11: clean `?export=1` / `window.__EDITORIAL_EXPORT__` capture mode, configurable `9:16` / `16:9` canvas dimensions, `channelConfig` injection, non-silent asset loading (`window.__EDITORIAL_ASSETS__`), and render metadata exports (`window.__EDITORIAL_META__`, `window.__EDITORIAL_SCENES__`).
-  - `render/` decoupled export pipeline (`render.mjs`, `colab_render.ipynb`, `align_tts.py`, `fontconfig_colab.conf`).
-  - **Stage 1.5 Originality Brief**, `references/channel_bible.md`, `channels/` configs, and `check_script.py` v11.0 governance flags (`--channel-bible`, `--video-ledger`, `--strict`, `--final`).
-  - Fact-checked corrections applied to demos `02`, `04`, and `05` in `examples/` + full 37-file license review in `assets_ledger.md`.
+- `examples/` contains **code-only** HTML/JS/JSON files. Binary media assets (PNG cutouts, TextureLabs JPGs, Mixkit MP3s) are omitted from git and documented in [assets_ledger.md](./assets_ledger.md).
+- **TTS License Policy:** **Kokoro** (Apache 2.0) is primary; **Chatterbox** (MIT, embeds PerTh watermark) is optional for expressive reads; **`edge-tts`** is for fast drafts only; **OmniVoice is strictly forbidden** due to CC-BY-NC non-commercial model weights.
