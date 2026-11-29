@@ -17,6 +17,7 @@ NOTE FOR MONETIZED CHANNELS:
   (e.g. Chatterbox TTS) and pass it via --audio <voiceover.wav>.
 """
 import argparse
+import array
 import asyncio
 import json
 import os
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 from pathlib import Path
 
 STOPWORDS = {
@@ -223,54 +225,47 @@ def build_timeline_voiceover(scenes: list[dict], out_dir: Path, voice: str, rate
         })
 
     master_wav = out_dir / 'voiceover.wav'
-    local_wav = Path(tempfile.gettempdir()) / f'editorial_vo_{os.getpid()}.wav'
-    if not placed_clips:
-        subprocess.run(
-            [
-                'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
-                '-f', 'lavfi', '-t', f'{total_dur:.3f}', '-i', 'anullsrc=r=48000:cl=stereo',
-                '-t', f'{total_dur:.3f}',
-                '-c:a', 'pcm_s16le', str(local_wav),
-            ],
-            check=True,
-        )
-        shutil.copyfile(local_wav, master_wav)
-        local_wav.unlink(missing_ok=True)
-        return master_wav
+    sample_rate = 48000
+    channels = 2
+    total_frames = max(1, int(round(total_dur * sample_rate)))
+    mix_buf = [0] * (total_frames * channels)
 
-    inputs = ['-f', 'lavfi', '-t', f'{total_dur:.3f}', '-i', 'anullsrc=r=48000:cl=stereo']
-    filter_parts = [f'[0:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS[base]']
-    mix_inputs = ['[base]']
-
-    for idx, clip in enumerate(placed_clips, start=1):
-        inputs.extend(['-i', str(clip['path'])])
-        chain = ['aformat=sample_rates=48000:channel_layouts=stereo']
+    for clip in placed_clips:
+        af_chain = ['aformat=sample_rates=48000:channel_layouts=stereo']
         if clip['tempo'] > 1.01:
-            chain.append(f"atempo={clip['tempo']:.4f}")
-        if clip['start_ms'] > 0:
-            chain.append(f"adelay={clip['start_ms']}|{clip['start_ms']}")
-        lbl = f'[c{idx}]'
-        filter_parts.append(f"[{idx}:a]{','.join(chain)}{lbl}")
-        mix_inputs.append(lbl)
+            af_chain.append(f"atempo={clip['tempo']:.4f}")
+        cmd = [
+            'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
+            '-i', str(clip['path']),
+            '-af', ','.join(af_chain),
+            '-f', 's16le', '-acodec', 'pcm_s16le', '-ar', str(sample_rate), '-ac', str(channels),
+            'pipe:1',
+        ]
+        res = subprocess.run(cmd, capture_output=True, check=False)
+        if res.returncode != 0:
+            err_txt = res.stderr.decode('utf-8', 'ignore').strip()
+            raise RuntimeError(f"FFmpeg decode failed for scene {clip['scene_id']}: {err_txt}")
 
-    filter_parts.append(
-        f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:dropout_transition=0:normalize=0,"
-        f"atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS[out]"
-    )
+        samples = array.array('h')
+        samples.frombytes(res.stdout)
+        if sys.byteorder == 'big':
+            samples.byteswap()
 
-    cmd = [
-        'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
-        *inputs,
-        '-filter_complex', ';'.join(filter_parts),
-        '-map', '[out]',
-        '-t', f'{total_dur:.3f}',
-        '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2',
-        str(local_wav),
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if res.returncode != 0:
-        local_wav.unlink(missing_ok=True)
-        raise RuntimeError(f'FFmpeg voiceover assembly failed: {res.stderr.strip()}')
+        start_sample = int(round((clip['start_ms'] / 1000.0) * sample_rate)) * channels
+        limit = min(len(samples), len(mix_buf) - start_sample)
+        for i in range(max(0, limit)):
+            mix_buf[start_sample + i] += samples[i]
+
+    out_pcm = array.array('h', (max(-32768, min(32767, v)) for v in mix_buf))
+    if sys.byteorder == 'big':
+        out_pcm.byteswap()
+
+    local_wav = Path(tempfile.gettempdir()) / f'editorial_vo_{os.getpid()}.wav'
+    with wave.open(str(local_wav), 'wb') as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(out_pcm.tobytes())
 
     shutil.copyfile(local_wav, master_wav)
     local_wav.unlink(missing_ok=True)
