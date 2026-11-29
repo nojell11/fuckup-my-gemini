@@ -6,7 +6,10 @@
  * Google Drive --resume segment caching, --stills QA, and audio mixing.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -129,8 +132,9 @@ function resolveAssetsDir(explicitAssets, demoAbs) {
   return candidates[0];
 }
 
-function stageWorkspace({ demoAbs, engineDirAbs, assetsAbs, workDir }) {
-  const stageDir = path.join(workDir, '_stage');
+function stageWorkspace({ demoAbs, engineDirAbs, assetsAbs, demoStem }) {
+  // Stage on local OS temp SSD (not Google Drive) so symlinks work cleanly with zero 37-file copy
+  const stageDir = path.join(os.tmpdir(), `editorial_stage_${demoStem}`);
   const stageAssets = path.join(stageDir, 'assets');
 
   // Unlink existing assets symlink FIRST so we never touch the real assets target
@@ -668,14 +672,43 @@ async function main() {
     demoAbs,
     engineDirAbs,
     assetsAbs,
-    workDir
+    demoStem
   });
+
+  // Invalidate stale --resume segments automatically when demo HTML, engine, fps, or maxSeconds change
+  const fpHash = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(demoAbs))
+    .update(fs.readFileSync(path.join(engineDirAbs, 'editorial_engine.js')))
+    .update(`fps=${opts.fps}|max=${opts.maxSeconds}`)
+    .digest('hex');
+  const fpFile = path.join(workDir, '.render_fingerprint.json');
+  if (opts.resume && fs.existsSync(fpFile)) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(fpFile, 'utf8'));
+      if (prev.hash !== fpHash) {
+        const stale = fs.readdirSync(workDir).filter((f) => /^seg_\d+\.mp4$/.test(f));
+        for (const f of stale) fs.rmSync(path.join(workDir, f), { force: true });
+        if (stale.length > 0) {
+          console.log(`[RESUME] Source/config changed; cleared ${stale.length} stale cached segment(s).`);
+        }
+      }
+    } catch {
+      // Ignore corrupt fingerprint file
+    }
+  }
+  if (!opts.stills) {
+    fs.writeFileSync(fpFile, JSON.stringify({ hash: fpHash, demo: path.basename(demoAbs), fps: opts.fps, maxSeconds: opts.maxSeconds }, null, 2));
+  }
 
   console.log(`[INFO] Demo: ${demoAbs}`);
   console.log(`[INFO] Assets: ${assetsAbs}`);
+  console.log(`[INFO] Stage dir (local): ${stageDir}`);
   console.log(`[INFO] Work dir: ${workDir}`);
 
-  const { chromium } = await import('playwright');
+  // Use CommonJS createRequire so NODE_PATH (e.g. Colab /content/pw_env/node_modules) resolves cleanly!
+  const require = createRequire(import.meta.url);
+  const { chromium } = require('playwright');
   const browser = await chromium.launch({
     headless: true,
     args: [
@@ -711,6 +744,38 @@ async function main() {
 
     const targetUrl = `${pathToFileURL(stageHtml).href}?export=1`;
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+
+    // Inject @font-face local aliases so Linux Chromium maps Impact->Anton, Georgia->Gelasio, etc.
+    // even when fontconfig skips non-metric-compatible substitutions, then preload canvas fonts.
+    const FONT_ALIASES = {
+      'Impact': 'Anton',
+      'Arial Black': 'Anton',
+      'Georgia': 'Gelasio',
+      'Times New Roman': 'Gelasio',
+      'Segoe UI': 'Liberation Sans',
+      'Rockwell': 'Roboto Slab',
+      'Cambria': 'Roboto Slab',
+      'Consolas': 'JetBrains Mono',
+      'Arial Narrow': 'Oswald',
+      'Segoe Script': 'Caveat'
+    };
+    await page.addStyleTag({
+      content: Object.entries(FONT_ALIASES)
+        .map(([alias, target]) => `@font-face{font-family:"${alias}";src:local("${target}");font-weight:100 900;}`)
+        .join('\n')
+    });
+    await page.evaluate(() =>
+      Promise.allSettled(
+        [
+          '900 100px Impact',
+          'italic 700 60px Georgia',
+          '900 60px "Roboto Slab"',
+          '700 28px "JetBrains Mono"',
+          '700 60px Oswald',
+          '700 48px Caveat'
+        ].map((f) => document.fonts.load(f))
+      )
+    );
 
     const { meta, scenes } = await waitForEngineReady(page);
     if (meta.width !== 1080 || meta.height !== 1920) {

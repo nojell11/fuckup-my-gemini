@@ -9,6 +9,12 @@ via faster-whisper (fallback: openai-whisper), and outputs:
   - words.json      (quality_gate.md §4 contract: words[{w,t0,t1}] + beats[{text,anchorWord,offset,hold}])
   - narration.srt   (mandatory off-canvas SubRip captions, never burned onto canvas)
   - narration.vtt   (mandatory off-canvas WebVTT captions, never burned onto canvas)
+
+NOTE FOR MONETIZED CHANNELS:
+  edge-tts is an unofficial wrapper around Microsoft Edge's read-aloud endpoint intended
+  for rapid drafts and testing only. For monetized production channels (and to avoid
+  factory-voice sameness across channels), record human VO or use a licensed/local model
+  (e.g. Chatterbox TTS) and pass it via --audio <voiceover.wav>.
 """
 import argparse
 import asyncio
