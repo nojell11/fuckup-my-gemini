@@ -309,6 +309,25 @@ def assign_scene_id(t_mid: float, scenes: list[dict]) -> int:
     return scenes[0]['id'] if scenes else 0
 
 
+def decode_audio_16k_mono_f32(audio_path: Path):
+    """Decode any audio file to 16kHz mono float32 numpy array via FFmpeg (avoids PyAV incompatibilities)."""
+    import numpy as np  # type: ignore
+
+    res = subprocess.run(
+        [
+            'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
+            '-i', str(audio_path),
+            '-ar', '16000', '-ac', '1', '-f', 'f32le', 'pipe:1',
+        ],
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        err = res.stderr.decode('utf-8', 'ignore').strip()
+        raise RuntimeError(f'FFmpeg 16kHz decode failed for {audio_path}: {err}')
+    return np.frombuffer(res.stdout, dtype=np.float32).copy()
+
+
 def align_with_whisper(audio_path: Path, lang: str, model_size: str, scenes: list[dict]) -> tuple[str, list[dict]]:
     """Run word-level forced alignment via faster-whisper (preferred) or openai-whisper."""
     # 1. Preferred: faster-whisper
@@ -327,8 +346,9 @@ def align_with_whisper(audio_path: Path, lang: str, model_size: str, scenes: lis
 
         print(f'[ALIGN] Running faster-whisper ({model_size}, {device}/{compute_type}, lang={lang})...')
         model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        audio_input = decode_audio_16k_mono_f32(audio_path)
         segments, _info = model.transcribe(
-            str(audio_path),
+            audio_input,
             language=lang,
             word_timestamps=True,
             vad_filter=True,
