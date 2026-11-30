@@ -21,9 +21,6 @@ script.json (narration + narration_spoken)
 .
 ├── assets_ledger.md                        # 37-asset provenance inventory + TTS model licensing & cloning policy
 ├── README.md
-├── channels/                               # Per-channel originality, style & voice_profile governance configs
-│   ├── example_channel_bible.json          # Sample English channel bible (voice_profile, K/T subsets, lookback)
-│   └── video_ledger.json                   # Append-only log of videos for cross-video originality checks
 ├── engine/
 │   ├── editorial_engine.js                 # v12 Canvas2D rig (English UI, ?export=1, 9:16/16:9, __EDITORIAL_TIMING__)
 │   └── preview.css                         # Interactive browser preview player layout
@@ -77,7 +74,7 @@ python skills/editorial-motion/scripts/align_tts.py \
 # Local Kokoro TTS (Apache 2.0, primary) + Whisper word alignment -> voiceover.wav + timing.json + .srt/.vtt
 python skills/editorial-motion/scripts/align_tts.py \
   --script examples/02_apollo_11_code.script.json \
-  --channel-bible channels/example_channel_bible.json \
+  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
   --engine kokoro --voice bm_george --lang en \
   --out-dir ./out/02_apollo
 
@@ -99,8 +96,8 @@ python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_cod
 # Final publish gate + Channel Bible (including cross-channel voice_profile uniqueness) + Video Ledger
 python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md \
   --timing ./out/02_apollo/timing.json \
-  --channel-bible channels/example_channel_bible.json \
-  --video-ledger channels/video_ledger.json \
+  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
+  --video-ledger skills/editorial-motion/templates/video_ledger.template.json \
   --final
 
 # Run full unit test suite

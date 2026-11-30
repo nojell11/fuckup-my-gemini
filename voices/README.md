@@ -3,8 +3,7 @@
 A catalog of narrator voices for the editorial-motion skill. It exists so an agent can propose a
 narrator that fits a channel's niche and tone, while a human keeps the final say (voices are judged by ear).
 
-Status: **seed**. It contains official Kokoro data and a vetted list of alternative engines.
-No previews have been generated yet and no voice has been human-reviewed.
+Status: **audited (Kokoro 15 candidates) / awaiting human review**. Official Kokoro data and T4 engine benchmarks are recorded; Kokoro previews live on Google Drive until copied locally, and no voice has been human-reviewed yet.
 
 ## Layout
 
@@ -31,8 +30,8 @@ voices/
 ## Status lifecycle
 
 1. `unaudited`: seeded from official data only.
-2. `audited`: preview exists and `measured` is filled.
-3. `approved` or `rejected`: set by a person. Only `approved` voices may be proposed to users.
+2. `audited`: `measured.*` is filled from the audition run and the preview MP3 exists at the path recorded in `preview` (either locally under `voices/previews/` or on Google Drive until copied into the repo).
+3. `approved` or `rejected`: set by a person after listening. Only `approved` voices may be offered as defaults; while none are `approved`, audited `primary_candidate` voices may be offered labeled as unreviewed (`belum direview`) alongside their preview path.
 
 ## Eligibility defaults (editable)
 

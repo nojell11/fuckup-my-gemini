@@ -230,10 +230,10 @@ class TestVideoOriginalityGovernance(unittest.TestCase):
             self.assertEqual(cs.check_video_originality(entry, SAMPLE_LEDGER, lookback=3), [])
 
     def test_real_channels_files_pass_governance(self):
-        bible_path = os.path.join(REPO_ROOT, 'channels', 'example_channel_bible.json')
-        ledger_path = os.path.join(REPO_ROOT, 'channels', 'video_ledger.json')
+        bible_path = os.path.join(REPO_ROOT, 'skills', 'editorial-motion', 'templates', 'channel_bible.template.json')
+        ledger_path = os.path.join(REPO_ROOT, 'skills', 'editorial-motion', 'templates', 'video_ledger.template.json')
         if not (os.path.exists(bible_path) and os.path.exists(ledger_path)):
-            self.skipTest('channels/ example files not present in this checkout')
+            self.skipTest('template channel files not present in this checkout')
         with open(bible_path, encoding='utf-8') as bf:
             bible = json.load(bf)
         with open(ledger_path, encoding='utf-8') as lf:

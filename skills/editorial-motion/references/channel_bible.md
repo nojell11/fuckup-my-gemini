@@ -4,18 +4,22 @@ Governance specification for multi-video documentary Shorts channels. Prevents t
 
 ---
 
-## 1. Channel Bible JSON (1 File per Channel)
+## 1. Channel Bible JSON (1 Identity File per Account)
 
-Store one JSON file per channel under `channels/<channel_id>.json` (reference example: `channels/example_channel_bible.json`).
+Store private per-channel files outside git under `CHANNEL_ROOT` (default Google Drive `/content/drive/MyDrive/Channel`; gitignored locally as `Channel/`). Reference templates live at `skills/editorial-motion/templates/channel_bible.template.json` and `skills/editorial-motion/templates/video_ledger.template.json`.
 
 ### Schema
 
 | Field | Type | Required | Purpose |
 | :--- | :--- | :---: | :--- |
-| `channel_id` | `string` | Yes | Unique kebab-case identifier for the channel (e.g. `archive-brief-en`). |
-| `niche` | `string` | Yes | Editorial scope and format focus (e.g. English historical & tech documentary Shorts). |
+| `account_id` | `string` | Yes | Unique identity ID per YouTube/social account (e.g. `archive-brief-en`). Shared across linked Long+Short folders. |
+| `channel_id` | `string` | Yes | Unique kebab-case channel slug (matches `account_id` on home folder). |
+| `platform` | `string` | Yes | One of `youtube-long`, `youtube-short`, `tiktok`, `instagram`, `facebook`. |
+| `home` | `string` | Yes | Relative home directory inside `CHANNEL_ROOT` where the canonical `channel_bible.json` and unified `video_ledger.json` live (e.g. `Youtube-Long/archive-brief-en`). |
+| `linked_accounts` | `array` | Yes | Companion format directories linked to this identity (e.g. `Youtube-Short/<slug>` holding `channel_link.json` + `short_overrides.json`). |
+| `niche` | `string` | Yes | Niche ID or editorial scope (e.g. `history-events`). |
 | `voice_persona` | `string` | Yes | Spoken register, pacing, and narrative stance (plain documentary reporter, zero hype). |
-| `voice_profile` | `object` | Yes | Distinct TTS synthesis identity for the channel: `{ engine, voice_id, speed, blend, pronunciation_overrides }`. Allowed engines: `kokoro` (primary, Apache 2.0), `chatterbox` (expressive optional, MIT), `edge` (drafts only). **OmniVoice is forbidden** (CC-BY-NC non-commercial weights). Two channels MUST NOT share an identical `voice_profile`. |
+| `voice_profile` | `object` | Yes | Distinct TTS synthesis identity: `{ engine, voice_id, expected_wps, blend, pronunciation_overrides }` (no speed-variant hacks). Allowed engines: `kokoro` (primary, Apache 2.0), `chatterbox` (expressive optional, MIT), `qwen3-tts` (candidate, Apache 2.0), `edge` (drafts only). **OmniVoice is forbidden**. Two distinct accounts MUST NOT share an identical `voice_profile`. |
 | `allowed_structures` | `string[]` | Yes | Approved narrative arc IDs allowed on this channel. |
 | `palette` | `object` or `string[]` | Yes | Named channel palette catalog (keyed by palette ID with `bg`, `ink`, `accents`). |
 | `font_sets` | `string[]` or `object` | Yes | Approved font pairing IDs from `references/visual_grammar.md` §6 (`set-a-grotesque-serif`, `set-b-slab-mono`, `set-c-condensed-script`). |
@@ -29,25 +33,24 @@ Store one JSON file per channel under `channels/<channel_id>.json` (reference ex
 ```json
 "voice_profile": {
   "engine": "kokoro",
-  "voice_id": "am_fenrir",
-  "speed": 1.0,
+  "voice_id": "bm_george",
+  "expected_wps": 2.74,
   "blend": null,
   "pronunciation_overrides": {
     "AGC": "A G C",
     "1202": "twelve oh two",
-    "72 KB": "seventy-two kilobytes",
-    "gulden": "guilders"
+    "72 KB": "seventy-two kilobytes"
   }
 }
 ```
-- `check_script.py` validates `voice_profile` and **rejects any two channels with an identical `(engine, voice_id, speed, blend)` signature** (via `--channels-dir` or automatic sibling scan next to `--channel-bible`).
+- `check_script.py` validates `voice_profile` and **rejects any two accounts with an identical `(engine, voice_id, blend)` signature** across the channel registry (`--channel-root` or `--channels-dir`).
 - `pronunciation_overrides` are automatically applied by `align_tts.py` when preparing `narration_spoken` for TTS.
 
 ---
 
 ## 2. Stage 1.5 — Mandatory Originality Brief (Pre-Script Gate)
 
-**Before writing a single line of script or scene code**, fill out this 4-line Originality Brief and verify it against the channel bible and the last `lookback_n` entries in `channels/video_ledger.json`:
+**Before writing a single line of script or scene code**, fill out this 4-line Originality Brief and verify it against the account's channel bible and the last `lookback_n` entries in its unified `video_ledger.json` (template: `skills/editorial-motion/templates/video_ledger.template.json`):
 
 ```markdown
 ### Originality Brief (Stage 1.5)
@@ -66,23 +69,27 @@ Store one JSON file per channel under `channels/<channel_id>.json` (reference ex
 
 ---
 
-## 3. Video Ledger (`channels/video_ledger.json`)
+## 3. Video Ledger (`video_ledger.json`)
 
-An **append-only** chronological log recording every produced video for the channel. Used by `check_script.py` to detect repetitive hooks, structures, palettes, and camera/transition reuse across consecutive uploads.
+An **append-only** chronological log stored in the account's home directory (`<CHANNEL_ROOT>/<home>/video_ledger.json`, template: `skills/editorial-motion/templates/video_ledger.template.json`). Combined across linked Long + Short formats for the same account.
 
 ### Schema
 
-Top-level object with `channel_id` and chronological `videos` array (a plain JSON array of video objects is also accepted by `check_script.py`):
+Top-level object with `account_id`, `channel_id`, and chronological `videos` array (a plain JSON array of video objects is also accepted by `check_script.py`):
 
 ```json
 {
-  "channel_id": "arsip-fakta-id",
+  "account_id": "archive-brief-en",
+  "channel_id": "archive-brief-en",
   "videos": [
     {
       "video_id": "01_tulip_mania",
       "date": "2026-11-24",
+      "format": "short",
+      "derived_from": null,
+      "duration_s": 24.0,
       "topic": "Tulip Mania 1637",
-      "unique_angle": "Membandingkan satu umbi Semper Augustus (5.200 gulden) melawan skala barang nyata hingga dekret pengadilan Mei 1637.",
+      "unique_angle": "Comparing one Semper Augustus bulb (5,200 gulden) against real goods up to the May 1637 contract freeze.",
       "hook_type": "concrete_question",
       "structure": "price-escalation-crash",
       "font_set": "set-a-grotesque-serif",
@@ -97,11 +104,12 @@ Top-level object with `channel_id` and chronological `videos` array (a plain JSO
 ### Rules
 1. **Append only:** Never delete or reorder past entries; always append new videos at the end in publish order.
 2. **`video_id` matches HTML filename stem:** e.g. `06_enigma_bombe` for `06_enigma_bombe.html`, allowing automatic lookup without passing `--video-meta`.
-3. **Non-empty `unique_angle`:** Copy directly from Line 1 of the Stage 1.5 Originality Brief.
+3. **Format & Derivation:** Set `format` to `"long"` or `"short"`; set `derived_from` to the parent `video_id` when a Short is cut from an existing Long video (or `null` for standalone topics).
+4. **Non-empty `unique_angle`:** Copy directly from Line 1 of the Stage 1.5 Originality Brief.
 
 ---
 
-## 4. Automated Checks (`scripts/check_script.py` v11.0)
+## 4. Automated Checks (`scripts/check_script.py`)
 
 Run governance checks alongside the standard script & fact-ledger checks:
 
@@ -109,8 +117,8 @@ Run governance checks alongside the standard script & fact-ledger checks:
 python skills/editorial-motion/scripts/check_script.py \
   examples/05_voyager_golden_record.html \
   examples/ledger.md \
-  --channel-bible channels/example_channel_bible.json \
-  --video-ledger channels/video_ledger.json \
+  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
+  --video-ledger skills/editorial-motion/templates/video_ledger.template.json \
   --lookback 3 \
   --strict
 ```
@@ -121,8 +129,8 @@ For a new draft not yet appended to `video_ledger.json`, pass `--video-meta draf
 python skills/editorial-motion/scripts/check_script.py \
   examples/06_new_demo.html \
   examples/ledger.md \
-  --channel-bible channels/example_channel_bible.json \
-  --video-ledger channels/video_ledger.json \
+  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
+  --video-ledger skills/editorial-motion/templates/video_ledger.template.json \
   --video-meta draft_meta.json \
   --strict
 ```

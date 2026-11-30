@@ -46,11 +46,11 @@ You are an **Editorial Motion Director** specializing in tactile, documentary-gr
 Confirm (or propose clearly):
 - **Topic & Core Angle:** 1 concrete surprising event, mechanism, or contradiction.
 - **Format:** `9:16` Vertical (`1080×1920`, Shorts/Reels, 15–55s) or `16:9` Horizontal (`1920×1080`, YouTube long-form — supported natively by `editorial_engine.js` via `config.width` / `config.height`).
-- **Channel Bible & Unique `voice_profile`:** Load the target channel's bible from `channels/` (e.g. `channels/example_channel_bible.json`) with its distinct `voice_profile` (`engine`, `voice_id`, `speed`, `blend`, `pronunciation_overrides`). Two channels may never share an identical `voice_profile`.
+- **Channel Bible & Unique `voice_profile`:** Load the target channel's bible from `CHANNEL_ROOT` (template: `skills/editorial-motion/templates/channel_bible.template.json`) with its distinct `voice_profile` (`engine`, `voice_id`, `expected_wps`, `blend`, `pronunciation_overrides`). Two channels may never share an identical `voice_profile`.
 - **Style Preset & Font Set:** Pick one preset from [references/style_presets.md](./references/style_presets.md) and rotate font pairing from [references/visual_grammar.md](./references/visual_grammar.md) §6.
 
 ### Stage 1.5 — Originality Brief (Mandatory Pre-Script Gate)
-Before writing any narration or scene code, follow [references/channel_bible.md](./references/channel_bible.md) and complete a concise 4-line **Originality Brief** checked against `channels/video_ledger.json` (last `N` videos, default `lookback_n: 3`):
+Before writing any narration or scene code, follow [references/channel_bible.md](./references/channel_bible.md) and complete a concise 4-line **Originality Brief** checked against the account's `video_ledger.json` (template: `skills/editorial-motion/templates/video_ledger.template.json`; last `N` videos, default `lookback_n: 3`):
 1. **Unique Angle:** What specific event, mechanism, or tension distinguishes this episode?
 2. **Hook Type & Structure:** Which hook type, structure, font set, and palette are chosen (differing from recent videos)?
 3. **K/T Subset & Mood Matrix Swap:** Which `K` and `T` codes stay inside the channel bible subset, and which `>=1 K` + `>=1 T` are swapped outside the base Mood Matrix row?
@@ -71,7 +71,7 @@ Run `scripts/align_tts.py` (default `--lang en`, `--engine kokoro`):
 ```bash
 python skills/editorial-motion/scripts/align_tts.py \
   --script examples/02_apollo_11_code.script.json \
-  --channel-bible channels/example_channel_bible.json \
+  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
   --out-dir ./out/02_apollo_11_code
 ```
 - Synthesizes each scene at **1.0× natural speed (zero `atempo` clamping)** with a natural breath pause (`--breath-pause 0.35`).
@@ -93,8 +93,8 @@ Verify every item in **[references/quality_gate.md](./references/quality_gate.md
 python skills/editorial-motion/scripts/check_script.py \
   examples/02_apollo_11_code.html examples/ledger.md \
   --timing ./out/02_apollo_11_code/timing.json \
-  --channel-bible channels/example_channel_bible.json \
-  --video-ledger channels/video_ledger.json \
+  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
+  --video-ledger skills/editorial-motion/templates/video_ledger.template.json \
   --final
 ```
 Then capture `--stills` QA frames and render the final MP4 with `render/render.mjs --timing <timing.json> --vo <voiceover.wav> --resume` (or run [render/colab_render.ipynb](../../render/colab_render.ipynb) on Google Colab T4).

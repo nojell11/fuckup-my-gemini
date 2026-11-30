@@ -5,3 +5,7 @@ node_modules/
 align_out/
 *.mp4
 *.wav
+# Private channel workspaces (configured via CHANNEL_ROOT; never commit)
+Channel/
+/Channel/
+.env
