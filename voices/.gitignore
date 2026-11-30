@@ -1,0 +1,3 @@
+# keep small mp3 previews in git, ignore raw audition renders
+*.wav
+_tmp/

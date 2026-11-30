@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "checked_on": "2026-11-30",
+  "policy": "Only engines that are free, run locally and allow commercial use may be 'active' or 'candidate'. Licences MUST be re-checked on the model card before any video is published. t4_status stays 'untested' until someone runs it on a Colab T4.",
+  "engines": [
+    {
+      "id": "kokoro",
+      "status": "active",
+      "license": "Apache-2.0 (weights)",
+      "commercial_use": "allowed",
+      "voice_source": "54 official preset voices; 28 English (20 US, 8 UK)",
+      "t4_status": "verified_cpu_only_in_pipeline",
+      "word_timestamps": "English only (verify in installed version)",
+      "notes": "Current default engine. Check the 'Creative Commons Attribution' section of the model card for attribution duties. Best male English voices only reach grade C+.",
+      "sources": [
+        "https://huggingface.co/hexgrad/Kokoro-82M"
+      ]
+    },
+    {
+      "id": "chatterbox",
+      "status": "active",
+      "license": "MIT",
+      "commercial_use": "allowed",
+      "voice_source": "zero-shot clone from a reference clip, or community 'predefined voices'",
+      "t4_status": "untested",
+      "word_timestamps": "none (use Whisper)",
+      "notes": "No official preset library. Reference clips must be licensed or consented; never clone a real person without permission. Output carries a PerTh watermark. Store seed and params (exaggeration, cfg_weight, temperature) in the channel voice_profile.",
+      "sources": [
+        "https://github.com/resemble-ai/chatterbox"
+      ]
+    },
+    {
+      "id": "qwen3-tts",
+      "status": "candidate",
+      "license": "Apache-2.0",
+      "commercial_use": "allowed",
+      "voice_source": "VoiceDesign (voice from a text description), CustomVoice (9 preset speakers, some native in other languages), Base (clone from ~3 s)",
+      "t4_status": "untested",
+      "word_timestamps": "none (use Whisper)",
+      "notes": "Best fit for niche->voice mapping through text descriptions. Description-based voices are hard to reproduce exactly: design once, save the reference/speaker prompt, reuse it. 0.6B is the realistic T4 size; 1.7B may not fit. Old Colab CUDA drivers can break torch.cuda.is_available(). FlashAttention 2 is optional; sdpa fallback exists.",
+      "sources": [
+        "https://github.com/QwenLM/Qwen3-TTS",
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "pocket-tts",
+      "status": "candidate",
+      "license": "CC-BY-4.0 plus prohibited-use terms",
+      "commercial_use": "allowed_with_attribution",
+      "voice_source": "26 pre-made voices; cloning repo is gated",
+      "t4_status": "untested",
+      "word_timestamps": "unknown",
+      "notes": "CPU friendly (100M). Attribution to Kyutai required. No pause or emotion control. Must not be used to clone without consent.",
+      "sources": [
+        "https://huggingface.co/kyutai/pocket-tts",
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "orpheus",
+      "status": "candidate",
+      "license": "Apache-2.0 on model card; Llama-3.2-3B base",
+      "commercial_use": "check_meta_terms",
+      "voice_source": "8 English voices: tara, leah, jess, leo, dan, mia, zac, zoe; emotion tags",
+      "t4_status": "untested",
+      "word_timestamps": "none (use Whisper)",
+      "notes": "3B model, gated download. Read Meta's Llama terms as well.",
+      "sources": [
+        "https://github.com/canopyai/Orpheus-TTS",
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "supertonic-3",
+      "status": "low_priority",
+      "license": "OpenRAIL-M (model), MIT (sample code)",
+      "commercial_use": "allowed_with_use_restrictions",
+      "voice_source": "10 preset voices, 31 languages, CPU",
+      "t4_status": "not_needed",
+      "word_timestamps": "unknown",
+      "notes": "Upstream repo archived Sept 2026; no further updates. Read the use restrictions (impersonation).",
+      "sources": [
+        "https://huggingface.co/Supertone/supertonic-3",
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "zonos",
+      "status": "watchlist",
+      "license": "Apache-2.0",
+      "commercial_use": "allowed",
+      "voice_source": "clone plus emotion/pitch sliders",
+      "t4_status": "untested",
+      "notes": "Still v0.1; needs 6 GB+ VRAM.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "melotts",
+      "status": "watchlist",
+      "license": "MIT",
+      "commercial_use": "allowed",
+      "voice_source": "5 English accents",
+      "t4_status": "not_needed",
+      "notes": "Fast CPU model; unlikely to match documentary narration quality.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "dia",
+      "status": "watchlist",
+      "license": "Apache-2.0",
+      "commercial_use": "allowed",
+      "voice_source": "dialogue, voice changes between runs without an audio prompt",
+      "t4_status": "untested",
+      "notes": "Built for two-speaker dialogue, not single-narrator channels.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "xtts-v2",
+      "status": "excluded",
+      "license": "CPML (non-commercial)",
+      "commercial_use": "no",
+      "notes": "Company closed; no commercial route.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "f5-tts",
+      "status": "excluded",
+      "license": "code MIT, weights CC-BY-NC",
+      "commercial_use": "no",
+      "notes": "Weights are non-commercial.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "fish-audio-s2-pro",
+      "status": "excluded",
+      "license": "Fish Audio Research License",
+      "commercial_use": "no",
+      "notes": "Commercial use needs a separate paid licence.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "indextts",
+      "status": "excluded",
+      "license": "bilibili Model Use License",
+      "commercial_use": "by_agreement",
+      "notes": "Commercial use requires contacting bilibili.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "omnivoice",
+      "status": "excluded",
+      "license": "code Apache-2.0, weights CC-BY-NC",
+      "commercial_use": "no",
+      "notes": "Pretrained weights are non-commercial. Some blogs wrongly say commercial use is fine.",
+      "sources": [
+        "https://huggingface.co/k2-fsa/OmniVoice"
+      ]
+    },
+    {
+      "id": "spark-tts",
+      "status": "excluded",
+      "license": "CC-BY-NC-SA (weights)",
+      "commercial_use": "no",
+      "notes": "Weights licence changed from Apache-2.0.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "chattts",
+      "status": "excluded",
+      "license": "CC-BY-NC-4.0 (model)",
+      "commercial_use": "no",
+      "notes": "Non-commercial.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    },
+    {
+      "id": "piper",
+      "status": "excluded",
+      "license": "GPL-3.0 engine; per-voice dataset licences",
+      "commercial_use": "risky",
+      "notes": "Project states it is intended for personal use and research; some voices have restrictive licences.",
+      "sources": [
+        "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
+      ]
+    }
+  ]
+}

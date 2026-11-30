@@ -1,0 +1,1022 @@
+{
+  "schema_version": 1,
+  "created": "2026-11-30",
+  "notes": [
+    "official.* comes from published model data; measured.* is filled by the audition script; human.* is filled ONLY by a person after listening.",
+    "status lifecycle: unaudited -> audited (measured + preview exist) -> approved | rejected (human decision).",
+    "eligibility is a default policy derived from the official grade (A..C+ primary, C secondary, below C excluded) and can be overridden by a human in human.notes.",
+    "Agents must never write character_tags, suited_niches or avoid_niches without a human review."
+  ],
+  "voices": [
+    {
+      "id": "kokoro:af_heart",
+      "engine": "kokoro",
+      "voice_id": "af_heart",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "A",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": "heart",
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_bella",
+      "engine": "kokoro",
+      "voice_id": "af_bella",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "A-",
+        "target_quality": "A",
+        "training_duration": "HH hours",
+        "traits": "fire",
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_nicole",
+      "engine": "kokoro",
+      "voice_id": "af_nicole",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "B-",
+        "target_quality": "B",
+        "training_duration": "HH hours",
+        "traits": "headphones",
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_aoede",
+      "engine": "kokoro",
+      "voice_id": "af_aoede",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "C+",
+        "target_quality": "B",
+        "training_duration": "H hours",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_kore",
+      "engine": "kokoro",
+      "voice_id": "af_kore",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "C+",
+        "target_quality": "B",
+        "training_duration": "H hours",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_sarah",
+      "engine": "kokoro",
+      "voice_id": "af_sarah",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "C+",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_alloy",
+      "engine": "kokoro",
+      "voice_id": "af_alloy",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "C",
+        "target_quality": "B",
+        "training_duration": "MM minutes",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "secondary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_nova",
+      "engine": "kokoro",
+      "voice_id": "af_nova",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "C",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "secondary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_sky",
+      "engine": "kokoro",
+      "voice_id": "af_sky",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "C-",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_jessica",
+      "engine": "kokoro",
+      "voice_id": "af_jessica",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": "C",
+        "training_duration": "MM minutes",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:af_river",
+      "engine": "kokoro",
+      "voice_id": "af_river",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_fenrir",
+      "engine": "kokoro",
+      "voice_id": "am_fenrir",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "C+",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_michael",
+      "engine": "kokoro",
+      "voice_id": "am_michael",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "C+",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_puck",
+      "engine": "kokoro",
+      "voice_id": "am_puck",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "C+",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_echo",
+      "engine": "kokoro",
+      "voice_id": "am_echo",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_eric",
+      "engine": "kokoro",
+      "voice_id": "am_eric",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_liam",
+      "engine": "kokoro",
+      "voice_id": "am_liam",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_onyx",
+      "engine": "kokoro",
+      "voice_id": "am_onyx",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_adam",
+      "engine": "kokoro",
+      "voice_id": "am_adam",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "F+",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:am_santa",
+      "engine": "kokoro",
+      "voice_id": "am_santa",
+      "lang": "en",
+      "accent": "en-US",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": null,
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "grade_unknown",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bf_emma",
+      "engine": "kokoro",
+      "voice_id": "bf_emma",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "B-",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "primary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bf_isabella",
+      "engine": "kokoro",
+      "voice_id": "bf_isabella",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "C",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "secondary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bf_alice",
+      "engine": "kokoro",
+      "voice_id": "bf_alice",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": null,
+        "training_duration": null,
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bf_lily",
+      "engine": "kokoro",
+      "voice_id": "bf_lily",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "female",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": "C",
+        "training_duration": "MM minutes",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bm_fable",
+      "engine": "kokoro",
+      "voice_id": "bm_fable",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "C",
+        "target_quality": "B",
+        "training_duration": "MM minutes",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "secondary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bm_george",
+      "engine": "kokoro",
+      "voice_id": "bm_george",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "C",
+        "target_quality": "B",
+        "training_duration": "MM minutes",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "secondary_candidate",
+      "used_by_channels": [],
+      "used_in_examples": [
+        "examples/02_apollo_11_code (pilot render)"
+      ],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bm_lewis",
+      "engine": "kokoro",
+      "voice_id": "bm_lewis",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "D+",
+        "target_quality": "C",
+        "training_duration": "H hours",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    },
+    {
+      "id": "kokoro:bm_daniel",
+      "engine": "kokoro",
+      "voice_id": "bm_daniel",
+      "lang": "en",
+      "accent": "en-GB",
+      "gender": "male",
+      "variant_of": null,
+      "official": {
+        "grade": "D",
+        "target_quality": "C",
+        "training_duration": "MM minutes",
+        "traits": null,
+        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+      },
+      "measured": {
+        "spoken_wps": null,
+        "pitch_hz_p10_p90": null,
+        "integrated_lufs": null,
+        "test_text_id": null,
+        "measured_on": null
+      },
+      "human": {
+        "character_tags": [],
+        "suited_niches": [],
+        "avoid_niches": [],
+        "notes": "",
+        "reviewed_by": null,
+        "reviewed_on": null
+      },
+      "status": "unaudited",
+      "eligibility": "excluded_low_grade",
+      "used_by_channels": [],
+      "used_in_examples": [],
+      "preview": null
+    }
+  ]
+}
