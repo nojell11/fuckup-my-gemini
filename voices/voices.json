@@ -24,11 +24,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.87,
+        "pitch_hz_p10_p90": [
+          166,
+          250
+        ],
+        "integrated_lufs": -25.2,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -38,11 +41,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_heart.mp3"
     },
     {
       "id": "kokoro:af_bella",
@@ -60,11 +63,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.71,
+        "pitch_hz_p10_p90": [
+          172,
+          248
+        ],
+        "integrated_lufs": -24.0,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -74,11 +80,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_bella.mp3"
     },
     {
       "id": "kokoro:af_nicole",
@@ -96,11 +102,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 1.87,
+        "pitch_hz_p10_p90": [
+          139,
+          178
+        ],
+        "integrated_lufs": -24.7,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -110,11 +119,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_nicole.mp3"
     },
     {
       "id": "kokoro:af_aoede",
@@ -132,11 +141,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.93,
+        "pitch_hz_p10_p90": [
+          153,
+          233
+        ],
+        "integrated_lufs": -21.4,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -146,11 +158,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_aoede.mp3"
     },
     {
       "id": "kokoro:af_kore",
@@ -168,11 +180,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.96,
+        "pitch_hz_p10_p90": [
+          118,
+          210
+        ],
+        "integrated_lufs": -22.0,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -182,11 +197,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_kore.mp3"
     },
     {
       "id": "kokoro:af_sarah",
@@ -204,11 +219,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.86,
+        "pitch_hz_p10_p90": [
+          147,
+          258
+        ],
+        "integrated_lufs": -23.9,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -218,11 +236,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_sarah.mp3"
     },
     {
       "id": "kokoro:af_alloy",
@@ -240,11 +258,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 3.18,
+        "pitch_hz_p10_p90": [
+          120,
+          172
+        ],
+        "integrated_lufs": -26.3,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -254,11 +275,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "secondary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_alloy.mp3"
     },
     {
       "id": "kokoro:af_nova",
@@ -276,11 +297,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 3.23,
+        "pitch_hz_p10_p90": [
+          138,
+          197
+        ],
+        "integrated_lufs": -30.3,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -290,11 +314,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "secondary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__af_nova.mp3"
     },
     {
       "id": "kokoro:af_sky",
@@ -420,11 +444,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 3.0,
+        "pitch_hz_p10_p90": [
+          101,
+          215
+        ],
+        "integrated_lufs": -22.4,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -434,11 +461,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__am_fenrir.mp3"
     },
     {
       "id": "kokoro:am_michael",
@@ -456,11 +483,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.6,
+        "pitch_hz_p10_p90": [
+          93,
+          160
+        ],
+        "integrated_lufs": -27.1,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -470,11 +500,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__am_michael.mp3"
     },
     {
       "id": "kokoro:am_puck",
@@ -492,11 +522,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 3.07,
+        "pitch_hz_p10_p90": [
+          90,
+          178
+        ],
+        "integrated_lufs": -22.5,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -506,11 +539,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__am_puck.mp3"
     },
     {
       "id": "kokoro:am_echo",
@@ -744,11 +777,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 3.01,
+        "pitch_hz_p10_p90": [
+          155,
+          212
+        ],
+        "integrated_lufs": -23.3,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -758,11 +794,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "primary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__bf_emma.mp3"
     },
     {
       "id": "kokoro:bf_isabella",
@@ -780,11 +816,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.99,
+        "pitch_hz_p10_p90": [
+          173,
+          240
+        ],
+        "integrated_lufs": -21.3,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -794,11 +833,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "secondary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__bf_isabella.mp3"
     },
     {
       "id": "kokoro:bf_alice",
@@ -888,11 +927,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 3.2,
+        "pitch_hz_p10_p90": [
+          83,
+          154
+        ],
+        "integrated_lufs": -26.1,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -902,11 +944,11 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "secondary_candidate",
       "used_by_channels": [],
       "used_in_examples": [],
-      "preview": null
+      "preview": "previews/kokoro__bm_fable.mp3"
     },
     {
       "id": "kokoro:bm_george",
@@ -924,11 +966,14 @@
         "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
-        "spoken_wps": null,
-        "pitch_hz_p10_p90": null,
-        "integrated_lufs": null,
-        "test_text_id": null,
-        "measured_on": null
+        "spoken_wps": 2.74,
+        "pitch_hz_p10_p90": [
+          110,
+          168
+        ],
+        "integrated_lufs": -25.0,
+        "test_text_id": "A+B+C",
+        "measured_on": "2026-11-30"
       },
       "human": {
         "character_tags": [],
@@ -938,13 +983,13 @@
         "reviewed_by": null,
         "reviewed_on": null
       },
-      "status": "unaudited",
+      "status": "audited",
       "eligibility": "secondary_candidate",
       "used_by_channels": [],
       "used_in_examples": [
         "examples/02_apollo_11_code (pilot render)"
       ],
-      "preview": null
+      "preview": "previews/kokoro__bm_george.mp3"
     },
     {
       "id": "kokoro:bm_lewis",
