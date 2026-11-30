@@ -41,6 +41,7 @@ script.json (narration + narration_spoken)
 │   ├── 03_mona_lisa_heist.html
 │   ├── 04_blockbuster_netflix.html
 │   └── 05_voyager_golden_record.html
+├── voices/                                 # Narrator voice library, engine registry, audition texts & previews
 └── skills/
     ├── editorial-motion/                   # Core editorial documentary skill (v12 Audio-First)
     │   ├── SKILL.md                        # Audio-first 6-stage (+ Stage 1.5) workflow
@@ -117,6 +118,9 @@ node render/render.mjs --demo examples/02_apollo_11_code.html --assets <assets_d
   --out ./out/02_apollo_11_code.mp4 --fps 30 --resume
 ```
 For Google Colab T4 GPU execution—including the **Voice Audition cell** (comparing multiple Kokoro voices + a Chatterbox sample saved to Drive)—open [render/colab_render.ipynb](./render/colab_render.ipynb).
+
+## Voice Library (`voices/`)
+The [voices/](./voices/README.md) directory is the canonical narrator catalog and TTS engine registry for channel setup, keeping official model metadata (`voices/voices.json`), commercial-safety and T4 feasibility status per engine (`voices/engines.json`), standardized audition texts (`voices/audition/test_texts.md`), and compact audition previews (`voices/previews/`) in one place. Consult `voices/README.md` for the `unaudited -> audited -> approved | rejected` lifecycle and licensing guardrails before selecting a channel `voice_profile`; only human-approved voices should be proposed for production channels.
 
 ## Notes
 - `examples/` contains **code-only** HTML/JS/JSON files. Binary media assets (PNG cutouts, TextureLabs JPGs, Mixkit MP3s) are omitted from git and documented in [assets_ledger.md](./assets_ledger.md).

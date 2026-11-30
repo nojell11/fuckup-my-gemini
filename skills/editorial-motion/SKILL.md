@@ -34,6 +34,9 @@ You are an **Editorial Motion Director** specializing in tactile, documentary-gr
 7. **Pre-Ship Quality Gate & Cutout/Sidecar QA:** [references/quality_gate.md](./references/quality_gate.md)
 8. **Companion Anti-Slop Skill (`humanizer` v6.0):** [../humanizer/SKILL.md](../humanizer/SKILL.md)
 9. **Assets & TTS Licensing Ledger (Repo Root):** [../../assets_ledger.md](../../assets_ledger.md)
+10. **Voice Library & Engine Registry (Repo Root):** [../../voices/README.md](../../voices/README.md)
+
+> **Voice Library Reference (`voices/`):** Consult [../../voices/README.md](../../voices/README.md) (backed by `voices/voices.json`, `voices/engines.json`, and `voices/audition/test_texts.md`) as the single source of truth for verified TTS engine commercial status, official voice grades, measured audition metrics, and human-approved narrator candidates when assigning a unique `voice_profile` in Stage 1; never duplicate its tables here, and never fill `human.*` fields or approve voices without human listening review.
 
 ---
 

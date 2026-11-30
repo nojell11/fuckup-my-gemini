@@ -76,10 +76,17 @@ Inventory of all **37** binary media assets used by the local showcase (`D:\Chan
 
 | TTS Model / Engine | Role | License | Watermark / Technical Notes | Commercial Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Kokoro-82M** (`kokoro` official library) | Primary production TTS | **Apache 2.0** | No audio watermark; runs locally on Colab T4 or CPU; supports distinct per-channel `voice_profile` IDs & blends. | **APPROVED (Primary)** |
+| **Kokoro-82M** (`kokoro` official library) | Primary production TTS | **Apache 2.0** | No audio watermark; runs locally on Colab T4 or CPU; supports distinct per-channel `voice_profile` IDs & blends. **No attribution required on published audio/video** (see CC Attribution finding below). | **APPROVED (Primary)** |
 | **Chatterbox TTS** (`chatterbox-tts`) | Optional expressive TTS | **MIT** | **PerTh Watermark:** Chatterbox embeds Resemble AI's imperceptible **PerTh neural watermark** into generated audio outputs. Log usage in channel provenance and verify platform compliance. | **APPROVED (Optional, note PerTh watermark)** |
 | **edge-tts** (Microsoft Edge wrapper) | Fast drafts / smoke tests only | Unofficial wrapper (MIT client, Microsoft service ToS) | Relies on unofficial read-aloud endpoint; limited voice pool risks factory-voice sameness across monetized channels. | **DRAFTS ONLY** |
 | **OmniVoice** | **PROHIBITED** | **CC-BY-NC (Non-Commercial model weights)** | Model weights prohibit commercial / monetized use. **DO NOT USE OmniVoice** in any workflow or channel bible (`check_script.py` and `align_tts.py` reject `omnivoice` automatically). | **FORBIDDEN** |
+
+#### Kokoro-82M Creative Commons Attribution Finding (Verified against `hexgrad/Kokoro-82M`)
+- **Model Weights:** Apache-2.0 (v1.0, published 2025-01-27, SHA-256 `496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4`).
+- **CC BY Training Datasets Listed in Model Card (added after v0.19 / 22 Nov 2024):**
+  - `Koniwa tnc` (`https://github.com/koniwa/koniwa`), `<1h`, **CC BY 3.0** — mapped in `VOICES.md` to Japanese voices (`jf_gongitsune`, `jf_nezumi`, `jf_tebukuro`, `jm_kumo`).
+  - `SIWIS` (`https://datashare.ed.ac.uk/handle/10283/2353`), `<11h`, **CC BY 4.0** — mapped in `VOICES.md` to French voice (`ff_siwis`).
+- **Attribution Obligation for Published Videos/Audio:** **None required.** Neither CC BY dataset maps to any American/British English voice, and newly synthesized speech outputs from inference are not a redistribution of model weights or training recordings. Crediting Kokoro-82M in published videos is optional; retain Apache-2.0 and dataset notices only when redistributing the model weights.
 
 #### Voice Cloning Reference Clip Policy (if using Chatterbox `--ref-audio`)
 - **Explicit License or Written Consent Required:** Never clone a real person's voice (celebrity, narrator, YouTuber, public figure, or private individual) without documented written permission or an explicit commercial voice-cloning license.

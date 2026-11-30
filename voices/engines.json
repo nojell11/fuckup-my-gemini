@@ -11,9 +11,10 @@
       "voice_source": "54 official preset voices; 28 English (20 US, 8 UK)",
       "t4_status": "verified_cpu_only_in_pipeline",
       "word_timestamps": "English only (verify in installed version)",
-      "notes": "Current default engine. Check the 'Creative Commons Attribution' section of the model card for attribution duties. Best male English voices only reach grade C+.",
+      "notes": "Current default engine. Verified Creative Commons Attribution section on hexgrad/Kokoro-82M model card (v1.0): lists two CC BY training datasets added after v0.19 (22 Nov 2024) — Koniwa tnc (<1h, CC BY 3.0, mapped in VOICES.md to Japanese voices jf_gongitsune, jf_nezumi, jf_tebukuro, jm_kumo) and SIWIS (<11h, CC BY 4.0, mapped to French voice ff_siwis). No English voice uses CC BY training data. Published videos/audio generated via inference have NO mandatory attribution obligation (Apache-2.0 notices and training-data CC BY attribution apply to redistributing model weights, not to newly synthesized audio outputs; crediting Kokoro-82M in videos is optional). Best male English voices only reach grade C+.",
       "sources": [
-        "https://huggingface.co/hexgrad/Kokoro-82M"
+        "https://huggingface.co/hexgrad/Kokoro-82M",
+        "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md"
       ]
     },
     {

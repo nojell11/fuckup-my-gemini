@@ -21,7 +21,7 @@
         "target_quality": null,
         "training_duration": null,
         "traits": "heart",
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -57,7 +57,7 @@
         "target_quality": "A",
         "training_duration": "HH hours",
         "traits": "fire",
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -93,7 +93,7 @@
         "target_quality": "B",
         "training_duration": "HH hours",
         "traits": "headphones",
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -129,7 +129,7 @@
         "target_quality": "B",
         "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -165,7 +165,7 @@
         "target_quality": "B",
         "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -198,10 +198,10 @@
       "variant_of": null,
       "official": {
         "grade": "C+",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -237,7 +237,7 @@
         "target_quality": "B",
         "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -270,10 +270,10 @@
       "variant_of": null,
       "official": {
         "grade": "C",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -306,10 +306,10 @@
       "variant_of": null,
       "official": {
         "grade": "C-",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "M minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -345,7 +345,7 @@
         "target_quality": "C",
         "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -378,10 +378,10 @@
       "variant_of": null,
       "official": {
         "grade": "D",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "C",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -414,10 +414,10 @@
       "variant_of": null,
       "official": {
         "grade": "C+",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -450,10 +450,10 @@
       "variant_of": null,
       "official": {
         "grade": "C+",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -486,10 +486,10 @@
       "variant_of": null,
       "official": {
         "grade": "C+",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -522,10 +522,10 @@
       "variant_of": null,
       "official": {
         "grade": "D",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "C",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -558,10 +558,10 @@
       "variant_of": null,
       "official": {
         "grade": "D",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "C",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -594,10 +594,10 @@
       "variant_of": null,
       "official": {
         "grade": "D",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "C",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -630,10 +630,10 @@
       "variant_of": null,
       "official": {
         "grade": "D",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "C",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -666,10 +666,10 @@
       "variant_of": null,
       "official": {
         "grade": "F+",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "D",
+        "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -701,11 +701,11 @@
       "gender": "male",
       "variant_of": null,
       "official": {
-        "grade": null,
-        "target_quality": null,
-        "training_duration": null,
+        "grade": "D-",
+        "target_quality": "C",
+        "training_duration": "M minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -723,7 +723,7 @@
         "reviewed_on": null
       },
       "status": "unaudited",
-      "eligibility": "grade_unknown",
+      "eligibility": "excluded_low_grade",
       "used_by_channels": [],
       "used_in_examples": [],
       "preview": null
@@ -738,10 +738,10 @@
       "variant_of": null,
       "official": {
         "grade": "B-",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "HH hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -774,10 +774,10 @@
       "variant_of": null,
       "official": {
         "grade": "C",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "B",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -810,10 +810,10 @@
       "variant_of": null,
       "official": {
         "grade": "D",
-        "target_quality": null,
-        "training_duration": null,
+        "target_quality": "C",
+        "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -849,7 +849,7 @@
         "target_quality": "C",
         "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -885,7 +885,7 @@
         "target_quality": "B",
         "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -921,7 +921,7 @@
         "target_quality": "B",
         "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -959,7 +959,7 @@
         "target_quality": "C",
         "training_duration": "H hours",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
@@ -995,7 +995,7 @@
         "target_quality": "C",
         "training_duration": "MM minutes",
         "traits": null,
-        "source": "Kokoro VOICES.md as mirrored by third-party pages; verify against hexgrad/Kokoro-82M"
+        "source": "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md (v1.0, verified 2026-11-30)"
       },
       "measured": {
         "spoken_wps": null,
