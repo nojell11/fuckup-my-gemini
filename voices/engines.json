@@ -9,9 +9,9 @@
       "license": "Apache-2.0 (weights)",
       "commercial_use": "allowed",
       "voice_source": "54 official preset voices; 28 English (20 US, 8 UK)",
-      "t4_status": "verified_cpu_only_in_pipeline",
+      "t4_status": "verified",
       "word_timestamps": "English only (verify in installed version)",
-      "notes": "Current default engine. Verified Creative Commons Attribution section on hexgrad/Kokoro-82M model card (v1.0): lists two CC BY training datasets added after v0.19 (22 Nov 2024) — Koniwa tnc (<1h, CC BY 3.0, mapped in VOICES.md to Japanese voices jf_gongitsune, jf_nezumi, jf_tebukuro, jm_kumo) and SIWIS (<11h, CC BY 4.0, mapped to French voice ff_siwis). No English voice uses CC BY training data. Published videos/audio generated via inference have NO mandatory attribution obligation (Apache-2.0 notices and training-data CC BY attribution apply to redistributing model weights, not to newly synthesized audio outputs; crediting Kokoro-82M in videos is optional). Best male English voices only reach grade C+.",
+      "notes": "Current default engine. Verified on Colab Tesla T4 (2026-11-30, driver 580.82.07, CUDA 13.0, PyTorch 2.15.0+cu132, Python 3.12 uv venv): audited all 15 eligible English candidates (45 clips, speed=1.0, zero atempo, 15 MP3 previews = 4.646 MB total); note faster-whisper falls back to cpu/int8 under CUDA 13 due to missing libcublas.so.12. Verified Creative Commons Attribution section on hexgrad/Kokoro-82M model card (v1.0): lists two CC BY training datasets added after v0.19 (22 Nov 2024) — Koniwa tnc (<1h, CC BY 3.0, mapped in VOICES.md to Japanese voices jf_gongitsune, jf_nezumi, jf_tebukuro, jm_kumo) and SIWIS (<11h, CC BY 4.0, mapped to French voice ff_siwis). No English voice uses CC BY training data. Published videos/audio generated via inference have NO mandatory attribution obligation (Apache-2.0 notices and training-data CC BY attribution apply to redistributing model weights, not to newly synthesized audio outputs; crediting Kokoro-82M in videos is optional). Best male English voices only reach grade C+.",
       "sources": [
         "https://huggingface.co/hexgrad/Kokoro-82M",
         "https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md"
@@ -23,9 +23,9 @@
       "license": "MIT",
       "commercial_use": "allowed",
       "voice_source": "zero-shot clone from a reference clip, or community 'predefined voices'",
-      "t4_status": "untested",
+      "t4_status": "works_with_workaround",
       "word_timestamps": "none (use Whisper)",
-      "notes": "No official preset library. Reference clips must be licensed or consented; never clone a real person without permission. Output carries a PerTh watermark. Store seed and params (exaggeration, cfg_weight, temperature) in the channel voice_profile.",
+      "notes": "No official preset library. Reference clips must be licensed or consented; never clone a real person without permission. Output carries a PerTh watermark. Store seed and params (exaggeration, cfg_weight, temperature) in the channel voice_profile. Colab T4 benchmark (2026-11-30, Tesla T4 15.6 GB, driver 580.82.07, CUDA 13.0, chatterbox-tts 0.1.7, default built-in voice ONLY, zero reference clips): requires isolated Python 3.11 uv venv (numpy 1.26.4, torch 2.6.0+cu124, transformers==4.46.3) + setuptools<81 (without setuptools, resemble-perth sets PerthImplicitWatermarker=None and crashes load). Baseline (ex=0.5, cfg=0.5, Text A 60 spoken w): 17.44s audio in 18.98s (RTF 1.09x; steady-state 1.03-1.09x; warmup 2.00x), peak VRAM 3775 MB alloc / 4306 MB reserved, 3.44 w/s, -17.27 LUFS. 3x3 grid (ex/cfg in 0.3, 0.5, 0.7): lower cfg_weight slows pacing (mean 3.36 -> 3.58 -> 3.71 w/s, r=+0.4231) and higher exaggeration speeds pacing sharply (mean 3.29 -> 3.38 -> 3.97 w/s, r=+0.8246). Fixed seed 42 (3 runs): identical duration 17.44s (std 0.0), 3.4404 w/s (std 0.0), pitch 94.83-226.92 Hz (std 0.0), MFCC cosine 1.0000, max_abs_diff <= 2.8e-5.",
       "sources": [
         "https://github.com/resemble-ai/chatterbox"
       ]
@@ -35,12 +35,15 @@
       "status": "candidate",
       "license": "Apache-2.0",
       "commercial_use": "allowed",
-      "voice_source": "VoiceDesign (voice from a text description), CustomVoice (9 preset speakers, some native in other languages), Base (clone from ~3 s)",
-      "t4_status": "untested",
+      "voice_source": "VoiceDesign (1.7B only — no official 0.6B-VoiceDesign exists), CustomVoice (0.6B/1.7B, 9 preset speakers: only Ryan & Aiden are native English), Base (0.6B/1.7B clone from ~3 s)",
+      "t4_status": "works_with_workaround",
       "word_timestamps": "none (use Whisper)",
-      "notes": "Best fit for niche->voice mapping through text descriptions. Description-based voices are hard to reproduce exactly: design once, save the reference/speaker prompt, reuse it. 0.6B is the realistic T4 size; 1.7B may not fit. Old Colab CUDA drivers can break torch.cuda.is_available(). FlashAttention 2 is optional; sdpa fallback exists.",
+      "notes": "Best fit for niche->voice mapping through text descriptions. Colab T4 benchmark (2026-11-30, Tesla T4 15.6 GB sm_75, driver 580.82.07, CUDA 13.0, PyTorch 2.15.0+cu132, qwen-tts 0.1.1, transformers==4.57.3, isolated Python 3.12 uv venv + system sox): (1) fp16 crashes on T4 with CUDA_ERROR_ASSERT (inf/nan probability tensor overflow) — MUST use bf16 (emulated on T4, slow ~3.12-3.28x RTF); (2) flash_attn unsupported on T4 sm_75 (requires Ampere sm_80+), uses PyTorch native sdpa; (3) CustomVoice 0.6B (native English Ryan & Aiden): peak VRAM 3291 MB alloc / 3842 MB reserved, Text A 23.84s/23.44s in 77.68s/73.08s (RTF 3.26x/3.12x, 2.52/2.56 w/s); (4) 1.7B-VoiceDesign DOES fit on T4 (peak VRAM 5228 MB alloc / 5826 MB reserved, RTF 3.18-3.28x across 3 narrator descriptions); (5) Reproducibility (3x Text A): direct VoiceDesign had dur std 0.991s, pitch p50 std 8.65 Hz, MFCC cos 0.9974; design-once -> 0.6B-Base clone-reuse (peak VRAM 3346 MB / 3950 MB, RTF 3.19-3.28x) tightened stability to dur std 0.399s (2.5x tighter), pitch p50 std 1.31 Hz (6.6x tighter), MFCC cos 0.9995.",
       "sources": [
         "https://github.com/QwenLM/Qwen3-TTS",
+        "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base",
         "https://www.yaps.ai/blog/best-local-tts-models (vendor blog, read 2026-11-30; model cards are the authority)"
       ]
     },
