@@ -1,0 +1,218 @@
+{
+  "schema_version": 1,
+  "status": "draft",
+  "review_note": "DRAFT catalog awaiting human review before finalization. Zero CPM figures, market trend claims, or revenue projections.",
+  "niches": [
+    {
+      "id": "history-events",
+      "label": "History & Turning Points",
+      "deskripsi_singkat": "Peristiwa sejarah konkret, dokumen arsip, peta, dan kronologi titik balik yang kuat divisualkan dengan kolase foto & tipografi arsip.",
+      "sub_niches": [
+        { "id": "historical-turning-points", "label": "Historical Turning Points" },
+        { "id": "forgotten-expeditions", "label": "Forgotten Expeditions & Voyages" },
+        { "id": "archival-documents", "label": "Archival Documents & Treaties" },
+        { "id": "ancient-engineering", "label": "Ancient Engineering & Cities" }
+      ],
+      "tone_rekomendasi": ["calm-authoritative", "reflective-archival", "dramatic-suspense"],
+      "struktur_naratif_rekomendasi": ["mystery-reconstruction", "chronological-deep-dive", "before-after-contrast"],
+      "preset_visual_rekomendasi": ["monochrome-archival", "retro-cutout-desk"],
+      "catatan_risiko_monetisasi": "Hindari visual kekerasan grafis, simbol ekstremisme tanpa konteks edukatif ketat, atau narasi perang/kekejaman yang memicu pembatasan iklan (limited ads). Gunakan dokumen primer & foto arsip non-grafis.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "business-brands",
+      "label": "Business, Brands & Corporate Decisions",
+      "deskripsi_singkat": "Kisah keputusan bisnis, rivalitas merek, kebangkrutan, dan model pendapatan yang sangat kuat dengan grafik, garis waktu, dan kontras versus.",
+      "sub_niches": [
+        { "id": "brand-rivalries", "label": "Brand Rivalries & Versus" },
+        { "id": "corporate-collapses", "label": "Corporate Collapses & Turnarounds" },
+        { "id": "pricing-and-models", "label": "Pricing & Business Mechanisms" },
+        { "id": "founder-pivots", "label": "Product Pivots & Missed Deals" }
+      ],
+      "tone_rekomendasi": ["investigative-matter-of-fact", "dry-wit", "calm-authoritative"],
+      "struktur_naratif_rekomendasi": ["business-versus-timeline", "price-escalation-crash", "mechanism-dissection"],
+      "preset_visual_rekomendasi": ["vox-editorial-grid", "halftone-versus"],
+      "catatan_risiko_monetisasi": "Waspadai klaim defamasi terhadap perusahaan/individu aktif dan hindari logo merek berlebih di luar konteks editorial; seluruh angka keuangan & kutipan wajib bersumber primer di Fact Ledger.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "science-space",
+      "label": "Science, Cosmos & Spaceflight",
+      "deskripsi_singkat": "Misi luar angkasa, artefak ilmiah, penemuan fisika/biologi, dan skala angka ekstrem yang cocok dengan diagram blueprint dan paralaks 2.5D.",
+      "sub_niches": [
+        { "id": "space-missions", "label": "Space Missions & Hardware" },
+        { "id": "cosmic-artifacts", "label": "Cosmic Artifacts & Probes" },
+        { "id": "scientific-experiments", "label": "Landmark Experiments" },
+        { "id": "earth-and-ocean", "label": "Deep Earth & Ocean Phenomena" }
+      ],
+      "tone_rekomendasi": ["warm-curious", "calm-authoritative", "reflective-archival"],
+      "struktur_naratif_rekomendasi": ["cosmic-artifact-journey", "technical-failure-recovery", "mechanism-dissection"],
+      "preset_visual_rekomendasi": ["vox-editorial-grid", "monochrome-archival"],
+      "catatan_risiko_monetisasi": "Risiko rendah jika berpegang pada data lembaga ilmiah/arsip publik (NASA, jurnal peer-reviewed); hindari klaim kesehatan atau pseudosains yang tidak terverifikasi.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "tech-history",
+      "label": "Technology History & Engineering Bugs",
+      "deskripsi_singkat": "Sejarah komputer, arsitektur perangkat keras/lunak, kegagalan sistem, dan desain antarmuka klasik yang sangat cocok dengan skematik dan label teknis.",
+      "sub_niches": [
+        { "id": "computing-milestones", "label": "Early Computing & Software" },
+        { "id": "famous-bugs-recoveries", "label": "System Failures & Recoveries" },
+        { "id": "hardware-origins", "label": "Hardware & Gadget Origins" },
+        { "id": "internet-protocols", "label": "Internet & Protocol History" }
+      ],
+      "tone_rekomendasi": ["calm-authoritative", "investigative-matter-of-fact", "dry-wit"],
+      "struktur_naratif_rekomendasi": ["technical-failure-recovery", "mechanism-dissection", "business-versus-timeline"],
+      "preset_visual_rekomendasi": ["retro-cutout-desk", "vox-editorial-grid"],
+      "catatan_risiko_monetisasi": "Risiko rendah; hindari instruksi eksploitasi keamanan aktif (malware/hacking how-to) dan fokus pada rekayasa historis atau mekanisme defensif.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "art-culture",
+      "label": "Art, Museums & Cultural Artifacts",
+      "deskripsi_singkat": "Kisah di balik karya seni, pencurian museum, musik klasik, film, dan objek budaya dengan fotografi arsip monokrom dan detail bingkai.",
+      "sub_niches": [
+        { "id": "art-heists-forgeries", "label": "Art Heists & Forgeries" },
+        { "id": "masterpiece-backstories", "label": "Stories Behind Masterpieces" },
+        { "id": "music-and-cinema-history", "label": "Music & Cinema Milestones" },
+        { "id": "lost-artifacts", "label": "Lost & Recovered Artifacts" }
+      ],
+      "tone_rekomendasi": ["reflective-archival", "dramatic-suspense", "warm-curious"],
+      "struktur_naratif_rekomendasi": ["mystery-reconstruction", "single-fact-reveal", "chronological-deep-dive"],
+      "preset_visual_rekomendasi": ["monochrome-archival", "retro-cutout-desk"],
+      "catatan_risiko_monetisasi": "Periksa hak cipta karya seni modern (<70 tahun pasca wafat pencipta) dan rekaman musik berhak cipta; utamakan karya domain publik dan foto berlisensi jelas.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "economics-finance-history",
+      "label": "Economic History & Market Bubbles",
+      "deskripsi_singkat": "Gelembung harga, kebijakan moneter, krisis historis, dan mekanisme pasar yang kuat dengan kurva eskalasi angka dan pembanding barang nyata.",
+      "sub_niches": [
+        { "id": "historical-bubbles", "label": "Historical Bubbles & Crashes" },
+        { "id": "currency-and-central-banks", "label": "Currencies & Monetary Shifts" },
+        { "id": "trade-routes-commodities", "label": "Commodities & Trade Shocks" }
+      ],
+      "tone_rekomendasi": ["investigative-matter-of-fact", "calm-authoritative", "dry-wit"],
+      "struktur_naratif_rekomendasi": ["price-escalation-crash", "mechanism-dissection", "multi-act-investigation"],
+      "preset_visual_rekomendasi": ["vox-editorial-grid", "halftone-versus"],
+      "catatan_risiko_monetisasi": "Hindari nasihat investasi/keuangan personal atau promosi aset spekulatif; bingkai murni sebagai sejarah ekonomi & mekanisme berbasis sumber primer.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "architecture-infrastructure",
+      "label": "Architecture, Infrastructure & Mega-Engineering",
+      "deskripsi_singkat": "Jembatan, terowongan, jaringan listrik, tata kota, dan proyek infrastruktur dengan peta relief, potongan skematik, dan angka skala.",
+      "sub_niches": [
+        { "id": "bridges-tunnels-dams", "label": "Bridges, Tunnels & Dams" },
+        { "id": "urban-design-transit", "label": "Urban Design & Transit Systems" },
+        { "id": "structural-failures", "label": "Engineering Lessons & Retrofits" }
+      ],
+      "tone_rekomendasi": ["calm-authoritative", "warm-curious", "investigative-matter-of-fact"],
+      "struktur_naratif_rekomendasi": ["mechanism-dissection", "technical-failure-recovery", "before-after-contrast"],
+      "preset_visual_rekomendasi": ["vox-editorial-grid", "retro-cutout-desk"],
+      "catatan_risiko_monetisasi": "Bila membahas keruntuhan struktural yang menimbulkan korban, hindari foto grafis/sensasionalisme dan fokus pada penyebab teknis berdasarkan laporan investigasi resmi.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "everyday-design-objects",
+      "label": "Everyday Objects & Industrial Design",
+      "deskripsi_singkat": "Mengapa benda sehari-hari (kontainer kapal, barcode, huruf rambu jalan, kaleng) dirancang sedemikian rupa—ideal untuk cutout benda fisik & mekanisme.",
+      "sub_niches": [
+        { "id": "invisible-standards", "label": "Invisible Standards & Measurements" },
+        { "id": "industrial-design-details", "label": "Industrial Design Details" },
+        { "id": "typography-and-signage", "label": "Typography, Maps & Signage" }
+      ],
+      "tone_rekomendasi": ["warm-curious", "dry-wit", "calm-authoritative"],
+      "struktur_naratif_rekomendasi": ["mechanism-dissection", "single-fact-reveal", "before-after-contrast"],
+      "preset_visual_rekomendasi": ["retro-cutout-desk", "vox-editorial-grid"],
+      "catatan_risiko_monetisasi": "Risiko monetisasi sangat rendah; tetap verifikasi paten/tanggal penemuan dan hindari klaim merek komersial yang belum diverifikasi.",
+      "skill_fit": "high"
+    },
+    {
+      "id": "historical-mysteries-investigations",
+      "label": "Historical Mysteries & Non-Graphic Cold Cases",
+      "deskripsi_singkat": "Rekonstruksi teka-teki sejarah, barang hilang, dan investigasi arsip dengan petunjuk kronologis serta gaya kolase detektif.",
+      "sub_niches": [
+        { "id": "missing-objects-vessels", "label": "Missing Objects, Ships & Aircraft" },
+        { "id": "cipher-and-codebreaking", "label": "Ciphers & Codebreaking" },
+        { "id": "hoaxes-and-forgeries", "label": "Famous Hoaxes & Cons" }
+      ],
+      "tone_rekomendasi": ["dramatic-suspense", "investigative-matter-of-fact", "reflective-archival"],
+      "struktur_naratif_rekomendasi": ["mystery-reconstruction", "multi-act-investigation", "single-fact-reveal"],
+      "preset_visual_rekomendasi": ["monochrome-archival", "vox-editorial-grid"],
+      "catatan_risiko_monetisasi": "Risiko sedang-tinggi jika menyentuh kejahatan kekerasan/pembunuhan (sering terkena limited ads). Batasi pada pencurian non-kekerasan, sandi, penipuan historis, atau objek hilang, tanpa spekulasi tuduhan terhadap orang yang masih hidup.",
+      "skill_fit": "medium"
+    },
+    {
+      "id": "sports-strategy-history",
+      "label": "Sports History, Rules & Strategy Shifts",
+      "deskripsi_singkat": "Perubahan aturan olahraga, statistik pemecah rekor, dan duel strategi ikonik yang kuat divisualkan dengan kartu angka & halftone versus.",
+      "sub_niches": [
+        { "id": "rule-changes", "label": "Rule Changes That Reshaped a Sport" },
+        { "id": "statistical-anomalies", "label": "Statistical Anomalies & Records" },
+        { "id": "classic-rivalries", "label": "Classic Rivalries & Comebacks" }
+      ],
+      "tone_rekomendasi": ["dry-wit", "dramatic-suspense", "calm-authoritative"],
+      "struktur_naratif_rekomendasi": ["business-versus-timeline", "before-after-contrast", "single-fact-reveal"],
+      "preset_visual_rekomendasi": ["halftone-versus", "retro-cutout-desk"],
+      "catatan_risiko_monetisasi": "Hak siar liga olahraga sangat ketat: dilarang memakai cuplikan pertandingan berhak cipta; gunakan hanya foto berlisensi/editorial yang sah, diagram taktik, dan angka statistik.",
+      "skill_fit": "medium"
+    },
+    {
+      "id": "breaking-news",
+      "label": "Fast-Moving Breaking News",
+      "deskripsi_singkat": "Liputan berita harian yang berubah setiap jam dan menuntut publikasi sangat cepat dengan rekaman langsung.",
+      "sub_niches": [
+        { "id": "daily-headlines", "label": "Daily Headlines" },
+        { "id": "live-developing-events", "label": "Developing Events" }
+      ],
+      "tone_rekomendasi": ["investigative-matter-of-fact", "calm-authoritative"],
+      "struktur_naratif_rekomendasi": ["single-fact-reveal", "chronological-deep-dive"],
+      "preset_visual_rekomendasi": ["vox-editorial-grid"],
+      "catatan_risiko_monetisasi": "Risiko tinggi (topik sensitif/tragedi/politik aktif mudah terkena pembatasan iklan) dan tidak cocok dengan pipeline kolase editorial yang butuh verifikasi Fact Ledger & produksi visual berlapis.",
+      "skill_fit": "low"
+    },
+    {
+      "id": "physical-product-reviews",
+      "label": "Hands-On Physical Product Reviews",
+      "deskripsi_singkat": "Unboxing, pengujian fisik perangkat terbaru, dan demonstrasi kamera langsung terhadap produk nyata.",
+      "sub_niches": [
+        { "id": "gadget-unboxing", "label": "Gadget Unboxing & Benchmarks" },
+        { "id": "consumer-gear-tests", "label": "Consumer Gear Tests" }
+      ],
+      "tone_rekomendasi": ["warm-curious", "dry-wit"],
+      "struktur_naratif_rekomendasi": ["before-after-contrast", "mechanism-dissection"],
+      "preset_visual_rekomendasi": ["halftone-versus"],
+      "catatan_risiko_monetisasi": "Wajib pengungkapan sponsor/afiliasi bila ada; lemah untuk skill ini karena penonton mengharapkan rekaman fisik nyata barang yang diuji, bukan kolase 2.5D.",
+      "skill_fit": "low"
+    },
+    {
+      "id": "gaming-gameplay",
+      "label": "Gaming Let's Plays & Live Gameplay",
+      "deskripsi_singkat": "Rekaman gameplay langsung, reaksi bermain, dan panduan walkthrough yang bergantung pada tangkapan layar video game.",
+      "sub_niches": [
+        { "id": "lets-play", "label": "Let's Play & Commentary" },
+        { "id": "esports-highlights", "label": "Esports Match Highlights" }
+      ],
+      "tone_rekomendasi": ["dry-wit", "warm-curious"],
+      "struktur_naratif_rekomendasi": ["single-fact-reveal", "business-versus-timeline"],
+      "preset_visual_rekomendasi": ["halftone-versus"],
+      "catatan_risiko_monetisasi": "Ketergantungan pada lisensi rekaman publisher game dan konten kekerasan dalam game; lemah untuk skill editorial kolase (kecuali sejarah industri game yang masuk niche tech-history).",
+      "skill_fit": "low"
+    },
+    {
+      "id": "original-field-footage",
+      "label": "Vlog, Travel & Original Field Footage",
+      "deskripsi_singkat": "Dokumentasi perjalanan, wawancara tatap muka, kuliner lapangan, atau eksperimen fisik yang mengandalkan rekaman kamera asli.",
+      "sub_niches": [
+        { "id": "travel-vlogs", "label": "Travel & Street Vlogs" },
+        { "id": "on-location-interviews", "label": "On-Location Interviews" }
+      ],
+      "tone_rekomendasi": ["warm-curious", "reflective-archival"],
+      "struktur_naratif_rekomendasi": ["chronological-deep-dive", "before-after-contrast"],
+      "preset_visual_rekomendasi": ["retro-cutout-desk"],
+      "catatan_risiko_monetisasi": "Perlu izin lokasi/rilis wajah untuk rekaman publik; tidak cocok dengan kekuatan skill ini yang berbasis grafis kolase 2.5D tanpa syuting kamera lapangan.",
+      "skill_fit": "low"
+    }
+  ]
+}

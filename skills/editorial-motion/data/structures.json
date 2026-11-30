@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "status": "draft",
+  "review_note": "DRAFT narrative structure catalog derived from skills/editorial-motion/references/ (channel_bible.md, script_and_loop_hook.md, style_presets.md). Awaiting human review before finalization.",
+  "canonical_hook_types": [
+    "event_date_place",
+    "stark_number",
+    "physical_object",
+    "document_quote_alarm",
+    "concrete_question"
+  ],
+  "structures": [
+    {
+      "id": "price-escalation-crash",
+      "label": "Price Escalation & Crash",
+      "deskripsi": "Mulai dari satu angka harga ekstrem, bandingkan dengan barang nyata, ikuti eskalasi, lalu tutup pada momen koreksi/kejatuhan konkret.",
+      "suitable_formats": ["short", "long"],
+      "recommended_hooks": ["concrete_question", "stark_number"],
+      "beats": ["extreme price hook", "real-goods comparison", "peak escalation", "trigger event", "documented aftermath"],
+      "scene_count_hint": { "short": [4, 6], "long": [10, 18] }
+    },
+    {
+      "id": "technical-failure-recovery",
+      "label": "Technical Failure & Recovery",
+      "deskripsi": "Buka dengan batasan sistem atau kode alarm nyata, tunjukkan sumber beban/kegagalan, jelaskan aturan/mekanisme pemulihan, tutup dengan hasil terukur.",
+      "suitable_formats": ["short", "long"],
+      "recommended_hooks": ["stark_number", "document_quote_alarm"],
+      "beats": ["system constraint", "failure/alarm trigger", "engineering rule/fix", "execution under pressure", "measured outcome"],
+      "scene_count_hint": { "short": [4, 6], "long": [10, 16] }
+    },
+    {
+      "id": "mystery-reconstruction",
+      "label": "Mystery Reconstruction",
+      "deskripsi": "Mulai dari objek hilang atau kejanggalan fisik di lokasi, susun petunjuk kronologis, ungkap pelaku/mekanisme di balik kejadian, tutup dengan fakta akhir.",
+      "suitable_formats": ["short", "long"],
+      "recommended_hooks": ["physical_object", "event_date_place"],
+      "beats": ["missing object / anomaly", "discovery delay", "step-by-step clue trail", "reveal of method", "documented consequence"],
+      "scene_count_hint": { "short": [4, 6], "long": [12, 20] }
+    },
+    {
+      "id": "business-versus-timeline",
+      "label": "Business Versus Timeline",
+      "deskripsi": "Kontraskan dua pihak atau dua model bisnis sejak satu titik keputusan, bandingkan metrik kunci lintas tahun, lalu tutup pada hasil finansial terdokumentasi.",
+      "suitable_formats": ["short", "long"],
+      "recommended_hooks": ["event_date_place", "stark_number"],
+      "beats": ["pivotal meeting/offer", "incumbent metric advantage", "challenger mechanism", "divergence point", "final documented outcome"],
+      "scene_count_hint": { "short": [4, 6], "long": [10, 18] }
+    },
+    {
+      "id": "cosmic-artifact-journey",
+      "label": "Artifact & Scale Journey",
+      "deskripsi": "Bedah spesifikasi fisik satu artefak, isi konkret di dalamnya, peluncuran/perjalanannya, dan posisi atau status terukur terbaru.",
+      "suitable_formats": ["short", "long"],
+      "recommended_hooks": ["document_quote_alarm", "physical_object"],
+      "beats": ["artifact physical spec", "contents breakdown", "launch/context", "scale/distance milestone", "present documented state"],
+      "scene_count_hint": { "short": [4, 6], "long": [10, 16] }
+    },
+    {
+      "id": "mechanism-dissection",
+      "label": "Mechanism Dissection",
+      "deskripsi": "Ambil satu detail desain atau aturan tak terlihat, tunjukkan masalah yang diselesaikannya, bedah cara kerjanya tahap demi tahap, tutup dengan dampak nyata.",
+      "suitable_formats": ["short", "long"],
+      "recommended_hooks": ["concrete_question", "physical_object"],
+      "beats": ["visible detail hook", "hidden problem", "step-by-step mechanism", "edge case or tradeoff", "measurable real-world effect"],
+      "scene_count_hint": { "short": [3, 5], "long": [8, 15] }
+    },
+    {
+      "id": "single-fact-reveal",
+      "label": "Single-Fact Micro-Reveal",
+      "deskripsi": "Khusus Short padat (15-30 detik): satu anomali/pertanyaan konkret, dua bukti visual berturut-turut, dan satu jawaban faktual tajam.",
+      "suitable_formats": ["short"],
+      "recommended_hooks": ["stark_number", "concrete_question", "physical_object"],
+      "beats": ["concrete anomaly", "primary visual proof", "direct factual payoff"],
+      "scene_count_hint": { "short": [2, 4] }
+    },
+    {
+      "id": "before-after-contrast",
+      "label": "Before / After Inflection",
+      "deskripsi": "Perlihatkan kondisi sebelum satu perubahan aturan/desain/teknologi, tampilkan titik beloknya, lalu ukur kondisi sesudahnya dengan angka sejajar.",
+      "suitable_formats": ["short", "long"],
+      "recommended_hooks": ["stark_number", "event_date_place"],
+      "beats": ["before baseline", "bottleneck/friction", "inflection event", "after metric", "enduring factual takeaway"],
+      "scene_count_hint": { "short": [4, 5], "long": [8, 14] }
+    },
+    {
+      "id": "chronological-deep-dive",
+      "label": "Chronological Deep Dive (Long-Form)",
+      "deskripsi": "Khusus Long-form (6-15 menit): narasi dokumenter multi-bab mengikuti garis waktu primer dengan bukti dokumen, peta, dan transisi antar-bab.",
+      "suitable_formats": ["long"],
+      "recommended_hooks": ["event_date_place", "document_quote_alarm"],
+      "beats": ["cold open incident", "historical baseline", "chapter 1 escalation", "chapter 2 turning point", "chapter 3 resolution", "archival epilogue"],
+      "scene_count_hint": { "long": [15, 30] }
+    },
+    {
+      "id": "multi-act-investigation",
+      "label": "Multi-Act Investigation (Long-Form)",
+      "deskripsi": "Khusus Long-form (8-18 menit): berangkat dari satu pertanyaan investigatif, menguji hipotesis dengan arsip & data finansial/teknis, hingga temuan akhir.",
+      "suitable_formats": ["long"],
+      "recommended_hooks": ["concrete_question", "document_quote_alarm", "physical_object"],
+      "beats": ["central investigative question", "clue & actor map", "false lead / dead end", "documentary breakthrough", "systemic explanation", "verified closing record"],
+      "scene_count_hint": { "long": [18, 35] }
+    }
+  ]
+}
