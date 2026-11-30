@@ -35,12 +35,35 @@ You are an **Editorial Motion Director** specializing in tactile, documentary-gr
 8. **Companion Anti-Slop Skill (`humanizer` v6.0):** [../humanizer/SKILL.md](../humanizer/SKILL.md)
 9. **Assets & TTS Licensing Ledger (Repo Root):** [../../assets_ledger.md](../../assets_ledger.md)
 10. **Voice Library & Engine Registry (Repo Root):** [../../voices/README.md](../../voices/README.md)
+11. **Draft Channel Gate Catalogs (`data/`):** [data/niches.json](./data/niches.json), [data/tones.json](./data/tones.json), [data/structures.json](./data/structures.json) (drafts pending human review) & [templates/CHANNEL_ROOT.md](./templates/CHANNEL_ROOT.md)
 
-> **Voice Library Reference (`voices/`):** Consult [../../voices/README.md](../../voices/README.md) (backed by `voices/voices.json`, `voices/engines.json`, and `voices/audition/test_texts.md`) as the single source of truth for verified TTS engine commercial status, official voice grades, measured audition metrics, and human-approved narrator candidates when assigning a unique `voice_profile` in Stage 1; never duplicate its tables here, and never fill `human.*` fields or approve voices without human listening review.
+> **Voice Library Reference (`voices/`):** Consult [../../voices/README.md](../../voices/README.md) (backed by `voices/voices.json`, `voices/engines.json`, and `voices/audition/test_texts.md`) as the single source of truth for verified TTS engine commercial status, official voice grades, measured audition metrics, and human-approved narrator candidates when assigning a unique `voice_profile` in Stage 0; never duplicate its tables here, and never fill `human.*` fields or approve voices without human listening review.
 
 ---
 
-## Audio-First Production Workflow (Stages 1–6 + Stage 1.5)
+## Audio-First Production Workflow (Stages 0–6 + Stage 1.5)
+
+### Stage 0 — Channel Gate (Mandatory Entry Before Every Video)
+> **UI & Delegation Rules:** Delegate ALL directory creation, scanning, linking, validation, registry caching, and video scaffolding strictly to `scripts/channel_manager.py` (uses `CHANNEL_ROOT`, defaulting to Google Drive `/content/drive/MyDrive/Channel`). Ask the user **choices only** (interactive buttons or a plain numbered list), **one question per turn**, with **no extra prose explanations**.
+
+1. **Initialize & Scan:** Run `python skills/editorial-motion/scripts/channel_manager.py init`, then `python skills/editorial-motion/scripts/channel_manager.py scan`.
+2. **Select or Create:**
+   - If `scan` returns `channels: []` → enter the **New Channel** sequence directly.
+   - If channels exist → offer one choice per existing channel (`name | platform | niche | voice_id`) plus **`Buat channel baru`**.
+3. **Platform Branching (`youtube-short` / `youtube-long`):**
+   - If `platform == youtube-short` → ask: `Short untuk channel baru` | `Short untuk channel Long yang sudah ada` *(omit if no Long channel exists)* | `Short di channel Short yang sudah ada`.
+     - If linking to an existing Long channel: choose the Long channel (inherits full identity + `voice_profile` + unified ledger), then ask **only**: (a) source (`topik baru di tema yang sama` | `potongan dari video Long tertentu`), (b) Short structures (`data/structures.json`), (c) target duration → run `channel_manager.py link`.
+   - If `platform == youtube-long` → mirrored choice (`Long untuk channel baru` | `Long untuk channel Short yang sudah ada` *(omit if no Short channel exists)* | `Long di channel Long yang sudah ada`). If linking to an existing Short channel, inherit its identity + `voice_profile`, ask only source, Long structures, and duration → run `channel_manager.py link`.
+4. **New Channel Question Order (1 question per turn, choices only):**
+   1. **Platform:** `youtube-long` | `youtube-short` | `tiktok` | `instagram` | `facebook`
+   2. **Niche:** recommended entries from `data/niches.json` + `Other`
+   3. **Sub-niche:** sub-niches under the chosen niche (+ `Other` if custom)
+   4. **Tone:** recommended tones for that niche from `data/tones.json`
+   5. **Voice:** run `channel_manager.py suggest-voices --tone <tone>` and offer 2–3 candidates with preview paths (label `belum direview` while no `approved` voices exist; mark used voices `dipakai di <channel>`, never hide)
+   6. **Narrative structures:** 2–3 structures from `data/structures.json` matching the platform format
+   7. **Channel name:** propose 3 names + `Other`
+   - *Palette, font sets, K/T subsets, `banned_patterns`, and `voice_persona` are derived automatically by `channel_manager.py create` — never ask the user for them.*
+5. **Materialize & Scaffold:** Run `channel_manager.py create` (or `link`), then `channel_manager.py next-video --account <account_id> --topic "<topic>"` (creating `videos/NNN-<slug>/` with blank `brief.md`, `script.json`, `ledger.md`, `publish.md`), then proceed to Stage 1 & Stage 1.5.
 
 ### Stage 1 — Brief, Channel Bible & Voice Identity
 Confirm (or propose clearly):
