@@ -1269,7 +1269,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_rv.add_argument("--font-set", required=True)
     p_rv.add_argument("--k-codes", required=True, help="Comma-separated K codes")
     p_rv.add_argument("--t-codes", required=True, help="Comma-separated T codes")
-    p_rv.add_argument("--duration-s", type=float, required=True)
+    p_rv.add_argument("--duration-s", type=float, default=None, help="Rendered video duration in seconds (or omit and pass --timing)")
+    p_rv.add_argument("--timing", default=None, help="Optional timing.json path to auto-read total_dur when --duration-s is omitted")
     p_rv.add_argument("--format", choices=["long", "short"], required=True)
     p_rv.add_argument("--derived-from", default=None)
     p_rv.add_argument("--date", default=None)
@@ -1349,6 +1350,12 @@ def main(argv: list[str] | None = None) -> int:
                 derived_from=args.derived_from,
             )
         elif args.cmd == "record-video":
+            dur_s = args.duration_s
+            if dur_s is None and args.timing:
+                tdata = json.loads(Path(args.timing).read_text(encoding="utf-8"))
+                dur_s = float(tdata.get("total_dur") or sum(float(s.get("dur") or 0) for s in tdata.get("scenes", [])))
+            if dur_s is None or dur_s <= 0:
+                raise ChannelManagerError("record-video requires positive --duration-s or a valid --timing timing.json.")
             out = record_rendered_video(
                 root,
                 account_id=args.account,
@@ -1361,7 +1368,7 @@ def main(argv: list[str] | None = None) -> int:
                 font_set=args.font_set,
                 k_codes=_parse_csv(args.k_codes),
                 t_codes=_parse_csv(args.t_codes),
-                duration_s=args.duration_s,
+                duration_s=dur_s,
                 fmt=args.format,
                 derived_from=args.derived_from,
                 date_str=args.date,

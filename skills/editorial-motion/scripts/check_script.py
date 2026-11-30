@@ -523,9 +523,9 @@ def check_channel_bible(video_entry: dict, bible: dict, texts=None):
                 warnings.append(
                     'Channel bible: voice_profile.engine "omnivoice" is forbidden (CC-BY-NC non-commercial weights)'
                 )
-            elif eng and eng not in ('kokoro', 'chatterbox', 'edge'):
+            elif eng and eng not in ('kokoro', 'chatterbox', 'qwen3-tts', 'edge'):
                 warnings.append(
-                    f'Channel bible: voice_profile.engine {eng!r} not in allowed engines (kokoro, chatterbox, edge)'
+                    f'Channel bible: voice_profile.engine {eng!r} not in allowed engines (kokoro, chatterbox, qwen3-tts, edge)'
                 )
             if not vid:
                 warnings.append('Channel bible: voice_profile.voice_id is missing or empty')
@@ -567,7 +567,7 @@ def check_voice_profiles_unique(bibles):
     for idx, b in enumerate(bibles or []):
         if not isinstance(b, dict):
             continue
-        cid = str(b.get('channel_id') or f'channel_{idx}').strip()
+        cid = str(b.get('account_id') or b.get('channel_id') or f'channel_{idx}').strip()
         sig = _voice_profile_signature(b.get('voice_profile'))
         if sig is None:
             continue
@@ -789,6 +789,8 @@ def main():
     ap.add_argument('--final', action='store_true', help='Publish gate (implies --strict): requires verified ledger with URLs')
     ap.add_argument('--lang', choices=['id', 'en'], default='en', help='Narration language (default: en)')
     ap.add_argument('--timing', default=None, help='Optional path to timing.json from align_tts.py (measures pacing from real TTS audio)')
+    ap.add_argument('--channel-root', default=None, help='Path to private Channel/ root (replaces manual bible/ledger paths when used with --account)')
+    ap.add_argument('--account', default=None, help='Account ID under --channel-root (resolves canonical bible, unified Short+Long ledger, and full registry voice uniqueness)')
     ap.add_argument('--channel-bible', default=None, help='Optional path to Channel Bible JSON')
     ap.add_argument('--channels-dir', default=None, help='Optional directory of Channel Bible JSONs to check cross-channel voice_profile uniqueness')
     ap.add_argument('--video-ledger', default=None, help='Optional path to video_ledger.json')
@@ -984,8 +986,29 @@ def main():
         if args.final and unverified:
             warnings.append(f'{len(unverified)} ledger rows lack status "verified"/"terverifikasi" + source URL (--final)')
 
-    # v11.0+ Channel Bible, Voice Profile Uniqueness & Video Ledger Originality Governance
+    # v11.0+ / Fase 4 Channel Gate Resolution (--channel-root + --account) & Governance
     bible = None
+    registry_bible_paths = []
+    if args.account or args.channel_root:
+        try:
+            script_dir = os.path.dirname(os.path.abspath(__file__))
+            if script_dir not in sys.path:
+                sys.path.insert(0, script_dir)
+            import channel_manager as cm
+            croot = cm.resolve_channel_root(args.channel_root)
+            scanned_root = cm.scan_channels(croot)
+            for serr in scanned_root.get('errors', []):
+                warnings.append(f'Channel registry scan error: {serr}')
+            registry_bible_paths = [c['bible_path'] for c in scanned_root.get('channels', [])]
+            if args.account:
+                acc_info = cm.resolve_account(croot, args.account)
+                if not args.channel_bible:
+                    args.channel_bible = acc_info['bible_path']
+                if not args.video_ledger:
+                    args.video_ledger = acc_info['ledger_path']
+        except Exception as exc:
+            warnings.append(f'Failed to resolve channel account/root: {exc}')
+
     if args.channel_bible:
         if os.path.exists(args.channel_bible):
             try:
@@ -996,23 +1019,36 @@ def main():
         else:
             warnings.append(f'Channel bible file not found: {args.channel_bible}')
 
-    # Scan channel directory for cross-channel voice_profile uniqueness
-    scan_channels_dir = args.channels_dir or (os.path.dirname(os.path.abspath(args.channel_bible)) if args.channel_bible and os.path.exists(args.channel_bible) else None)
-    if scan_channels_dir and os.path.isdir(scan_channels_dir):
-        sibling_bibles = []
-        for fname in sorted(os.listdir(scan_channels_dir)):
-            if not fname.lower().endswith('.json'):
-                continue
-            fpath = os.path.join(scan_channels_dir, fname)
+    # Validate cross-channel voice_profile uniqueness across full registry (--channel-root) OR sibling directory
+    if registry_bible_paths:
+        registry_bibles = []
+        for bp in registry_bible_paths:
             try:
-                with open(fpath, encoding='utf-8') as sfh:
+                with open(bp, encoding='utf-8') as sfh:
                     payload = json.load(sfh)
-                if isinstance(payload, dict) and 'channel_id' in payload and 'voice_profile' in payload:
-                    sibling_bibles.append(payload)
+                if isinstance(payload, dict) and 'voice_profile' in payload:
+                    registry_bibles.append(payload)
             except (OSError, json.JSONDecodeError):
                 continue
-        if len(sibling_bibles) >= 2:
-            warnings.extend(check_voice_profiles_unique(sibling_bibles))
+        if len(registry_bibles) >= 2:
+            warnings.extend(check_voice_profiles_unique(registry_bibles))
+    else:
+        scan_channels_dir = args.channels_dir or (os.path.dirname(os.path.abspath(args.channel_bible)) if args.channel_bible and os.path.exists(args.channel_bible) else None)
+        if scan_channels_dir and os.path.isdir(scan_channels_dir):
+            sibling_bibles = []
+            for fname in sorted(os.listdir(scan_channels_dir)):
+                if not fname.lower().endswith('.json'):
+                    continue
+                fpath = os.path.join(scan_channels_dir, fname)
+                try:
+                    with open(fpath, encoding='utf-8') as sfh:
+                        payload = json.load(sfh)
+                    if isinstance(payload, dict) and ('account_id' in payload or 'channel_id' in payload) and 'voice_profile' in payload:
+                        sibling_bibles.append(payload)
+                except (OSError, json.JSONDecodeError):
+                    continue
+            if len(sibling_bibles) >= 2:
+                warnings.extend(check_voice_profiles_unique(sibling_bibles))
 
     ledger_entries = None
     if args.video_ledger:

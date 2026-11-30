@@ -110,14 +110,21 @@ Only AFTER `timing.json` is locked:
 ### Stage 5 — Visual Build Locked to `timing.json`
 Build the 6-layer 2.5D parallax scenes on `engine/editorial_engine.js` using the exact scene `start`, `dur`, `words[]`, and `anchorWord` (`offset: -0.05s`, `hold >= 0.30s`) from `timing.json` (`engine/editorial_engine.js` also honors `window.__EDITORIAL_TIMING__` automatically when passed `--timing` at render time).
 
-### Stage 6 — Final Quality Gate & Headless MP4 Render
-Verify every item in **[references/quality_gate.md](./references/quality_gate.md)**:
+### Stage 6 — Final Quality Gate, Headless MP4 Render & Post-Render Ledger Log
+Verify every item in **[references/quality_gate.md](./references/quality_gate.md)** using `--channel-root` and `--account` (checks unified Short+Long ledger lookback and cross-registry `voice_profile` uniqueness):
 ```bash
 python skills/editorial-motion/scripts/check_script.py \
-  examples/02_apollo_11_code.html examples/ledger.md \
-  --timing ./out/02_apollo_11_code/timing.json \
-  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
-  --video-ledger skills/editorial-motion/templates/video_ledger.template.json \
+  <video_html_or_script> <ledger.md> \
+  --timing <timing.json> \
+  --channel-root "$CHANNEL_ROOT" \
+  --account <account_id> \
+  --video-meta <video_meta.json> \
   --final
 ```
-Then capture `--stills` QA frames and render the final MP4 with `render/render.mjs --timing <timing.json> --vo <voiceover.wav> --resume` (or run [render/colab_render.ipynb](../../render/colab_render.ipynb) on Google Colab T4).
+Capture `--stills` QA frames and render the final MP4 with `render/render.mjs --timing <timing.json> --vo <voiceover.wav> --resume` (or [render/colab_render.ipynb](../../render/colab_render.ipynb)). After MP4 render succeeds, record the finished episode into the account's unified `video_ledger.json`:
+```bash
+python skills/editorial-motion/scripts/channel_manager.py --channel-root "$CHANNEL_ROOT" record-video \
+  --account <account_id> --video-id <NNN-slug> --topic "<topic>" --unique-angle "<angle>" \
+  --hook-type <hook_type> --structure <structure> --palette <palette> --font-set <font_set> \
+  --k-codes <K01,K02,...> --t-codes <T01,T05,...> --timing <timing.json> --format <long|short>
+```

@@ -40,8 +40,10 @@ script.json (narration + narration_spoken)
 │   └── 05_voyager_golden_record.html
 ├── voices/                                 # Narrator voice library, engine registry, audition texts & previews
 └── skills/
-    ├── editorial-motion/                   # Core editorial documentary skill (v12 Audio-First)
-    │   ├── SKILL.md                        # Audio-first 6-stage (+ Stage 1.5) workflow
+    ├── editorial-motion/                   # Core editorial documentary skill (v12 Audio-First + Stage 0 Channel Gate)
+    │   ├── SKILL.md                        # Stage 0 Channel Gate + Audio-first 6-stage (+ Stage 1.5) workflow
+    │   ├── data/                           # Draft Channel Gate catalogs (niches.json, tones.json, structures.json)
+    │   ├── templates/                      # Channel bible, unified video ledger, CHANNEL_ROOT config & blank video templates
     │   ├── references/
     │   │   ├── visual_grammar.md           # 6-layer parallax, cutouts, 3 rotating font sets
     │   │   ├── camera_movement.md          # K01-K30, T01-T39, Movement Ledger & Mood Matrix
@@ -51,8 +53,9 @@ script.json (narration + narration_spoken)
     │   │   ├── quality_gate.md             # Audio-first pre-visual gate, Cutout Edge QA, sidecar SRT/VTT
     │   │   └── assets_and_audio.md         # TextureLabs & Mixkit BGM/SFX map
     │   └── scripts/
+    │       ├── channel_manager.py          # Deterministic Channel Gate CLI (init, scan, create, link, validate, next-video, record-video)
     │       ├── align_tts.py                # Kokoro/Chatterbox/Edge TTS + Whisper forced alignment -> timing.json + .srt/.vtt
-    │       ├── check_script.py             # Mechanical, Fact Ledger, --timing pacing & voice_profile governance checker
+    │       ├── check_script.py             # Mechanical, Fact Ledger, --timing pacing & --channel-root/--account governance checker
     │       ├── fetch_texturelabs.py        # Auto-fetch tactile surface textures (TextureLabs.org)
     │       ├── fetch_audio.py              # Auto-fetch Mixkit BGM & tactile SFX
     │       └── test_check_script*.py       # Unit tests (parser, English connectors, timing.json, voice_profile, ledger)
@@ -93,14 +96,19 @@ python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_cod
 python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md \
   --timing ./out/02_apollo/timing.json --strict
 
-# Final publish gate + Channel Bible (including cross-channel voice_profile uniqueness) + Video Ledger
+# Final publish gate via Channel Gate (--channel-root + --account resolves bible, unified Short+Long ledger & registry voice uniqueness)
 python skills/editorial-motion/scripts/check_script.py examples/02_apollo_11_code.html examples/ledger.md \
   --timing ./out/02_apollo/timing.json \
-  --channel-bible skills/editorial-motion/templates/channel_bible.template.json \
-  --video-ledger skills/editorial-motion/templates/video_ledger.template.json \
+  --channel-root "$CHANNEL_ROOT" --account <account_id> --video-meta <video_meta.json> \
   --final
 
-# Run full unit test suite
+# Channel Gate management (init, scan, create, link, validate, next-video, record-video)
+python skills/editorial-motion/scripts/channel_manager.py --channel-root "$CHANNEL_ROOT" init
+python skills/editorial-motion/scripts/channel_manager.py --channel-root "$CHANNEL_ROOT" scan
+python skills/editorial-motion/scripts/channel_manager.py --channel-root "$CHANNEL_ROOT" validate
+
+# Run full unit test suites
+python -m unittest discover -s tests -p "test_*.py" -v
 python -m unittest discover -s skills/editorial-motion/scripts -p "test_*.py" -v
 ```
 
