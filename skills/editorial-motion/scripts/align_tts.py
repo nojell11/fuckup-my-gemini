@@ -267,6 +267,62 @@ def _kokoro_lang_code(lang: str, voice: str) -> str:
     return lang[:1].lower()
 
 
+def _trim_edge_silence(
+    samples,
+    sample_rate: int,
+    threshold_db: float = -45.0,
+    head_pad_s: float = 0.03,
+    tail_pad_s: float = 0.04,
+    fade_s: float = 0.01,
+):
+    """Trim leading and trailing digital silence from a synthesized TTS clip.
+
+    Kokoro-82M (and similar neural TTS models) routinely pad ~0.4s head silence
+    and ~0.6s tail silence onto every utterance. Trimming ONLY dead edge silence
+    (never altering internal speech or playback speed) keeps scene hooks crisp
+    and ensures --breath-pause produces the intended inter-scene pause rather
+    than ~1.4s of stacked dead air.
+    """
+    n = len(samples)
+    if n == 0 or sample_rate <= 0:
+        return samples
+    thr = 10.0 ** (threshold_db / 20.0)
+    try:
+        import numpy as np  # type: ignore
+
+        arr = np.asarray(samples, dtype=np.float32).reshape(-1)
+        idx = np.flatnonzero(np.abs(arr) > thr)
+        if idx.size == 0:
+            return arr
+        start = max(0, int(idx[0]) - int(round(head_pad_s * sample_rate)))
+        end = min(arr.size, int(idx[-1]) + 1 + int(round(tail_pad_s * sample_rate)))
+        trimmed = arr[start:end].copy()
+        fade_n = min(int(round(fade_s * sample_rate)), trimmed.size // 4)
+        if fade_n > 1:
+            ramp = np.linspace(0.0, 1.0, fade_n, dtype=np.float32)
+            if start > 0:
+                trimmed[:fade_n] *= ramp
+            if end < arr.size:
+                trimmed[-fade_n:] *= ramp[::-1]
+        return trimmed
+    except ImportError:
+        nz = [i for i, v in enumerate(samples) if abs(v) > thr]
+        if not nz:
+            return samples
+        start = max(0, nz[0] - int(round(head_pad_s * sample_rate)))
+        end = min(n, nz[-1] + 1 + int(round(tail_pad_s * sample_rate)))
+        trimmed = list(samples[start:end])
+        fade_n = min(int(round(fade_s * sample_rate)), len(trimmed) // 4)
+        if fade_n > 1:
+            for k in range(fade_n):
+                g = k / float(fade_n - 1)
+                if start > 0:
+                    trimmed[k] *= g
+                if end < n:
+                    trimmed[-1 - k] *= g
+        return trimmed
+
+
 def _write_float32_wav(samples, sample_rate: int, out_wav: Path) -> None:
     import numpy as np  # type: ignore
 
@@ -337,7 +393,7 @@ class TTSSynthesizer:
                     chunks.append(np.asarray(audio, dtype=np.float32))
             if not chunks:
                 raise RuntimeError(f'Kokoro returned zero audio frames for text: {text!r}')
-            full = np.concatenate(chunks)
+            full = _trim_edge_silence(np.concatenate(chunks), 24000)
             wav_path = out_path.with_suffix('.wav')
             _write_float32_wav(full, 24000, wav_path)
             return wav_path
@@ -350,9 +406,10 @@ class TTSSynthesizer:
             if self.ref_audio:
                 kwargs['audio_prompt_path'] = str(Path(self.ref_audio).resolve())
             wav_tensor = model.generate(text, **kwargs)
-            arr = wav_tensor.detach().cpu().numpy().reshape(-1)
+            sr = int(getattr(model, 'sr', 24000))
+            arr = _trim_edge_silence(wav_tensor.detach().cpu().numpy().reshape(-1), sr)
             wav_path = out_path.with_suffix('.wav')
-            _write_float32_wav(arr, int(getattr(model, 'sr', 24000)), wav_path)
+            _write_float32_wav(arr, sr, wav_path)
             return wav_path
 
         # Draft-only: edge-tts
