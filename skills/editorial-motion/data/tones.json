@@ -22,7 +22,6 @@
       "deskripsi": "Narator tenang, mantap, ritme stabil tanpa terburu-buru, menyampaikan fakta berbasis bukti tanpa sensasi.",
       "voice_persona_template": "Calm documentary reporter, plain spoken English, steady unhurried cadence, primary-source driven, zero hype and zero moralizing cliches.",
       "kriteria_voice": {
-        "target_wps_range": [2.2, 2.8],
         "preferred_pitch_band_hz": [85, 190],
         "delivery_traits": ["steady cadence", "low-to-mid resonance", "clear articulation of numbers and dates"],
         "preferred_human_tags": ["calm", "authoritative", "steady", "documentary", "clear"],
@@ -35,7 +34,6 @@
       "deskripsi": "Ringkas, tajam, sedikit ironis lewat kontras fakta konkret tanpa lelucon berlebihan atau nada sarkastik berisik.",
       "voice_persona_template": "Dry, understated editorial narrator using concrete factual contrast, crisp phrasing, and zero forced jokes or clickbait hype.",
       "kriteria_voice": {
-        "target_wps_range": [2.5, 3.0],
         "preferred_pitch_band_hz": [95, 220],
         "delivery_traits": ["crisp consonants", "controlled timing on beats", "conversational dryness"],
         "preferred_human_tags": ["dry", "witty", "crisp", "conversational", "sharp"],
@@ -48,7 +46,6 @@
       "deskripsi": "Tegang tapi tetap terkendali seperti dokumenter investigasi: jeda napas terukur, fokus pada ketegangan kronologi tanpa berteriak.",
       "voice_persona_template": "Controlled investigative documentary narrator building tension through exact timestamps, objects, and deliberate pauses without melodrama.",
       "kriteria_voice": {
-        "target_wps_range": [2.1, 2.7],
         "preferred_pitch_band_hz": [85, 185],
         "delivery_traits": ["deliberate pauses", "weighty lower register", "restrained emphasis"],
         "preferred_human_tags": ["cinematic", "deep", "suspenseful", "serious", "measured"],
@@ -61,7 +58,6 @@
       "deskripsi": "Ramah, dekat, dan antusias secara wajar saat membedah mekanisme sains, desain benda, atau rasa ingin tahu intelektual.",
       "voice_persona_template": "Warm, curious explainer narrator speaking in plain conversational English, guiding the viewer through how things work with zero condescension.",
       "kriteria_voice": {
-        "target_wps_range": [2.4, 2.9],
         "preferred_pitch_band_hz": [130, 250],
         "delivery_traits": ["warm midrange", "approachable inflection", "clear natural phrasing"],
         "preferred_human_tags": ["warm", "curious", "friendly", "clear", "engaging"],
@@ -74,7 +70,6 @@
       "deskripsi": "Lugas, jernih, gaya jurnalis data (Vox / Economist): membiarkan angka, dokumen, dan sebab-akibat berbicara sendiri.",
       "voice_persona_template": "Plainspoken investigative data journalist reporting verifiable numbers, filings, and timelines cleanly without editorializing.",
       "kriteria_voice": {
-        "target_wps_range": [2.4, 2.9],
         "preferred_pitch_band_hz": [100, 230],
         "delivery_traits": ["neutral journalistic tone", "clean acronym and numeral diction", "even energy"],
         "preferred_human_tags": ["journalistic", "neutral", "clean", "articulate", "precise"],
@@ -87,7 +82,6 @@
       "deskripsi": "Tenang, sedikit kontemplatif, cocok untuk kisah biografi, artefak museum, dan arsip sejarah dengan ruang napas visual.",
       "voice_persona_template": "Reflective archival storyteller giving historical artifacts and human moments room to breathe, grounded strictly in documented facts.",
       "kriteria_voice": {
-        "target_wps_range": [1.9, 2.6],
         "preferred_pitch_band_hz": [105, 225],
         "delivery_traits": ["unhurried pacing", "soft attack", "intimate archival warmth"],
         "preferred_human_tags": ["reflective", "gentle", "archival", "intimate", "slow"],

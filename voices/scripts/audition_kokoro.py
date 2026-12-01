@@ -53,6 +53,7 @@ DEFAULT_VOICES_JSON = REPO_ROOT / "voices" / "voices.json"
 DEFAULT_TEST_TEXTS = REPO_ROOT / "voices" / "audition" / "test_texts.md"
 DEFAULT_PREVIEW_DIR = REPO_ROOT / "voices" / "previews"
 DEFAULT_REVIEW_SHEET = REPO_ROOT / "voices" / "audition" / "review_sheet.md"
+DEFAULT_TONES_JSON = REPO_ROOT / "skills" / "editorial-motion" / "data" / "tones.json"
 
 CANDIDATE_ELIGIBILITIES = ("primary_candidate", "secondary_candidate")
 REQUIRED_TEXT_IDS = ("A", "B", "C")
@@ -803,10 +804,50 @@ def _escape_md_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
 
+_FALLBACK_PREFERRED_TAGS: tuple[str, ...] = (
+    "archival", "articulate", "authoritative", "calm", "cinematic", "clean", "clear",
+    "conversational", "crisp", "curious", "deep", "documentary", "dry", "engaging",
+    "friendly", "gentle", "intimate", "journalistic", "measured", "neutral", "precise",
+    "reflective", "serious", "sharp", "slow", "steady", "suspenseful", "warm", "witty",
+)
+_FALLBACK_AVOID_TAGS: tuple[str, ...] = (
+    "aggressive", "announcer", "breathy", "bubbly", "cartoonish", "cold", "fast",
+    "harsh", "hyper", "melodramatic", "monotone-flat", "overly-emotional", "perky",
+    "robotic", "rushed", "sleepy", "theatrical", "whispery",
+)
+
+
+def _load_tone_tag_vocabulary(tones_json: Path = DEFAULT_TONES_JSON) -> tuple[list[str], list[str]]:
+    """Collect sorted unique preferred_human_tags & avoid_human_tags from tones.json."""
+    preferred: set[str] = set()
+    avoid: set[str] = set()
+    try:
+        if tones_json.is_file():
+            data = json.loads(tones_json.read_text(encoding="utf-8"))
+            for tone in data.get("tones", []):
+                criteria = (tone or {}).get("kriteria_voice") or {}
+                for tag in criteria.get("preferred_human_tags") or []:
+                    t = str(tag).strip()
+                    if t:
+                        preferred.add(t)
+                for tag in criteria.get("avoid_human_tags") or []:
+                    t = str(tag).strip()
+                    if t:
+                        avoid.add(t)
+    except Exception:
+        pass
+    if not preferred:
+        preferred = set(_FALLBACK_PREFERRED_TAGS)
+    if not avoid:
+        avoid = set(_FALLBACK_AVOID_TAGS)
+    return sorted(preferred), sorted(avoid)
+
+
 def generate_review_sheet_md(
     catalog: dict[str, Any],
     results: dict[str, Any] | None = None,
     preview_summary: dict[str, Any] | None = None,
+    tones_json: Path = DEFAULT_TONES_JSON,
 ) -> str:
     """Generate voices/audition/review_sheet.md for human review by ear.
 
@@ -822,6 +863,9 @@ def generate_review_sheet_md(
 
     measured_on = (results or {}).get("measured_on") or "pending"
     test_text_id = (results or {}).get("test_text_id") or "A+B+C"
+    preferred_tags, avoid_tags = _load_tone_tag_vocabulary(tones_json)
+    pref_str = ", ".join(f"`{t}`" for t in preferred_tags)
+    avoid_str = ", ".join(f"`{t}`" for t in avoid_tags)
 
     lines = [
         "# Kokoro Voice Audition — Human Review Sheet",
@@ -841,6 +885,12 @@ def generate_review_sheet_md(
         "",
         "> **Human Review Instructions:** Listen to each MP3 preview in order, then fill the five empty columns on the right. "
         "Agents NEVER fill `human.*` or set `approved`/`rejected`.",
+        "",
+        "## Tag Vocabulary (for `Character Tags`)",
+        "",
+        "Sourced from `skills/editorial-motion/data/tones.json` (`preferred_human_tags` & `avoid_human_tags`) so manual review tags align with automated tone matching:",
+        f"- **Preferred tags:** {pref_str}",
+        f"- **Avoid / caution tags:** {avoid_str}",
         "",
         "| voice_id | Eligibility | Official Grade | Preview | spoken_wps | Integrated LUFS | Pitch p10-p90 (Hz) | Misread / Misrecognized Words | Character Tags | Suited Niches | Avoid Niches | Decision (approve/reject) | Notes |",
         "|---|---|---|---|---:|---:|---|---|---|---|---|---|---|",

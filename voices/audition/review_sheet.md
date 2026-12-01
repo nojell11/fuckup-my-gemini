@@ -8,6 +8,12 @@
 
 > **Human Review Instructions:** Listen to each MP3 preview in order, then fill the five empty columns on the right. Agents NEVER fill `human.*` or set `approved`/`rejected`.
 
+## Tag Vocabulary (for `Character Tags`)
+
+Sourced from `skills/editorial-motion/data/tones.json` (`preferred_human_tags` & `avoid_human_tags`) so manual review tags align with automated tone matching:
+- **Preferred tags:** `archival`, `articulate`, `authoritative`, `calm`, `cinematic`, `clean`, `clear`, `conversational`, `crisp`, `curious`, `deep`, `documentary`, `dry`, `engaging`, `friendly`, `gentle`, `intimate`, `journalistic`, `measured`, `neutral`, `precise`, `reflective`, `serious`, `sharp`, `slow`, `steady`, `suspenseful`, `warm`, `witty`
+- **Avoid / caution tags:** `aggressive`, `announcer`, `breathy`, `bubbly`, `cartoonish`, `cold`, `fast`, `harsh`, `hyper`, `melodramatic`, `monotone-flat`, `overly-emotional`, `perky`, `robotic`, `rushed`, `sleepy`, `theatrical`, `whispery`
+
 | voice_id | Eligibility | Official Grade | Preview | spoken_wps | Integrated LUFS | Pitch p10-p90 (Hz) | Misread / Misrecognized Words | Character Tags | Suited Niches | Avoid Niches | Decision (approve/reject) | Notes |
 |---|---|---|---|---:|---:|---|---|---|---|---|---|---|
 | `af_heart` | primary_candidate | A | [kokoro__af_heart.mp3](../previews/kokoro__af_heart.mp3) | 2.87 | -25.2 | 166-250 | [A] A G C (missed) |  |  |  |  |  |
