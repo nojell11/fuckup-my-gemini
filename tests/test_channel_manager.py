@@ -630,8 +630,8 @@ class TestChannelManager(unittest.TestCase):
                 k_subsets.add(tuple(b["allowed_k_codes"]))
                 t_subsets.add(tuple(b["allowed_t_codes"]))
 
-            # Across 6 distinct accounts in the same niche, must have genuine variation
-            self.assertGreaterEqual(len(identities), 3, f"Expected varied (palette, font_set), got {identities}")
+            # Across 6 distinct accounts in the same niche, ALL 6 must get strictly unique (palette, font_set)
+            self.assertEqual(len(identities), 6, f"Expected 6 unique (palette, font_set), got {identities}")
             self.assertGreaterEqual(len(k_subsets), 4, "Expected varied per-channel K-code subsets")
             self.assertGreaterEqual(len(t_subsets), 4, "Expected varied per-channel T-code subsets")
 
@@ -640,7 +640,7 @@ class TestChannelManager(unittest.TestCase):
             d2 = cm._derive_visual_and_persona("science-space", "calm-authoritative", ["mechanism-dissection"], account_id="atlas-one")
             self.assertEqual(d1, d2)
 
-            # Force two accounts to share identical (primary_palette, primary_font_set) -> validate emits warning
+            # Force two accounts to share identical (primary_palette, primary_font_set) -> validate emits warning (NOT error)
             b2_path = root / "Youtube-Long" / "beacon-two" / "channel_bible.json"
             b1 = json.loads((root / "Youtube-Long" / "atlas-one" / "channel_bible.json").read_text(encoding="utf-8"))
             b2 = json.loads(b2_path.read_text(encoding="utf-8"))
@@ -653,13 +653,146 @@ class TestChannelManager(unittest.TestCase):
             warn_codes = {w["code"] for w in val["warnings"]}
             self.assertIn("DUPLICATE_VISUAL_IDENTITY", warn_codes)
 
+    def test_create_prioritizes_niche_presets_avoids_used_pairs_and_errors_on_duplicate(self) -> None:
+        # 1. Verify draft visual_catalog.json includes new draft palettes & font sets
+        vcat = cm.load_catalog("visual_catalog")
+        self.assertEqual(vcat.get("status"), "draft")
+        self.assertGreaterEqual(len(vcat["palettes"]), 10)
+        self.assertGreaterEqual(len(vcat["font_sets"]), 5)
+        self.assertTrue(any(p.get("status") == "draft" for p in vcat["palettes"]))
+        self.assertTrue(any(f.get("status") == "draft" for f in vcat["font_sets"]))
+
+        niche_presets = {"vox-editorial-grid", "monochrome-archival"}
+        niche_matching_palettes = {
+            p["id"] for p in vcat["palettes"] if set(p.get("presets") or []) & niche_presets
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            root = td_path / "Channel"
+
+            # 2. Create 8 channels in the same niche: all 8 must get unique pairs AND prioritize niche-preset palettes
+            created_pairs: list[tuple[str, str]] = []
+            for idx in range(8):
+                res = cm.create_channel(
+                    root,
+                    platform="youtube-long",
+                    name=f"Orbit Node {idx}",
+                    niche="science-space",
+                    sub_niche="space-missions",
+                    tone="calm-authoritative",
+                    voice_id=f"test_voice_{idx}",
+                    structures=["mechanism-dissection"],
+                )
+                pair = (res["bible"]["primary_palette"], res["bible"]["primary_font_set"])
+                self.assertIn(
+                    pair[0],
+                    niche_matching_palettes,
+                    f"Expected niche-preset palette prioritized, got {pair[0]!r}",
+                )
+                created_pairs.append(pair)
+
+            self.assertEqual(len(set(created_pairs)), 8, f"Expected 8 distinct visual pairs, got {created_pairs}")
+
+            # 3. Deterministic skip: marking account's #1 choice as used advances deterministically to #2 unused choice
+            d_first = cm._derive_visual_and_persona(
+                "science-space", "calm-authoritative", ["mechanism-dissection"], account_id="probe-acc"
+            )
+            first_pair = (d_first["primary_palette"], d_first["primary_font_set"])
+            d_second = cm._derive_visual_and_persona(
+                "science-space",
+                "calm-authoritative",
+                ["mechanism-dissection"],
+                account_id="probe-acc",
+                used_visual_identities={first_pair},
+            )
+            second_pair = (d_second["primary_palette"], d_second["primary_font_set"])
+            self.assertNotEqual(first_pair, second_pair)
+            self.assertIn(second_pair[0], niche_matching_palettes)
+
+            # 4. Explicit duplicate combination in create_channel MUST raise ChannelManagerError
+            with self.assertRaises(cm.ChannelManagerError) as ctx_dup:
+                cm.create_channel(
+                    root,
+                    platform="tiktok",
+                    name="Duplicate Visual Attempt",
+                    niche="science-space",
+                    sub_niche="space-missions",
+                    tone="calm-authoritative",
+                    voice_id="test_voice_dup",
+                    structures=["mechanism-dissection"],
+                    primary_palette=created_pairs[0][0],
+                    primary_font_set=created_pairs[0][1],
+                )
+            self.assertIn("Duplicate visual identity", str(ctx_dup.exception))
+            self.assertFalse((root / "Tiktok" / "duplicate-visual-attempt").exists())
+
+            # 5. Exhausted catalog (1 palette x 1 font_set) MUST raise ChannelManagerError on 2nd channel
+            mini_data = td_path / "mini_data"
+            mini_data.mkdir()
+            for fname in ("niches.json", "tones.json", "structures.json"):
+                (mini_data / fname).write_text((cm.DATA_DIR / fname).read_text(encoding="utf-8"), encoding="utf-8")
+            (mini_data / "visual_catalog.json").write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "status": "draft",
+                    "palettes": [
+                        {
+                            "id": "archival-cream-crimson",
+                            "bg": "#F2EBDC",
+                            "ink": "#1C1917",
+                            "accents": ["#DC2626"],
+                            "presets": ["vox-editorial-grid"],
+                            "status": "canonical",
+                        }
+                    ],
+                    "font_sets": [
+                        {
+                            "id": "set-a-grotesque-serif",
+                            "presets": ["vox-editorial-grid"],
+                            "status": "canonical",
+                        }
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            mini_root = td_path / "MiniChannel"
+            cm.create_channel(
+                mini_root,
+                platform="youtube-long",
+                name="Solo One",
+                niche="science-space",
+                sub_niche="space-missions",
+                tone="calm-authoritative",
+                voice_id="am_michael",
+                structures=["mechanism-dissection"],
+                data_dir=mini_data,
+            )
+            with self.assertRaises(cm.ChannelManagerError) as ctx_exh:
+                cm.create_channel(
+                    mini_root,
+                    platform="youtube-long",
+                    name="Solo Two",
+                    niche="science-space",
+                    sub_niche="space-missions",
+                    tone="calm-authoritative",
+                    voice_id="af_heart",
+                    structures=["mechanism-dissection"],
+                    data_dir=mini_data,
+                )
+            self.assertIn("Duplicate visual identity", str(ctx_exh.exception))
+            self.assertFalse((mini_root / "Youtube-Long" / "solo-two").exists())
+
     def test_resolve_channel_root_outside_colab_is_outside_repo(self) -> None:
         with tempfile.TemporaryDirectory() as td:
+            fake_content = Path(td) / "no_such_content"
             fake_drive = Path(td) / "no_such_drive"
             custom_env = Path(td) / "explicit_env_channels"
-            with mock.patch.object(cm, "COLAB_DRIVE_ROOT", fake_drive):
+            with mock.patch.object(cm, "COLAB_CONTENT_ROOT", fake_content), \
+                 mock.patch.object(cm, "COLAB_DRIVE_ROOT", fake_drive):
                 with mock.patch.dict(os.environ, {}, clear=False):
-                    os.environ.pop("CHANNEL_ROOT", None)
+                    for k in ("CHANNEL_ROOT", "COLAB_RELEASE_TAG", "COLAB_GPU", "COLAB_BACKEND_VERSION"):
+                        os.environ.pop(k, None)
                     default_root = cm.resolve_channel_root(None)
                     self.assertFalse(
                         cm._is_within_dir(default_root, cm.REPO_ROOT),
@@ -669,6 +802,38 @@ class TestChannelManager(unittest.TestCase):
 
                 with mock.patch.dict(os.environ, {"CHANNEL_ROOT": str(custom_env)}, clear=False):
                     self.assertEqual(cm.resolve_channel_root(None), custom_env.resolve())
+
+    def test_resolve_channel_root_colab_unmounted_drive_raises_error_not_home(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            fake_content = td_path / "content"
+            fake_content.mkdir()
+            unmounted_drive = fake_content / "drive" / "MyDrive"
+            custom_env = td_path / "override_root"
+
+            # 1. Colab detected (/content exists) + Drive NOT mounted -> MUST raise error asking for drive.mount
+            with mock.patch.object(cm, "COLAB_CONTENT_ROOT", fake_content), \
+                 mock.patch.object(cm, "COLAB_DRIVE_ROOT", unmounted_drive):
+                with mock.patch.dict(os.environ, {}, clear=False):
+                    os.environ.pop("CHANNEL_ROOT", None)
+                    with self.assertRaises(cm.ChannelManagerError) as ctx:
+                        cm.resolve_channel_root(None)
+                    msg = str(ctx.exception)
+                    self.assertIn("drive.mount", msg)
+                    self.assertIn("Colab", msg)
+
+                # Explicit CHANNEL_ROOT or CLI flag still overrides cleanly even before mount
+                with mock.patch.dict(os.environ, {"CHANNEL_ROOT": str(custom_env)}, clear=False):
+                    self.assertEqual(cm.resolve_channel_root(None), custom_env.resolve())
+                self.assertEqual(cm.resolve_channel_root(custom_env), custom_env.resolve())
+
+            # 2. Once Drive IS mounted -> resolves cleanly to /content/drive/MyDrive/Channel
+            unmounted_drive.mkdir(parents=True)
+            with mock.patch.object(cm, "COLAB_CONTENT_ROOT", fake_content), \
+                 mock.patch.object(cm, "COLAB_DRIVE_ROOT", unmounted_drive):
+                with mock.patch.dict(os.environ, {}, clear=False):
+                    os.environ.pop("CHANNEL_ROOT", None)
+                    self.assertEqual(cm.resolve_channel_root(None), (unmounted_drive / "Channel").resolve())
 
     def test_default_banned_patterns_predominantly_english_from_humanizer(self) -> None:
         patterns = cm.DEFAULT_BANNED_PATTERNS

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "status": "draft",
+  "review_note": "DRAFT visual catalog (palettes & font sets) awaiting human review before finalization. Preserves canonical presets from references/style_presets.md and references/visual_grammar.md while adding draft palettes and font pairings for multi-channel uniqueness.",
+  "palettes": [
+    {
+      "id": "archival-cream-crimson",
+      "label": "Archival Cream & Crimson",
+      "bg": "#F2EBDC",
+      "ink": "#1C1917",
+      "accents": ["#DC2626", "#FDE047", "#2563EB"],
+      "presets": ["vox-editorial-grid", "retro-cutout-desk"],
+      "status": "canonical"
+    },
+    {
+      "id": "blueprint-navy-cyan",
+      "label": "Blueprint Navy & Cyan",
+      "bg": "#070D19",
+      "ink": "#F8FAFC",
+      "accents": ["#38BDF8", "#FDE047"],
+      "presets": ["vox-editorial-grid"],
+      "status": "canonical"
+    },
+    {
+      "id": "desk-walnut-yellow",
+      "label": "Desk Walnut & Highlighter Yellow",
+      "bg": "#231912",
+      "ink": "#F8FAFC",
+      "accents": ["#FACC15", "#D97706"],
+      "presets": ["retro-cutout-desk"],
+      "status": "canonical"
+    },
+    {
+      "id": "monochrome-sepia-gold",
+      "label": "Monochrome Sepia & Gold",
+      "bg": "#090908",
+      "ink": "#F8F4E8",
+      "accents": ["#FACC15", "#C6AE80"],
+      "presets": ["monochrome-archival"],
+      "status": "canonical"
+    },
+    {
+      "id": "cosmos-obsidian-gold",
+      "label": "Cosmos Obsidian & Gold",
+      "bg": "#02040A",
+      "ink": "#FCF9F2",
+      "accents": ["#FDE047", "#38BDF8"],
+      "presets": ["monochrome-archival", "vox-editorial-grid"],
+      "status": "canonical"
+    },
+    {
+      "id": "cobalt-halftone-red",
+      "label": "Cobalt Halftone & Red",
+      "bg": "#0B3BE6",
+      "ink": "#FFFFFF",
+      "accents": ["#EF4444", "#FACC15"],
+      "presets": ["halftone-versus"],
+      "status": "canonical"
+    },
+    {
+      "id": "cream-halftone-red",
+      "label": "Cream Halftone & Red",
+      "bg": "#F5EFE6",
+      "ink": "#111827",
+      "accents": ["#EF4444", "#0B3BE6"],
+      "presets": ["halftone-versus"],
+      "status": "canonical"
+    },
+    {
+      "id": "newsprint-slate-amber",
+      "label": "Newsprint Slate & Amber (Draft)",
+      "bg": "#ECE8DF",
+      "ink": "#1E293B",
+      "accents": ["#D97706", "#2563EB"],
+      "presets": ["vox-editorial-grid", "retro-cutout-desk"],
+      "status": "draft"
+    },
+    {
+      "id": "ledger-forest-brass",
+      "label": "Ledger Forest & Brass (Draft)",
+      "bg": "#10211A",
+      "ink": "#F4F1E8",
+      "accents": ["#D4A843", "#DC2626"],
+      "presets": ["retro-cutout-desk", "monochrome-archival"],
+      "status": "draft"
+    },
+    {
+      "id": "microfilm-charcoal-vermilion",
+      "label": "Microfilm Charcoal & Vermilion (Draft)",
+      "bg": "#171717",
+      "ink": "#F5F2EB",
+      "accents": ["#E11D48", "#FACC15"],
+      "presets": ["monochrome-archival", "vox-editorial-grid"],
+      "status": "draft"
+    },
+    {
+      "id": "parchment-indigo-ochre",
+      "label": "Parchment Indigo & Ochre (Draft)",
+      "bg": "#F4EFE2",
+      "ink": "#172554",
+      "accents": ["#CA8A04", "#DC2626"],
+      "presets": ["retro-cutout-desk", "monochrome-archival"],
+      "status": "draft"
+    },
+    {
+      "id": "poster-ivory-emerald",
+      "label": "Poster Ivory & Emerald (Draft)",
+      "bg": "#F7F4EC",
+      "ink": "#111827",
+      "accents": ["#059669", "#EF4444", "#FACC15"],
+      "presets": ["halftone-versus", "vox-editorial-grid"],
+      "status": "draft"
+    }
+  ],
+  "font_sets": [
+    {
+      "id": "set-a-grotesque-serif",
+      "label": "Grotesque + Editorial Serif",
+      "headline_stack": "'Inter', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif",
+      "accent_stack": "'Playfair Display', 'Georgia', 'Times New Roman', serif",
+      "presets": ["vox-editorial-grid", "retro-cutout-desk", "monochrome-archival"],
+      "status": "canonical"
+    },
+    {
+      "id": "set-b-slab-mono",
+      "label": "Slab + Archival Mono",
+      "headline_stack": "'Rockwell', 'Roboto Slab', 'Cambria', Georgia, serif",
+      "accent_stack": "'JetBrains Mono', 'Consolas', 'Courier New', monospace",
+      "presets": ["vox-editorial-grid", "monochrome-archival"],
+      "status": "canonical"
+    },
+    {
+      "id": "set-c-condensed-script",
+      "label": "Condensed Impact + Archival Script",
+      "headline_stack": "'Oswald', 'Arial Narrow', 'Impact', 'Arial Black', sans-serif",
+      "accent_stack": "'Caveat', 'Segoe Script', 'Brush Script MT', Georgia, serif",
+      "presets": ["halftone-versus", "retro-cutout-desk"],
+      "status": "canonical"
+    },
+    {
+      "id": "set-d-editorial-broadsheet",
+      "label": "Broadsheet Serif + Neo-Grotesque (Draft)",
+      "headline_stack": "'Merriweather', 'Libre Baskerville', 'Georgia', serif",
+      "accent_stack": "'Inter', 'Helvetica Neue', 'Segoe UI', Arial, sans-serif",
+      "presets": ["monochrome-archival", "vox-editorial-grid"],
+      "status": "draft"
+    },
+    {
+      "id": "set-e-industrial-stencil-mono",
+      "label": "Condensed Geometric + Technical Mono (Draft)",
+      "headline_stack": "'Barlow Condensed', 'Oswald', 'Arial Narrow', sans-serif",
+      "accent_stack": "'IBM Plex Mono', 'Consolas', 'Courier New', monospace",
+      "presets": ["halftone-versus", "vox-editorial-grid"],
+      "status": "draft"
+    },
+    {
+      "id": "set-f-humanist-typewriter",
+      "label": "Humanist Sans + Archival Typewriter (Draft)",
+      "headline_stack": "'Source Sans 3', 'Segoe UI', 'Helvetica Neue', sans-serif",
+      "accent_stack": "'Courier Prime', 'Courier New', monospace",
+      "presets": ["retro-cutout-desk", "monochrome-archival"],
+      "status": "draft"
+    }
+  ]
+}

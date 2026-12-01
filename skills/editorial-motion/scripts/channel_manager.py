@@ -38,6 +38,7 @@ DATA_DIR = SKILL_DIR / "data"
 TEMPLATES_DIR = SKILL_DIR / "templates"
 VIDEO_TEMPLATES_DIR = TEMPLATES_DIR / "video"
 DEFAULT_VOICES_JSON = REPO_ROOT / "voices" / "voices.json"
+COLAB_CONTENT_ROOT = Path("/content")
 COLAB_DRIVE_ROOT = Path("/content/drive/MyDrive")
 DEFAULT_LOCAL_CHANNEL_DIRNAME = "editorial-motion-channels"
 
@@ -164,8 +165,22 @@ def _is_within_dir(path: Path, parent: Path) -> bool:
         return False
 
 
+def is_colab_environment() -> bool:
+    """Detect Google Colab runtime (via /content directory or Colab env variables)."""
+    if COLAB_CONTENT_ROOT.is_dir():
+        return True
+    return any(
+        bool(os.environ.get(var, "").strip())
+        for var in ("COLAB_RELEASE_TAG", "COLAB_GPU", "COLAB_BACKEND_VERSION")
+    )
+
+
 def resolve_channel_root(explicit: str | Path | None = None) -> Path:
-    """Resolve CHANNEL_ROOT: CLI flag > env CHANNEL_ROOT > Colab Drive > ~/editorial-motion-channels (outside repo)."""
+    """Resolve CHANNEL_ROOT: CLI flag > env CHANNEL_ROOT > Colab Drive > ~/editorial-motion-channels (outside repo).
+
+    In Google Colab, if Drive is not mounted yet, raise ChannelManagerError asking the user
+    to run drive.mount('/content/drive') instead of falling back to ephemeral home storage.
+    """
     if explicit:
         return Path(explicit).expanduser().resolve()
     env_val = os.environ.get("CHANNEL_ROOT", "").strip()
@@ -173,6 +188,12 @@ def resolve_channel_root(explicit: str | Path | None = None) -> Path:
         return Path(env_val).expanduser().resolve()
     if COLAB_DRIVE_ROOT.is_dir():
         return (COLAB_DRIVE_ROOT / "Channel").resolve()
+    if is_colab_environment():
+        raise ChannelManagerError(
+            "Google Colab environment detected (/content exists), but Google Drive is not mounted at "
+            f"{COLAB_DRIVE_ROOT}. Run `from google.colab import drive; drive.mount('/content/drive')` "
+            "first (or pass --channel-root / CHANNEL_ROOT explicitly) — refusing to fall back to ephemeral home storage."
+        )
     local_default = (Path.home() / DEFAULT_LOCAL_CHANNEL_DIRNAME).resolve()
     if _is_within_dir(local_default, REPO_ROOT):
         raise ChannelManagerError(
@@ -321,6 +342,7 @@ def scan_channels(channel_root: Path) -> dict[str, Any]:
                     elif ldata is not None and isinstance(ldata.get("videos"), list):
                         video_count = len(ldata["videos"])
 
+                vis_identity = _extract_primary_visual_identity(data)
                 channels.append({
                     "account_id": data.get("account_id") or data.get("channel_id") or entry.name,
                     "channel_id": data.get("channel_id") or entry.name,
@@ -335,6 +357,8 @@ def scan_channels(channel_root: Path) -> dict[str, Any]:
                     "niche": data.get("niche") or "",
                     "sub_niche": data.get("sub_niche") or "",
                     "tone": data.get("tone") or "",
+                    "primary_palette": vis_identity[0] if vis_identity else None,
+                    "primary_font_set": vis_identity[1] if vis_identity else None,
                     "voice_profile": vp,
                     "linked_accounts": list(data.get("linked_accounts") or []),
                     "video_count": video_count,
@@ -588,16 +612,49 @@ def _select_seeded_code_subset(
     return sorted(set(chosen))
 
 
+def _load_visual_catalog(data_dir: Path = DATA_DIR) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Load palettes and font_sets from data/visual_catalog.json."""
+    cat = load_catalog("visual_catalog", data_dir=data_dir)
+    palettes: dict[str, dict[str, Any]] = {}
+    for entry in cat.get("palettes", []):
+        pid = str(entry.get("id") or "").strip()
+        if not pid:
+            continue
+        palettes[pid] = {
+            "bg": entry["bg"],
+            "ink": entry["ink"],
+            "accents": list(entry.get("accents") or []),
+            "presets": [str(p).strip() for p in (entry.get("presets") or []) if str(p).strip()],
+            "status": str(entry.get("status") or "draft"),
+        }
+    font_sets: dict[str, dict[str, Any]] = {}
+    for entry in cat.get("font_sets", []):
+        fid = str(entry.get("id") or "").strip()
+        if not fid:
+            continue
+        font_sets[fid] = {
+            "presets": [str(p).strip() for p in (entry.get("presets") or []) if str(p).strip()],
+            "status": str(entry.get("status") or "draft"),
+        }
+    if not palettes or not font_sets:
+        raise ChannelManagerError("data/visual_catalog.json must define non-empty 'palettes' and 'font_sets'.")
+    return palettes, font_sets
+
+
 def _derive_visual_and_persona(
     niche_id: str,
     tone_id: str,
     structures: list[str],
     account_id: str,
     data_dir: Path = DATA_DIR,
+    used_visual_identities: set[tuple[str, str]] | None = None,
+    preferred_primary_palette: str | None = None,
+    preferred_primary_font_set: str | None = None,
 ) -> dict[str, Any]:
     niches_cat = load_catalog("niches", data_dir=data_dir)
     tones_cat = load_catalog("tones", data_dir=data_dir)
     structs_cat = load_catalog("structures", data_dir=data_dir)
+    catalog_palettes, catalog_font_sets = _load_visual_catalog(data_dir=data_dir)
 
     niches_list = niches_cat.get("niches", [])
     tones_list = tones_cat.get("tones", [])
@@ -645,31 +702,96 @@ def _derive_visual_and_persona(
         raise ChannelManagerError(f"Tone {tone_id!r} is missing voice_persona_template in data/tones.json.")
 
     primary_preset = preset_ids[0]
+    preset_id_set = set(preset_ids)
     derived = PRESET_DERIVATIONS[primary_preset]
     digest = hashlib.sha256(account_id.encode("utf-8")).digest()
 
-    # Build ordered palette catalog: niche recommended presets first, then complementary presets
-    all_palettes: dict[str, dict[str, Any]] = {}
-    niche_palettes: dict[str, dict[str, Any]] = {}
-    for pid in preset_ids:
-        if pid in PRESET_DERIVATIONS:
-            for pk, pv in PRESET_DERIVATIONS[pid]["palette"].items():
-                niche_palettes.setdefault(pk, pv)
-                all_palettes.setdefault(pk, pv)
-    for pdata in PRESET_DERIVATIONS.values():
-        for pk, pv in pdata["palette"].items():
-            all_palettes.setdefault(pk, pv)
+    # Build normalized palette definitions strictly from data/visual_catalog.json (single source of truth)
+    all_palette_defs: dict[str, dict[str, Any]] = {
+        pid: {
+            "bg": pinfo["bg"],
+            "ink": pinfo["ink"],
+            "accents": list(pinfo["accents"]),
+        }
+        for pid, pinfo in catalog_palettes.items()
+    }
 
-    palette_pool = list(all_palettes.keys())
-    primary_palette = palette_pool[digest[0] % len(palette_pool)]
+    # Niche-recommended preset palettes (prioritized first in candidate selection)
+    niche_palette_ids: list[str] = []
+    for preset_id in preset_ids:
+        for pal_id, pinfo in catalog_palettes.items():
+            if preset_id in pinfo["presets"] and pal_id not in niche_palette_ids:
+                niche_palette_ids.append(pal_id)
+    other_palette_ids = [pal_id for pal_id in all_palette_defs if pal_id not in niche_palette_ids]
 
-    # Place primary_palette first, followed by niche preset palettes (preserving editorial usability)
-    ordered_palette: dict[str, dict[str, Any]] = {primary_palette: all_palettes[primary_palette]}
-    for pk, pv in niche_palettes.items():
-        ordered_palette.setdefault(pk, pv)
+    all_font_ids = list(catalog_font_sets.keys())
+    niche_font_ids = [
+        fid for fid, finfo in catalog_font_sets.items()
+        if any(pr in preset_id_set for pr in finfo["presets"])
+    ]
+    other_font_ids = [fid for fid in all_font_ids if fid not in niche_font_ids]
 
-    # Seeded primary_font_set from canonical sets, placed first before preset font sets
-    primary_font_set = CANONICAL_FONT_SETS[digest[1] % len(CANONICAL_FONT_SETS)]
+    used_norm = {(p.strip().lower(), f.strip().lower()) for (p, f) in (used_visual_identities or set())}
+
+    # Validate any explicit override requested by caller
+    req_pal = str(preferred_primary_palette).strip() if preferred_primary_palette else None
+    req_font = str(preferred_primary_font_set).strip() if preferred_primary_font_set else None
+    if req_pal and req_pal not in all_palette_defs:
+        raise ChannelManagerError(
+            f"Unknown primary_palette {req_pal!r} (not in data/visual_catalog.json). "
+            f"Valid palettes: {sorted(all_palette_defs.keys())}"
+        )
+    if req_font and req_font not in catalog_font_sets:
+        raise ChannelManagerError(
+            f"Unknown primary_font_set {req_font!r} (not in data/visual_catalog.json). "
+            f"Valid font sets: {sorted(catalog_font_sets.keys())}"
+        )
+
+    # Candidate pairs in strict priority tiers, each tier sorted deterministically by account_id seed:
+    #   Tier 1a: niche-preset palettes x niche-preset font sets
+    #   Tier 1b: niche-preset palettes x remaining catalog font sets
+    #   Tier 2:  remaining catalog palettes x all catalog font sets
+    tier_1a = sorted(
+        [(p, f) for p in niche_palette_ids for f in niche_font_ids],
+        key=lambda pair: _seeded_rank_key(account_id, f"{pair[0]}|{pair[1]}"),
+    )
+    tier_1b = sorted(
+        [(p, f) for p in niche_palette_ids for f in other_font_ids],
+        key=lambda pair: _seeded_rank_key(account_id, f"{pair[0]}|{pair[1]}"),
+    )
+    tier_2 = sorted(
+        [(p, f) for p in other_palette_ids for f in all_font_ids],
+        key=lambda pair: _seeded_rank_key(account_id, f"{pair[0]}|{pair[1]}"),
+    )
+    ordered_candidates = tier_1a + tier_1b + tier_2
+
+    if req_pal or req_font:
+        filtered = [
+            (p, f) for (p, f) in ordered_candidates
+            if (req_pal is None or p == req_pal) and (req_font is None or f == req_font)
+        ]
+        chosen_pair = next(((p, f) for (p, f) in filtered if (p.lower(), f.lower()) not in used_norm), None)
+        if chosen_pair is None:
+            raise ChannelManagerError(
+                f"Duplicate visual identity: requested (palette={req_pal!r}, font_set={req_font!r}) "
+                "is already used by an existing channel."
+            )
+    else:
+        chosen_pair = next(((p, f) for (p, f) in ordered_candidates if (p.lower(), f.lower()) not in used_norm), None)
+        if chosen_pair is None:
+            raise ChannelManagerError(
+                f"Duplicate visual identity: all {len(ordered_candidates)} (primary_palette, primary_font_set) "
+                "combinations in data/visual_catalog.json are already used by existing channels."
+            )
+
+    primary_palette, primary_font_set = chosen_pair
+
+    # Place primary_palette first, followed by niche preset palettes from visual_catalog.json
+    ordered_palette: dict[str, dict[str, Any]] = {primary_palette: all_palette_defs[primary_palette]}
+    for pk in niche_palette_ids:
+        ordered_palette.setdefault(pk, all_palette_defs[pk])
+
+    # Place primary_font_set first, followed by preset canonical font sets
     ordered_font_sets: list[str] = [primary_font_set]
     for fset in derived["font_sets"]:
         if fset not in ordered_font_sets:
@@ -767,6 +889,8 @@ def create_channel(
     blend: Any = None,
     pronunciation_overrides: dict[str, str] | None = None,
     lookback_n: int = 3,
+    primary_palette: str | None = None,
+    primary_font_set: str | None = None,
     voices_json_path: Path = DEFAULT_VOICES_JSON,
     data_dir: Path = DATA_DIR,
 ) -> dict[str, Any]:
@@ -784,29 +908,10 @@ def create_channel(
     clean_slug = sanitize_slug(slug or name)
     clean_account = sanitize_slug(account_id or clean_slug)
 
-    # Validate catalogs strictly BEFORE creating any directory on disk
-    derived = _derive_visual_and_persona(
-        niche,
-        tone,
-        structures or [],
-        account_id=clean_account,
-        data_dir=data_dir,
-    )
-
-    init_channel_root(channel_root)
-    plat_dir = PLATFORM_DIRS[platform]
-    home_rel = f"{plat_dir}/{clean_slug}"
-    home_dir = channel_root / plat_dir / clean_slug
-
-    # Refuse overwrite of existing channel or link folder
-    if home_dir.exists() and any(home_dir.iterdir()):
-        raise ChannelManagerError(f"Refusing to overwrite existing channel directory: {home_dir}")
-    if (home_dir / "channel_bible.json").exists() or (home_dir / "channel_link.json").exists():
-        raise ChannelManagerError(f"Channel or link already exists at: {home_dir}")
-
-    # Check collisions across existing channels (account_id & voice_profile)
+    # Scan existing channels first so visual identity collision avoidance & duplicate checks happen before disk writes
     scanned = scan_channels(channel_root)
     new_vp_sig = voice_profile_signature({"engine": engine_norm, "voice_id": voice_id_clean, "blend": blend})
+    used_visual_map: dict[tuple[str, str], str] = {}
     for ch in scanned["channels"]:
         if ch["account_id"] == clean_account:
             raise ChannelManagerError(
@@ -821,6 +926,42 @@ def create_channel(
             raise ChannelManagerError(
                 f"Duplicate voice_profile {new_vp_sig}: already used by account {ch['account_id']!r} ({ch['name']})"
             )
+        ch_pal = ch.get("primary_palette")
+        ch_font = ch.get("primary_font_set")
+        if ch_pal and ch_font:
+            used_visual_map[(str(ch_pal).strip().lower(), str(ch_font).strip().lower())] = (
+                f"{ch['account_id']} ({ch['name']})"
+            )
+
+    # Validate catalogs strictly & pick unused seeded (primary_palette, primary_font_set) BEFORE creating any folder
+    derived = _derive_visual_and_persona(
+        niche,
+        tone,
+        structures or [],
+        account_id=clean_account,
+        data_dir=data_dir,
+        used_visual_identities=set(used_visual_map.keys()),
+        preferred_primary_palette=primary_palette,
+        preferred_primary_font_set=primary_font_set,
+    )
+
+    chosen_vis_key = (derived["primary_palette"].strip().lower(), derived["primary_font_set"].strip().lower())
+    if chosen_vis_key in used_visual_map:
+        raise ChannelManagerError(
+            f"Duplicate visual identity (palette={derived['primary_palette']!r}, "
+            f"font_set={derived['primary_font_set']!r}): already used by {used_visual_map[chosen_vis_key]}"
+        )
+
+    init_channel_root(channel_root)
+    plat_dir = PLATFORM_DIRS[platform]
+    home_rel = f"{plat_dir}/{clean_slug}"
+    home_dir = channel_root / plat_dir / clean_slug
+
+    # Refuse overwrite of existing channel or link folder
+    if home_dir.exists() and any(home_dir.iterdir()):
+        raise ChannelManagerError(f"Refusing to overwrite existing channel directory: {home_dir}")
+    if (home_dir / "channel_bible.json").exists() or (home_dir / "channel_link.json").exists():
+        raise ChannelManagerError(f"Channel or link already exists at: {home_dir}")
 
     # Read-only voice check against voices/voices.json (auto-lookup expected_wps + emit warnings)
     lib_wps, warnings = _check_voice_in_library(engine_norm, voice_id_clean, voices_json_path)
@@ -1482,6 +1623,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_cr.add_argument("--expected-wps", type=float, default=None)
     p_cr.add_argument("--structures", default="", help="Comma-separated narrative structure IDs")
     p_cr.add_argument("--lookback-n", type=int, default=3)
+    p_cr.add_argument("--primary-palette", default=None, help="Optional explicit primary palette ID from data/visual_catalog.json")
+    p_cr.add_argument("--primary-font-set", default=None, help="Optional explicit primary font set ID from data/visual_catalog.json")
     p_cr.add_argument("--voices-json", default=str(DEFAULT_VOICES_JSON), help="Path to voices/voices.json")
 
     p_lk = sub.add_parser("link", help="Attach a companion format folder (channel_link.json + short_overrides.json)")
@@ -1569,6 +1712,8 @@ def main(argv: list[str] | None = None) -> int:
                 blend=ans.get("blend"),
                 pronunciation_overrides=ans.get("pronunciation_overrides"),
                 lookback_n=args.lookback_n,
+                primary_palette=args.primary_palette or ans.get("primary_palette"),
+                primary_font_set=args.primary_font_set or ans.get("primary_font_set"),
                 voices_json_path=Path(args.voices_json),
             )
             for warn_msg in out.get("warnings") or []:
