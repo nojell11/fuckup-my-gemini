@@ -240,7 +240,7 @@ class TestAuditionKokoro(unittest.TestCase):
             preview_summary={"file_count": 15, "total_mb": 5.4, "exceeds_limit": False},
         )
         self.assertIn("../previews/kokoro__bm_george.mp3", md)
-        self.assertIn("../previews/kokoro__af_heart.mp3", md)
+        self.assertIn("`kokoro__af_heart.mp3` (Drive)", md)
         self.assertIn("Character Tags", md)
         self.assertIn("Suited Niches", md)
         self.assertIn("Avoid Niches", md)

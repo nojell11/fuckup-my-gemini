@@ -2,7 +2,7 @@
 """
 Automatic login-free TextureLabs.org fetcher for the `editorial-motion` skill.
 Usage:
-  python fetch_texturelabs.py --query paper --limit 3 --out D:\Channel\_assets\textures\paper
+  python fetch_texturelabs.py --query paper --limit 3 --out ./assets/textures/paper
 """
 import argparse
 import os
@@ -35,10 +35,11 @@ def main():
     ap = argparse.ArgumentParser(description="Fetch free textures from TextureLabs.org")
     ap.add_argument("--query", required=True, help="Search keyword (e.g., paper, wood, halftone, film, grunge)")
     ap.add_argument("--limit", type=int, default=3, help="Max textures to download")
-    ap.add_argument("--out", default=r"D:\Channel\_assets\textures", help="Output directory")
+    ap.add_argument("--out", default=None, help="Output directory (default: ./assets/textures)")
     args = ap.parse_args()
 
-    os.makedirs(args.out, exist_ok=True)
+    out_dir = args.out or os.path.join(os.getcwd(), "assets", "textures")
+    os.makedirs(out_dir, exist_ok=True)
     q = urllib.parse.quote_plus(args.query)
     search_url = f"https://texturelabs.org/?s={q}"
     html = fetch_text(search_url)
@@ -81,13 +82,13 @@ def main():
 
         img_url = candidates[0]
         ext = os.path.splitext(urllib.parse.urlparse(img_url).path)[1] or ".jpg"
-        dest = os.path.join(args.out, f"tl_{args.query}_{slug}{ext}")
+        dest = os.path.join(out_dir, f"tl_{args.query}_{slug}{ext}")
         if download_file(img_url, dest):
             sz_kb = round(os.path.getsize(dest) / 1024, 1)
             downloaded.append(dest)
             print(f"OK {dest} ({sz_kb} KB) <- {img_url}")
 
-    print(f"DONE: {len(downloaded)} texture(s) saved to {args.out}")
+    print(f"DONE: {len(downloaded)} texture(s) saved to {out_dir}")
 
 
 if __name__ == "__main__":

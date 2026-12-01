@@ -904,8 +904,15 @@ def generate_review_sheet_md(
         measured = v.get("measured") or {}
         res = res_by_vid.get(vid, {})
 
-        rel_preview = f"../previews/kokoro__{vid}.mp3"
-        preview_link = f"[kokoro__{vid}.mp3]({rel_preview})"
+        raw_preview = str(res.get("preview") or v.get("preview") or "").strip()
+        if raw_preview.startswith("/"):
+            preview_link = f"`{Path(raw_preview).name}` (Drive)"
+        elif raw_preview:
+            rel_preview = raw_preview if raw_preview.startswith("../") else f"../{raw_preview.lstrip('./')}"
+            preview_link = f"[{Path(raw_preview).name}]({rel_preview})"
+        else:
+            rel_preview = f"../previews/kokoro__{vid}.mp3"
+            preview_link = f"[kokoro__{vid}.mp3]({rel_preview})"
 
         wps_val = res.get("spoken_wps", measured.get("spoken_wps"))
         wps_str = f"{float(wps_val):.2f}" if wps_val is not None else "-"

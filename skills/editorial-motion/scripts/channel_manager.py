@@ -458,10 +458,27 @@ def rebuild_registry(channel_root: Path) -> dict[str, Any]:
 # Voice suggestion (reads voices/voices.json strictly read-only)
 # ============================================================================
 
+def resolve_default_voices_json(explicit: str | Path | None = None) -> Path:
+    """Resolve voices/voices.json: explicit flag > env VOICES_JSON > repo-relative > CWD ancestors."""
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    env_val = os.environ.get("VOICES_JSON", "").strip()
+    if env_val:
+        return Path(env_val).expanduser().resolve()
+    if DEFAULT_VOICES_JSON.is_file():
+        return DEFAULT_VOICES_JSON
+    cwd = Path.cwd().resolve()
+    for base in (cwd, *cwd.parents):
+        cand = base / "voices" / "voices.json"
+        if cand.is_file():
+            return cand
+    return DEFAULT_VOICES_JSON
+
+
 def suggest_voices_for_tone(
     tone_id: str,
     channel_root: Path,
-    voices_json_path: Path = DEFAULT_VOICES_JSON,
+    voices_json_path: Path | None = None,
     data_dir: Path = DATA_DIR,
     limit: int = 3,
 ) -> dict[str, Any]:
@@ -473,9 +490,10 @@ def suggest_voices_for_tone(
     - Voices used by any existing channel in channel_root are MARKED ('dipakai di X'), NEVER hidden.
     - NEVER mutates voices.json or human.*.
     """
-    if not voices_json_path.is_file():
-        raise ChannelManagerError(f"Voice library not found: {voices_json_path}")
-    vdata = json.loads(voices_json_path.read_text(encoding="utf-8"))
+    resolved_voices = resolve_default_voices_json(voices_json_path)
+    if not resolved_voices.is_file():
+        raise ChannelManagerError(f"Voice library not found: {resolved_voices}")
+    vdata = json.loads(resolved_voices.read_text(encoding="utf-8"))
     tones_cat = load_catalog("tones", data_dir=data_dir)
     tone_obj = next((t for t in tones_cat.get("tones", []) if t["id"] == tone_id), None)
     criteria = (tone_obj or {}).get("kriteria_voice") or {}
@@ -906,7 +924,7 @@ def create_channel(
     lookback_n: int = 3,
     primary_palette: str | None = None,
     primary_font_set: str | None = None,
-    voices_json_path: Path = DEFAULT_VOICES_JSON,
+    voices_json_path: Path | None = None,
     data_dir: Path = DATA_DIR,
 ) -> dict[str, Any]:
     """Create a new channel identity folder with bible + unified ledger; refuses overwrite or collision."""
@@ -979,7 +997,8 @@ def create_channel(
         raise ChannelManagerError(f"Channel or link already exists at: {home_dir}")
 
     # Read-only voice check against voices/voices.json (auto-lookup expected_wps + emit warnings)
-    lib_wps, warnings = _check_voice_in_library(engine_norm, voice_id_clean, voices_json_path)
+    resolved_voices_path = resolve_default_voices_json(voices_json_path)
+    lib_wps, warnings = _check_voice_in_library(engine_norm, voice_id_clean, resolved_voices_path)
     if expected_wps is None and lib_wps is not None:
         expected_wps = lib_wps
 
@@ -1621,7 +1640,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_sv = sub.add_parser("suggest-voices", help="Suggest candidate voices for a tone from voices/voices.json")
     p_sv.add_argument("--tone", required=True, help="Tone ID from data/tones.json")
-    p_sv.add_argument("--voices-json", default=str(DEFAULT_VOICES_JSON), help="Path to voices/voices.json")
+    p_sv.add_argument("--voices-json", default=None, help="Path to voices/voices.json (default: auto-detect repo or $VOICES_JSON)")
     p_sv.add_argument("--limit", type=int, default=3, help="Max candidates to return (default: 3)")
 
     p_cr = sub.add_parser("create", help="Create a new channel from structured answers")
@@ -1640,7 +1659,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cr.add_argument("--lookback-n", type=int, default=3)
     p_cr.add_argument("--primary-palette", default=None, help="Optional explicit primary palette ID from data/visual_catalog.json")
     p_cr.add_argument("--primary-font-set", default=None, help="Optional explicit primary font set ID from data/visual_catalog.json")
-    p_cr.add_argument("--voices-json", default=str(DEFAULT_VOICES_JSON), help="Path to voices/voices.json")
+    p_cr.add_argument("--voices-json", default=None, help="Path to voices/voices.json (default: auto-detect repo or $VOICES_JSON)")
 
     p_lk = sub.add_parser("link", help="Attach a companion format folder (channel_link.json + short_overrides.json)")
     p_lk.add_argument("--parent-account", required=True, help="Existing parent account_id")
@@ -1696,7 +1715,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "registry-rebuild":
             out = rebuild_registry(root)
         elif args.cmd == "suggest-voices":
-            out = suggest_voices_for_tone(args.tone, root, voices_json_path=Path(args.voices_json), limit=args.limit)
+            out = suggest_voices_for_tone(
+                args.tone,
+                root,
+                voices_json_path=Path(args.voices_json) if args.voices_json else None,
+                limit=args.limit,
+            )
         elif args.cmd == "create":
             ans: dict[str, Any] = {}
             if args.answers_json:
@@ -1729,7 +1753,7 @@ def main(argv: list[str] | None = None) -> int:
                 lookback_n=args.lookback_n,
                 primary_palette=args.primary_palette or ans.get("primary_palette"),
                 primary_font_set=args.primary_font_set or ans.get("primary_font_set"),
-                voices_json_path=Path(args.voices_json),
+                voices_json_path=Path(args.voices_json) if args.voices_json else None,
             )
             for warn_msg in out.get("warnings") or []:
                 print(f"WARNING: {warn_msg}", file=sys.stderr)

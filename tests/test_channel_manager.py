@@ -908,6 +908,29 @@ class TestChannelManager(unittest.TestCase):
         en_ratio = (len(patterns) - id_count) / len(patterns)
         self.assertGreaterEqual(en_ratio, 0.80, f"Expected >=80% English patterns, got {en_ratio:.2%}")
 
+    def test_resolve_default_voices_json_falls_back_to_cwd_and_env(self) -> None:
+        """Bug #2 regression: installed skill outside repo finds voices/voices.json via CWD or VOICES_JSON env."""
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            missing_default = td_path / "nonexistent" / "voices.json"
+            fake_repo = td_path / "my_repo"
+            nested = fake_repo / "sub" / "dir"
+            nested.mkdir(parents=True)
+            vfile = fake_repo / "voices" / "voices.json"
+            vfile.parent.mkdir(parents=True)
+            vfile.write_text('{"schema_version": 1, "voices": []}', encoding="utf-8")
+
+            with mock.patch.object(cm, "DEFAULT_VOICES_JSON", missing_default):
+                with mock.patch.dict(os.environ, {}, clear=False):
+                    os.environ.pop("VOICES_JSON", None)
+                    with mock.patch.object(Path, "cwd", return_value=nested):
+                        self.assertEqual(cm.resolve_default_voices_json(None), vfile.resolve())
+
+                env_file = td_path / "custom_voices.json"
+                env_file.write_text('{"schema_version": 1, "voices": []}', encoding="utf-8")
+                with mock.patch.dict(os.environ, {"VOICES_JSON": str(env_file)}, clear=False):
+                    self.assertEqual(cm.resolve_default_voices_json(None), env_file.resolve())
+
 
 if __name__ == "__main__":
     unittest.main()

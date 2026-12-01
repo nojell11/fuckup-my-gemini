@@ -710,6 +710,68 @@ class TestChannelGateIntegration(unittest.TestCase):
         res = align_tts.preload_cuda_cu12_libs()
         self.assertIsInstance(res, list)
 
+    def test_check_script_final_works_on_next_video_per_video_ledger_and_script_json(self) -> None:
+        """Bug #1 regression: next-video creates videos/001-<slug>/{script.json, ledger.md} without NN_ prefix."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "Channel"
+            cr = cm.create_channel(
+                root,
+                platform="youtube-short",
+                name="Next Video Flow",
+                niche="science-space",
+                sub_niche="space-missions",
+                tone="calm-authoritative",
+                voice_id="am_michael",
+                structures=["mechanism-dissection"],
+            )
+            nv = cm.create_next_video(root, account_id="next-video-flow", topic="Apollo 11 Memory")
+            vdir = Path(nv["video_dir"])
+
+            sc = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
+            sc["scenes"] = [{
+                "id": 0,
+                "dur": 3.4,
+                "name": "01 Hook",
+                "narration": "The lunar lander carried 72 kilobytes of memory.",
+                "narration_spoken": "The lunar lander carried seventy-two kilobytes of memory.",
+                "on_screen": ["72 KB"],
+            }]
+            (vdir / "script.json").write_text(json.dumps(sc, indent=2), encoding="utf-8")
+
+            led = (vdir / "ledger.md").read_text(encoding="utf-8")
+            led = led.replace(
+                "|  |  |  |",
+                "| 72 kilobytes / 72 KB lunar lander memory | https://www.nasa.gov/apollo11 | verified |",
+            )
+            (vdir / "ledger.md").write_text(led, encoding="utf-8")
+
+            # Record entry in video_ledger.json to ALSO test auto video_id resolution without --video-meta!
+            p_rec = self._run_cm(
+                "--channel-root", str(root), "record-video",
+                "--account", "next-video-flow",
+                "--video-id", nv["video_id"],
+                "--topic", "Apollo 11 Memory",
+                "--unique-angle", "Isolate the 72 KB woven rope memory constraint.",
+                "--hook-type", "stark_number",
+                "--structure", "mechanism-dissection",
+                "--palette", cr["bible"]["primary_palette"],
+                "--font-set", cr["bible"]["font_sets"][0],
+                "--k-codes", ",".join(cr["bible"]["allowed_k_codes"][:2]),
+                "--t-codes", ",".join(cr["bible"]["allowed_t_codes"][:2]),
+                "--duration-s", "30.0",
+                "--format", "short",
+            )
+            self.assertEqual(p_rec.returncode, 0, p_rec.stderr)
+
+            r_final = self._run_check(
+                str(vdir / "script.json"),
+                str(vdir / "ledger.md"),
+                "--channel-root", str(root),
+                "--account", "next-video-flow",
+                "--final",
+            )
+            self.assertEqual(r_final.returncode, 0, f"stdout:\n{r_final.stdout}\nstderr:\n{r_final.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

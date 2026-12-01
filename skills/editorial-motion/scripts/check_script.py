@@ -279,17 +279,27 @@ def split_scene_blocks(js: str):
 
 
 def ledger_section(ledger_low: str, html_path: str):
-    """Return the body (heading removed) of the '## NN.' section for NN_*.html.
+    """Return the scoped body of ledger.md for a demo or per-video workspace.
 
-    Fails closed: returns None when the file name has no NN_ prefix or when no matching
-    section exists, so a demo can never be validated against other demos' rows.
+    Two supported ledger layouts (fail-closed on mismatch):
+      1. Multi-demo showcase ledger containing '## NN.' headings: requires filename
+         prefix 'NN_' matching a '## NN.' section; returns None if missing.
+      2. Single-video ledger created by `channel_manager.py next-video` (no '## NN.'
+         headings, starts with / contains '# fact ledger'): returns body after heading.
     """
-    m = re.match(r'(\d{2})_', os.path.basename(html_path))
-    if not m:
+    has_numbered_sections = bool(re.search(r'(?m)^## \d{2}\.', ledger_low))
+    if has_numbered_sections:
+        m = re.match(r'(\d{2})_', os.path.basename(html_path))
+        if not m:
+            return None
+        for part in re.split(r'(?m)^## ', ledger_low):
+            if part.startswith(m.group(1) + '.'):
+                return part.split('\n', 1)[1] if '\n' in part else ''
         return None
-    for part in re.split(r'(?m)^## ', ledger_low):
-        if part.startswith(m.group(1) + '.'):
-            return part.split('\n', 1)[1] if '\n' in part else ''
+
+    m_single = re.search(r'(?m)^#\s+fact ledger\b[^\n]*\n?', ledger_low)
+    if m_single:
+        return ledger_low[m_single.end():]
     return None
 
 
@@ -1127,13 +1137,32 @@ def main():
         stem = os.path.splitext(os.path.basename(args.html_path))[0]
         if stem.endswith('.script'):
             stem = stem[:-7]
-        video_entry = next(
-            (e for e in ledger_entries if str(e.get('video_id') or '').strip() == stem),
-            None
-        )
+        candidate_ids = []
+        if args.html_path.lower().endswith('.json'):
+            try:
+                _sc_meta = json.loads(html)
+                _sc_vid = str(_sc_meta.get('video_id') or '').strip() if isinstance(_sc_meta, dict) else ''
+                if _sc_vid:
+                    candidate_ids.append(_sc_vid)
+            except Exception:
+                pass
+        if stem and stem not in candidate_ids:
+            candidate_ids.append(stem)
+        parent_name = os.path.basename(os.path.dirname(os.path.abspath(args.html_path)))
+        if re.match(r'^\d{3,}-', parent_name) and parent_name not in candidate_ids:
+            candidate_ids.append(parent_name)
+
+        video_entry = None
+        for cid in candidate_ids:
+            video_entry = next(
+                (e for e in ledger_entries if str(e.get('video_id') or '').strip() == cid),
+                None
+            )
+            if video_entry is not None:
+                break
         if video_entry is None:
             warnings.append(
-                f"Video '{stem}' not found in {os.path.basename(args.video_ledger)} "
+                f"Video '{candidate_ids[0] if candidate_ids else stem}' not found in {os.path.basename(args.video_ledger)} "
                 f"(add an entry or pass --video-meta)"
             )
 

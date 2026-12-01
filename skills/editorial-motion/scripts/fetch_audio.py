@@ -2,8 +2,8 @@
 """
 Automatic 100% login-free Royalty-Free Music & SFX fetcher (Mixkit.co) for `editorial-motion`.
 Usage:
-  python fetch_audio.py music --query dramatic --limit 2 --out D:\Channel\_assets\music
-  python fetch_audio.py sfx   --query whoosh   --limit 3 --out D:\Channel\_assets\sfx
+  python fetch_audio.py music --query dramatic --limit 2 --out ./assets/music
+  python fetch_audio.py sfx   --query whoosh   --limit 3 --out ./assets/sfx
 """
 import argparse
 import os
@@ -40,7 +40,7 @@ def main():
     ap.add_argument("--out", default=None, help="Output directory")
     args = ap.parse_args()
 
-    out_dir = args.out or (r"D:\Channel\_assets\music" if args.kind == "music" else r"D:\Channel\_assets\sfx")
+    out_dir = args.out or os.path.join(os.getcwd(), "assets", "music" if args.kind == "music" else "sfx")
     os.makedirs(out_dir, exist_ok=True)
     slug = re.sub(r"[^a-z0-9-]+", "-", args.query.strip().lower()).strip("-")
 
