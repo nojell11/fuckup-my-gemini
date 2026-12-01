@@ -861,31 +861,76 @@ def align_with_whisper(audio_path: Path, lang: str, model_size: str, scenes: lis
         except Exception:
             pass
 
-        audio_input = decode_audio_16k_mono_f32(audio_path)
+        clips_dir = audio_path.parent / '_tts_clips'
+        per_scene_clips = []
+        if clips_dir.is_dir() and len(scenes) > 1:
+            all_found = True
+            for sc in scenes:
+                if not str(sc.get('narration_spoken') or sc.get('narration') or '').strip():
+                    per_scene_clips.append((sc, None))
+                    continue
+                cand_wav = clips_dir / f"scene_{sc['id']:02d}.wav"
+                cand_mp3 = clips_dir / f"scene_{sc['id']:02d}.mp3"
+                clip_p = cand_wav if cand_wav.is_file() else (cand_mp3 if cand_mp3.is_file() else None)
+                if clip_p is None:
+                    all_found = False
+                    break
+                per_scene_clips.append((sc, clip_p))
+            if not all_found:
+                per_scene_clips = []
+
+        audio_input = None if per_scene_clips else decode_audio_16k_mono_f32(audio_path)
 
         def _run_fw(dev: str, ctype: str) -> list[dict]:
-            print(f'[ALIGN] Running faster-whisper ({model_size}, {dev}/{ctype}, lang={lang})...')
+            mode_tag = f'per-scene x{len(per_scene_clips)}' if per_scene_clips else 'full-stream'
+            print(f'[ALIGN] Running faster-whisper ({model_size}, {dev}/{ctype}, lang={lang}, {mode_tag})...')
             model = WhisperModel(model_size, device=dev, compute_type=ctype)
-            segments, _info = model.transcribe(
-                audio_input,
-                language=lang,
-                word_timestamps=True,
-                vad_filter=True,
-            )
             out_words = []
-            for seg in segments:
-                for w in (seg.words or []):
-                    tok = (w.word or '').strip()
-                    if not tok:
+            if per_scene_clips:
+                for sc, clip_p in per_scene_clips:
+                    if clip_p is None:
                         continue
-                    t0 = round(float(w.start), 3)
-                    t1 = round(max(float(w.end), t0 + 0.05), 3)
-                    out_words.append({
-                        'w': tok,
-                        't0': t0,
-                        't1': t1,
-                        'scene_id': assign_scene_id((t0 + t1) / 2.0, scenes),
-                    })
+                    sc_audio = decode_audio_16k_mono_f32(clip_p)
+                    sc_start = float(sc.get('start') or 0.0)
+                    segments, _info = model.transcribe(
+                        sc_audio,
+                        language=lang,
+                        word_timestamps=True,
+                        vad_filter=False,
+                    )
+                    for seg in segments:
+                        for w in (seg.words or []):
+                            tok = (w.word or '').strip()
+                            if not tok:
+                                continue
+                            t0 = round(sc_start + float(w.start), 3)
+                            t1 = round(max(sc_start + float(w.end), t0 + 0.05), 3)
+                            out_words.append({
+                                'w': tok,
+                                't0': t0,
+                                't1': t1,
+                                'scene_id': sc['id'],
+                            })
+            else:
+                segments, _info = model.transcribe(
+                    audio_input,
+                    language=lang,
+                    word_timestamps=True,
+                    vad_filter=True,
+                )
+                for seg in segments:
+                    for w in (seg.words or []):
+                        tok = (w.word or '').strip()
+                        if not tok:
+                            continue
+                        t0 = round(float(w.start), 3)
+                        t1 = round(max(float(w.end), t0 + 0.05), 3)
+                        out_words.append({
+                            'w': tok,
+                            't0': t0,
+                            't1': t1,
+                            'scene_id': assign_scene_id((t0 + t1) / 2.0, scenes),
+                        })
             return out_words
 
         try:
