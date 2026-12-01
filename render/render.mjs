@@ -27,6 +27,8 @@ Options:
   --out <file.mp4>       Final output MP4 path (default: <work-dir>/<demo>.mp4)
   --work-dir <dir>       Working/cache directory for staging, stills, and segments
   --fps <num>            Output frame rate (default: 30)
+  --frame-format <fmt>   Frame pipe format: png (default) or jpeg (4-5x faster for long-form)
+  --workers <num>        Parallel browser worker tabs when --resume is set (default: 1)
   --stills               Capture 1 PNG per scene midpoint into work-dir and exit 0
   --max-seconds <num>    Limit render duration for fast smoke tests (default: 0 = full)
   --resume               Render per-scene segments (seg_00.mp4..) and skip valid existing ones
@@ -52,6 +54,8 @@ function parseArgs(argv) {
     out: null,
     workDir: null,
     fps: 30,
+    frameFormat: 'png',
+    workers: 1,
     stills: false,
     maxSeconds: 0,
     resume: false,
@@ -108,6 +112,8 @@ function parseArgs(argv) {
       case '--out': opts.out = val; break;
       case '--work-dir': opts.workDir = val; break;
       case '--fps': opts.fps = Number(val); break;
+      case '--frame-format': opts.frameFormat = String(val || 'png').toLowerCase(); break;
+      case '--workers': opts.workers = Math.max(1, Math.floor(Number(val) || 1)); break;
       case '--max-seconds': opts.maxSeconds = Number(val); break;
       case '--timing': opts.timing = val; break;
       case '--vo': opts.vo = val; break;
@@ -382,16 +388,17 @@ async function waitForEngineReady(page) {
   return info;
 }
 
-async function captureFramePng(page, t, totalDur, captureState) {
+async function captureFramePng(page, t, totalDur, captureState, frameFormat = 'png') {
+  const isJpeg = frameFormat === 'jpeg' || frameFormat === 'jpg';
   if (captureState.mode === 'toDataURL') {
     try {
       const dataUrl = await page.evaluate(
-        ({ time, dur }) => {
+        ({ time, dur, jpeg }) => {
           window.renderAt(time, dur);
           const c = document.getElementById('c');
-          return c.toDataURL('image/png');
+          return jpeg ? c.toDataURL('image/jpeg', 0.94) : c.toDataURL('image/png');
         },
-        { time: t, dur: totalDur }
+        { time: t, dur: totalDur, jpeg: isJpeg }
       );
       const comma = dataUrl.indexOf(',');
       return Buffer.from(dataUrl.slice(comma + 1), 'base64');
@@ -404,12 +411,13 @@ async function captureFramePng(page, t, totalDur, captureState) {
   }
 
   await page.evaluate(({ time, dur }) => window.renderAt(time, dur), { time: t, dur: totalDur });
-  return page.locator('#c').screenshot({ type: 'png' });
+  return page.locator('#c').screenshot(isJpeg ? { type: 'jpeg', quality: 94 } : { type: 'png' });
 }
 
 async function renderFramesToMp4({
   page,
   captureState,
+  frameFormat = 'png',
   startFrame,
   endFrame,
   segEnd,
@@ -422,12 +430,13 @@ async function renderFramesToMp4({
   const tmpFile = `${outFile}.tmp.mp4`;
   if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
 
+  const isJpeg = frameFormat === 'jpeg' || frameFormat === 'jpg';
   const ffArgs = [
     '-y',
     '-hide_banner',
     '-loglevel', 'error',
     '-f', 'image2pipe',
-    '-vcodec', 'png',
+    '-vcodec', isJpeg ? 'mjpeg' : 'png',
     '-r', String(fps),
     '-i', 'pipe:0',
     ...encoderArgs,
@@ -457,8 +466,8 @@ async function renderFramesToMp4({
     for (let i = 0; i < totalFrames; i++) {
       const frameIdx = startFrame + i;
       const t = Math.max(0, Math.min(maxValidT, frameIdx / fps));
-      const pngBuf = await captureFramePng(page, t, totalDur, captureState);
-      if (!ff.stdin.write(pngBuf)) {
+      const frameBuf = await captureFramePng(page, t, totalDur, captureState, frameFormat);
+      if (!ff.stdin.write(frameBuf)) {
         await once(ff.stdin, 'drain');
       }
       if ((i + 1) % Math.max(1, fps * 2) === 0 || i + 1 === totalFrames) {
@@ -1558,6 +1567,7 @@ async function main() {
       }
 
       const segPaths = [];
+      const pendingSegs = [];
       for (const seg of activeSegments) {
         const segName = `seg_${String(seg.idx).padStart(2, '0')}.mp4`;
         const segPath = path.join(workDir, segName);
@@ -1567,20 +1577,70 @@ async function main() {
           console.log(`[RESUME] Skipping valid cached segment: ${segName}`);
           continue;
         }
-        await renderFramesToMp4({
-          page,
-          captureState,
-          startFrame: seg.startFrame,
-          endFrame: seg.endFrame,
-          segEnd: seg.segEnd,
-          totalDur: meta.totalDur,
-          fps: opts.fps,
-          encoderArgs,
-          outFile: localSegPath,
-          label: `${segName} (${seg.sc.name})`
+        pendingSegs.push({ seg, segName, segPath, localSegPath });
+      }
+
+      const workerCount = Math.min(Math.max(1, opts.workers), Math.max(1, pendingSegs.length));
+      if (workerCount > 1) {
+        console.log(`[WORKERS] Rendering ${pendingSegs.length} segment(s) with ${workerCount} parallel browser workers (format=${opts.frameFormat})...`);
+      }
+
+      const workerPages = [{ page, captureState }];
+      for (let w = 1; w < workerCount; w++) {
+        const wp = await browser.newPage({
+          viewport: { width: meta.width, height: meta.height },
+          deviceScaleFactor: 1
         });
-        fs.copyFileSync(localSegPath, segPath);
-        fs.rmSync(localSegPath, { force: true });
+        await wp.addInitScript((timingPayload) => {
+          window.__EDITORIAL_EXPORT__ = true;
+          if (timingPayload) window.__EDITORIAL_TIMING__ = timingPayload;
+        }, timingData);
+        await wp.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await wp.addStyleTag({ content: fontCss });
+        await wp.evaluate((families) =>
+          Promise.allSettled(
+            families.flatMap((fam) => [
+              document.fonts.load(`700 60px "${fam}"`),
+              document.fonts.load(`400 60px "${fam}"`),
+              document.fonts.load(`italic 700 60px "${fam}"`)
+            ])
+          ),
+          uniqueFontsToLoad
+        );
+        await waitForEngineReady(wp);
+        workerPages.push({ page: wp, captureState: { mode: 'toDataURL' } });
+      }
+
+      let nextQueueIdx = 0;
+      const runWorker = async (workerObj, wid) => {
+        while (true) {
+          const qi = nextQueueIdx++;
+          if (qi >= pendingSegs.length) break;
+          const { seg, segName, segPath, localSegPath } = pendingSegs[qi];
+          await renderFramesToMp4({
+            page: workerObj.page,
+            captureState: workerObj.captureState,
+            frameFormat: opts.frameFormat,
+            startFrame: seg.startFrame,
+            endFrame: seg.endFrame,
+            segEnd: seg.segEnd,
+            totalDur: meta.totalDur,
+            fps: opts.fps,
+            encoderArgs,
+            outFile: localSegPath,
+            label: `${workerCount > 1 ? `[W${wid}] ` : ''}${segName} (${seg.sc.name})`
+          });
+          fs.copyFileSync(localSegPath, segPath);
+          fs.rmSync(localSegPath, { force: true });
+        }
+      };
+
+      try {
+        await Promise.all(workerPages.map((wObj, wid) => runWorker(wObj, wid)));
+      } finally {
+        for (let w = 1; w < workerPages.length; w++) {
+          await workerPages[w].page.close().catch(() => {});
+        }
       }
 
       console.log(`[INFO] Concatenating ${segPaths.length} segments...`);
@@ -1589,6 +1649,7 @@ async function main() {
       await renderFramesToMp4({
         page,
         captureState,
+        frameFormat: opts.frameFormat,
         startFrame: 0,
         endFrame: totalFrames,
         segEnd: effectiveDur,
