@@ -464,6 +464,147 @@ class TestChannelGateIntegration(unittest.TestCase):
             self.assertEqual(t2["pacing_range_wps"], [2.1, 2.8])
             self.assertEqual(t2["pacing_warnings"], [])
 
+    def test_check_script_final_enforces_primary_palette_and_font_sets(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            root = td_path / "Channel"
+            created = cm.create_channel(
+                root,
+                platform="youtube-long",
+                name="Final Gate Lab",
+                niche="science-space",
+                sub_niche="space-missions",
+                tone="calm-authoritative",
+                voice_id="am_michael",
+                structures=["mechanism-dissection"],
+            )
+            bible = created["bible"]
+            primary_pal = bible["primary_palette"]
+            allowed_fset = bible["font_sets"][0]
+            other_pal = next(p for p in bible["palette"] if p != primary_pal)
+
+            script_path, ledger_md = self._write_clean_script_and_ledger(td_path, "02_apollo_final")
+
+            # 1. Matching primary_palette + allowed font_set -> PASS under --final
+            meta_ok = td_path / "meta_ok.json"
+            meta_ok.write_text(
+                json.dumps({
+                    "video_id": "02_apollo_final",
+                    "unique_angle": "Verified primary palette and font set.",
+                    "hook_type": "physical_object",
+                    "structure": "mechanism-dissection",
+                    "palette": primary_pal,
+                    "font_set": allowed_fset,
+                    "k_codes": ["K01", "K02"],
+                    "t_codes": ["T01", "T11"],
+                }),
+                encoding="utf-8",
+            )
+            r_ok = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "final-gate-lab",
+                "--video-meta", str(meta_ok),
+                "--final",
+            )
+            self.assertEqual(r_ok.returncode, 0, f"stdout:\n{r_ok.stdout}\nstderr:\n{r_ok.stderr}")
+
+            # 2. Non-primary palette (even though in bible['palette']) -> FAIL under --final
+            meta_wrong_pal = td_path / "meta_wrong_pal.json"
+            meta_wrong_pal.write_text(
+                json.dumps({
+                    "video_id": "02_apollo_final",
+                    "unique_angle": "Wrong palette test.",
+                    "hook_type": "physical_object",
+                    "structure": "mechanism-dissection",
+                    "palette": other_pal,
+                    "font_set": allowed_fset,
+                    "k_codes": ["K01", "K02"],
+                    "t_codes": ["T01", "T11"],
+                }),
+                encoding="utf-8",
+            )
+            r_pal = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "final-gate-lab",
+                "--video-meta", str(meta_wrong_pal),
+                "--final",
+            )
+            self.assertNotEqual(r_pal.returncode, 0, r_pal.stdout)
+            self.assertIn("primary_palette", r_pal.stdout)
+
+            # 3. Missing or disallowed font_set -> FAIL under --final
+            meta_bad_font = td_path / "meta_bad_font.json"
+            meta_bad_font.write_text(
+                json.dumps({
+                    "video_id": "02_apollo_final",
+                    "unique_angle": "Disallowed font_set test.",
+                    "hook_type": "physical_object",
+                    "structure": "mechanism-dissection",
+                    "palette": primary_pal,
+                    "font_set": "set-z-unapproved",
+                    "k_codes": ["K01", "K02"],
+                    "t_codes": ["T01", "T11"],
+                }),
+                encoding="utf-8",
+            )
+            r_font = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "final-gate-lab",
+                "--video-meta", str(meta_bad_font),
+                "--final",
+            )
+            self.assertNotEqual(r_font.returncode, 0, r_font.stdout)
+            self.assertIn("font_set", r_font.stdout)
+
+            # 4. Missing --video-meta under --final with channel bible -> FAIL
+            r_nometa = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "final-gate-lab",
+                "--final",
+            )
+            self.assertNotEqual(r_nometa.returncode, 0, r_nometa.stdout)
+            self.assertIn("primary_palette", r_nometa.stdout)
+
+    def test_render_mjs_font_self_test_and_colab_notebook_cover_visual_catalog(self) -> None:
+        vcat = json.loads(
+            (REPO_ROOT / "skills" / "editorial-motion" / "data" / "visual_catalog.json").read_text(encoding="utf-8")
+        )
+        p = subprocess.run(
+            ["node", str(REPO_ROOT / "render" / "render.mjs"), "--print-font-checks"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(p.returncode, 0, f"stderr:\n{p.stderr}\nstdout:\n{p.stdout}")
+        plan = json.loads(p.stdout)
+        checks = plan["checks"]
+
+        # Every font_set in visual_catalog.json must have both headline_stack & accent_stack checked
+        checked_pairs = {(c["fontSetId"], c["stackRole"]) for c in checks}
+        for fs_obj in vcat["font_sets"]:
+            self.assertIn((fs_obj["id"], "headline_stack"), checked_pairs)
+            self.assertIn((fs_obj["id"], "accent_stack"), checked_pairs)
+
+        # All 6 newly added visual_catalog.json draft fonts must be present in render.mjs checks AND colab_render.ipynb
+        checked_families = {c["family"] for c in checks}
+        nb_text = (REPO_ROOT / "render" / "colab_render.ipynb").read_text(encoding="utf-8")
+        nb_json = json.loads(nb_text)
+        self.assertIn("cells", nb_json)
+        for fam in (
+            "Merriweather",
+            "Libre Baskerville",
+            "Barlow Condensed",
+            "IBM Plex Mono",
+            "Source Sans 3",
+            "Courier Prime",
+        ):
+            self.assertIn(fam, checked_families, f"{fam} missing from render.mjs catalog font self-test")
+            self.assertIn(fam.replace(" ", "+"), nb_text, f"{fam} missing from render/colab_render.ipynb GOOGLE_FAMILIES")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -95,3 +95,30 @@ Inventory of all **37** binary media assets used by the local showcase (`D:\Chan
   2. Speaker / Licensor name and written consent / license URL or contract ID
   3. Permitted channels and territory scope
 - **Channel Uniqueness:** Every channel must define a unique `voice_profile` in its Channel Bible (`check_script.py` blocks two channels sharing an identical `voice_profile`).
+
+---
+
+### 6. Typography & Open-Source Fonts (`render/colab_render.ipynb` & `skills/editorial-motion/data/visual_catalog.json`)
+
+Fonts downloaded dynamically during Colab setup (`/usr/local/share/fonts/editorial-motion`) or installed via Linux `apt` packages (not committed as binary `.ttf` files in git):
+
+| Font Family | Source / Distribution | Used In (`visual_catalog.json` / Alias) | License | Attribution in Video | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Inter** | Google Fonts (`rsms/inter`) | `set-a-grotesque-serif`, `set-d-editorial-broadsheet`, alias for `Helvetica Neue` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Playfair Display** | Google Fonts (`clauseggers/Playfair-Display`) | `set-a-grotesque-serif` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Roboto Slab** | Google Fonts (`googlefonts/robotoslab`) | `set-b-slab-mono`, alias for `Rockwell` / `Cambria` | **Apache License 2.0** | Not required | verified-commercial |
+| **JetBrains Mono** | Google Fonts (`JetBrains/JetBrainsMono`) | `set-b-slab-mono`, alias for `Consolas` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Oswald** | Google Fonts (`googlefonts/OswaldFont`) | `set-c-condensed-script`, `set-e-industrial-stencil-mono`, alias for `Arial Narrow` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Caveat** | Google Fonts (`googlefonts/caveat`) | `set-c-condensed-script`, alias for `Segoe Script` / `Brush Script MT` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Anton** | Google Fonts (`googlefonts/AntonFont`) | Alias for `Impact` / `Arial Black` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Gelasio** | Google Fonts (`SorkinType/Gelasio`) | Alias for `Georgia` / `Times New Roman` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Merriweather** | Google Fonts (`SorkinType/Merriweather`) | `set-d-editorial-broadsheet` (draft) | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Libre Baskerville** | Google Fonts (`impallari/Libre-Baskerville`) | `set-d-editorial-broadsheet` (draft) | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Barlow Condensed** | Google Fonts (`jpt/barlow`) | `set-e-industrial-stencil-mono` (draft) | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **IBM Plex Mono** | Google Fonts (`IBM/plex`) | `set-e-industrial-stencil-mono` (draft) | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Source Sans 3** | Google Fonts (`adobe-fonts/source-sans`) | `set-f-humanist-typewriter` (draft) | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Courier Prime** | Google Fonts (`quoteunquoteapps/CourierPrime`) | `set-f-humanist-typewriter` (draft), alias for `Courier New` | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **Liberation Sans / Serif / Mono** | Debian/Ubuntu `fonts-liberation` | Alias for `Segoe UI` / `Arial` / Linux fallbacks | **SIL Open Font License 1.1 (OFL-1.1)** | Not required | verified-commercial |
+| **DejaVu Sans / Serif / Mono** | Debian/Ubuntu `fonts-dejavu-core` | Linux system fallback fonts | **Bitstream Vera / DejaVu Free License** | Not required | verified-commercial |
+
+- **Commercial Render Terms:** Both **SIL OFL-1.1** and **Apache 2.0** permit commercial rendering into MP4 videos, thumbnails, and broadcasts with **no attribution required** on rendered output. License texts must only be retained if redistributing the raw `.ttf`/`.otf` font files themselves (which are not committed to this repository).

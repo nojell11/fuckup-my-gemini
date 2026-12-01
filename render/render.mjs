@@ -39,6 +39,7 @@ Options:
   --target-lufs <num>    Target integrated loudness for final 2-pass loudnorm master (default: -14)
   --true-peak <num>      Maximum true peak for final master in dBTP (default: -1.5)
   --bgm-duck-db <num>    Legacy alias (ignored when target-based --bgm-below-vo-lu is active)
+  --print-font-checks    Print parsed visual_catalog.json font self-test plan as JSON and exit 0
   --help                 Show this help text
 `);
 }
@@ -63,6 +64,7 @@ function parseArgs(argv) {
     targetLufs: -14,
     truePeak: -1.5,
     bgmDuckDb: -16,
+    printFontChecks: false,
     help: false
   };
 
@@ -70,6 +72,10 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       opts.help = true;
+      continue;
+    }
+    if (arg === '--print-font-checks') {
+      opts.printFontChecks = true;
       continue;
     }
     if (arg === '--stills') {
@@ -1119,10 +1125,127 @@ function mixAudioAndFinalize({
   return report;
 }
 
+const DEFAULT_VISUAL_CATALOG_PATH = path.resolve(
+  __dirname,
+  '../skills/editorial-motion/data/visual_catalog.json'
+);
+
+// Cross-OS font alias mapping so Linux Chromium maps Windows/macOS editorial fonts
+// to installed open-source Google/Liberation fonts cleanly.
+const FONT_ALIASES = {
+  'Impact': 'Anton',
+  'Arial Black': 'Anton',
+  'Georgia': 'Gelasio',
+  'Times New Roman': 'Gelasio',
+  'Segoe UI': 'Liberation Sans',
+  'Helvetica Neue': 'Inter',
+  'Arial': 'Liberation Sans',
+  'Rockwell': 'Roboto Slab',
+  'Cambria': 'Roboto Slab',
+  'Consolas': 'JetBrains Mono',
+  'Courier New': 'Courier Prime',
+  'Arial Narrow': 'Oswald',
+  'Segoe Script': 'Caveat',
+  'Brush Script MT': 'Caveat'
+};
+
+// Direct open-source families installed in Colab setup (canonical + visual_catalog.json drafts)
+const DIRECT_CATALOG_FONTS = [
+  'Inter',
+  'Playfair Display',
+  'Roboto Slab',
+  'JetBrains Mono',
+  'Oswald',
+  'Caveat',
+  'Anton',
+  'Gelasio',
+  'Merriweather',
+  'Libre Baskerville',
+  'Barlow Condensed',
+  'IBM Plex Mono',
+  'Source Sans 3',
+  'Courier Prime'
+];
+
+const GENERIC_FONT_FAMILIES = new Set([
+  'sans-serif',
+  'serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-sans-serif',
+  'ui-serif',
+  'ui-monospace'
+]);
+
+function parseFontStack(stackStr) {
+  if (typeof stackStr !== 'string' || !stackStr.trim()) return [];
+  return stackStr
+    .split(',')
+    .map((part) => part.trim().replace(/^['"]+|['"]+$/g, '').trim())
+    .filter((name) => name.length > 0 && !GENERIC_FONT_FAMILIES.has(name.toLowerCase()));
+}
+
+function loadCatalogFontChecks(catalogPath = DEFAULT_VISUAL_CATALOG_PATH) {
+  if (!fs.existsSync(catalogPath)) {
+    throw new Error(`visual_catalog.json not found for font self-test: ${catalogPath}`);
+  }
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  const fontSets = Array.isArray(catalog.font_sets) ? catalog.font_sets : [];
+  const checks = [];
+  for (const fsObj of fontSets) {
+    const fontSetId = String(fsObj.id || 'unknown');
+    for (const stackRole of ['headline_stack', 'accent_stack']) {
+      const families = parseFontStack(fsObj[stackRole] || '');
+      for (const family of families) {
+        const target = FONT_ALIASES[family] || family;
+        checks.push({
+          fontSetId,
+          stackRole,
+          family,
+          target,
+          isAliased: target !== family,
+          spec: family === 'Impact' || family === 'Arial Black' ? '900 100px' : '700 100px'
+        });
+      }
+    }
+  }
+  return checks;
+}
+
+function buildFontAliasCss() {
+  const italicTargets = [
+    ['Georgia', 'Gelasio'],
+    ['Times New Roman', 'Gelasio'],
+    ['Courier New', 'Courier Prime']
+  ];
+  return [
+    ...Object.entries(FONT_ALIASES).flatMap(([alias, t]) => [
+      `@font-face{font-family:"${alias}";src:local("${t} Regular"),local("${t}-Regular"),local("${t}");font-weight:100 500;font-style:normal;}`,
+      `@font-face{font-family:"${alias}";src:local("${t} Bold"),local("${t}-Bold"),local("${t} Regular"),local("${t}-Regular"),local("${t}");font-weight:600 900;font-style:normal;}`
+    ]),
+    ...italicTargets.flatMap(([alias, t]) => [
+      `@font-face{font-family:"${alias}";src:local("${t} Italic"),local("${t}-Italic"),local("${t} Regular"),local("${t}");font-weight:100 500;font-style:italic;}`,
+      `@font-face{font-family:"${alias}";src:local("${t} Bold Italic"),local("${t}-BoldItalic"),local("${t} Italic"),local("${t}-Italic"),local("${t}");font-weight:600 900;font-style:italic;}`
+    ])
+  ].join('\n');
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     printHelp();
+    process.exit(0);
+  }
+  if (opts.printFontChecks) {
+    const checks = loadCatalogFontChecks(DEFAULT_VISUAL_CATALOG_PATH);
+    console.log(JSON.stringify({
+      catalog_path: DEFAULT_VISUAL_CATALOG_PATH,
+      aliases: FONT_ALIASES,
+      direct_catalog_fonts: DIRECT_CATALOG_FONTS,
+      checks
+    }, null, 2));
     process.exit(0);
   }
   if (!opts.demo) {
@@ -1311,76 +1434,77 @@ async function main() {
     const targetUrl = `${pathToFileURL(stageHtml).href}?export=1`;
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
-    // Inject @font-face local aliases so Linux Chromium maps Impact->Anton, Georgia->Gelasio, etc.
-    // even when fontconfig skips non-metric-compatible substitutions, then preload canvas fonts.
-    const FONT_ALIASES = {
-      'Impact': 'Anton',
-      'Arial Black': 'Anton',
-      'Georgia': 'Gelasio',
-      'Times New Roman': 'Gelasio',
-      'Segoe UI': 'Liberation Sans',
-      'Rockwell': 'Roboto Slab',
-      'Cambria': 'Roboto Slab',
-      'Consolas': 'JetBrains Mono',
-      'Arial Narrow': 'Oswald',
-      'Segoe Script': 'Caveat'
-    };
-    // Register full + PostScript local() font names split by weight so Bold selects true Bold TTF
-    const fontCss = [
-      ...Object.entries(FONT_ALIASES).flatMap(([alias, t]) => [
-        `@font-face{font-family:"${alias}";src:local("${t} Regular"),local("${t}-Regular"),local("${t}");font-weight:100 500;font-style:normal;}`,
-        `@font-face{font-family:"${alias}";src:local("${t} Bold"),local("${t}-Bold"),local("${t} Regular"),local("${t}-Regular"),local("${t}");font-weight:600 900;font-style:normal;}`
-      ]),
-      `@font-face{font-family:"Georgia";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Regular"),local("Gelasio");font-weight:100 500;font-style:italic;}`,
-      `@font-face{font-family:"Georgia";src:local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio");font-weight:600 900;font-style:italic;}`,
-      `@font-face{font-family:"Times New Roman";src:local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio Regular"),local("Gelasio");font-weight:100 500;font-style:italic;}`,
-      `@font-face{font-family:"Times New Roman";src:local("Gelasio Bold Italic"),local("Gelasio-BoldItalic"),local("Gelasio Italic"),local("Gelasio-Italic"),local("Gelasio");font-weight:600 900;font-style:italic;}`
-    ].join('\n');
+    // Inject @font-face local aliases so Linux Chromium maps Impact->Anton, Georgia->Gelasio,
+    // Courier New->Courier Prime, Helvetica Neue->Inter, etc., then preload all catalog fonts.
+    const catalogFontChecks = loadCatalogFontChecks(DEFAULT_VISUAL_CATALOG_PATH);
+    const fontCss = buildFontAliasCss();
     await page.addStyleTag({ content: fontCss });
-    await page.evaluate(() =>
+
+    const uniqueFontsToLoad = Array.from(
+      new Set([
+        ...DIRECT_CATALOG_FONTS,
+        ...Object.keys(FONT_ALIASES),
+        ...Object.values(FONT_ALIASES),
+        ...catalogFontChecks.map((c) => c.family),
+        ...catalogFontChecks.map((c) => c.target)
+      ])
+    );
+    await page.evaluate((families) =>
       Promise.allSettled(
-        [
-          '900 100px Impact',
-          '700 60px Georgia',
-          'italic 700 60px Georgia',
-          '900 60px "Roboto Slab"',
-          '700 28px "JetBrains Mono"',
-          '700 60px Oswald',
-          '700 48px Caveat'
-        ].map((f) => document.fonts.load(f))
-      )
+        families.flatMap((fam) => [
+          document.fonts.load(`700 60px "${fam}"`),
+          document.fonts.load(`400 60px "${fam}"`),
+          document.fonts.load(`italic 700 60px "${fam}"`)
+        ])
+      ),
+      uniqueFontsToLoad
     );
 
-    // Self-test canvas font metrics: confirm alias differs from monospace AND matches target font metrics
-    const fontCheck = await page.evaluate(() => {
+    // Self-test canvas font metrics for EVERY font in EVERY headline_stack & accent_stack of visual_catalog.json
+    const fontCheck = await page.evaluate((checks) => {
       const c = document.createElement('canvas').getContext('2d');
       const w = (f) => {
         c.font = f;
-        return c.measureText('ALARM 1202 Rg').width;
+        return c.measureText('ALARM 1202 Rg Wmi').width;
       };
-      const baseMono = w('900 100px monospace');
       const baseSans = w('900 100px "Liberation Sans", sans-serif');
-      const pairs = [
-        ['Impact', '900 100px', 'Anton'],
-        ['Georgia', '700 100px', 'Gelasio'],
-        ['Roboto Slab', '700 100px', 'Roboto Slab'],
-        ['Oswald', '700 100px', 'Oswald']
-      ];
-      return pairs.map(([alias, spec, target]) => {
-        const wa = w(`${spec} "${alias}", monospace`);
-        const wt = w(`${spec} "${target}", monospace`);
-        const ok =
-          Math.abs(wa - baseMono) > 1 &&
-          Math.abs(wa - wt) <= 2 &&
-          (alias !== 'Impact' || Math.abs(wa - baseSans) > 40);
-        return { alias, target, wa: Number(wa.toFixed(1)), wt: Number(wt.toFixed(1)), ok };
+      return checks.map((item) => {
+        const { fontSetId, stackRole, family, target, isAliased, spec } = item;
+        const wMono = w(`${spec} "${family}", monospace`);
+        const wSans = w(`${spec} "${family}", sans-serif`);
+        const wSerif = w(`${spec} "${family}", serif`);
+        const wtMono = w(`${spec} "${target}", monospace`);
+        const wtSans = w(`${spec} "${target}", sans-serif`);
+        // If family is genuinely present in Chromium, changing the fallback generic family does not alter measured width
+        const familyResolved =
+          Math.abs(wMono - wSans) <= 1.5 &&
+          Math.abs(wMono - wSerif) <= 1.5;
+        const targetResolved = Math.abs(wtMono - wtSans) <= 1.5;
+        const aliasMatchesTarget = !isAliased || (targetResolved && Math.abs(wMono - wtMono) <= 2.0);
+        const impactDistinct = family !== 'Impact' || Math.abs(wMono - baseSans) > 40;
+        const ok = familyResolved && aliasMatchesTarget && impactDistinct;
+        return {
+          fontSetId,
+          stackRole,
+          family,
+          target,
+          isAliased,
+          wa: Number(wMono.toFixed(1)),
+          wt: Number(wtMono.toFixed(1)),
+          familyResolved,
+          aliasMatchesTarget,
+          ok
+        };
       });
-    });
+    }, catalogFontChecks);
     for (const r of fontCheck) {
+      const label = `[${r.fontSetId}/${r.stackRole}] ${r.family} -> ${r.target}`;
       if (!r.ok) {
-        console.warn(`[WARN] Font alias mismatch in Chromium: ${r.alias} (${r.wa}px) vs ${r.target} (${r.wt}px)`);
+        console.warn(
+          `[WARN] Font missing/mismatch in Chromium: ${label} (${r.wa}px vs ${r.wt}px; resolved=${r.familyResolved}, aliasMatch=${r.aliasMatchesTarget})`
+        );
       } else {
-        console.log(`[FONT OK] ${r.alias} -> ${r.target} (${r.wa}px)`);
+        console.log(`[FONT OK] ${label} (${r.wa}px)`);
       }
     }
 

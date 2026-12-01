@@ -310,7 +310,7 @@ def find_unverified_rows(section_low: str):
     unverified = []
     for line in section_low.splitlines():
         s = line.strip()
-        if not s.startswith('|') or s.startswith('|---'):
+        if not s.startswith('|') or re.fullmatch(r'[\|\s:\-]+', s):
             continue
         status, source = row_status(s)
         if status in ('status',) or status in ILLUSTRATIVE_STATUSES:
@@ -427,9 +427,12 @@ def _collect_entry_texts(video_entry, extra_texts=None):
     return collected
 
 
-def check_channel_bible(video_entry: dict, bible: dict, texts=None):
+def check_channel_bible(video_entry: dict, bible: dict, texts=None, final: bool = False):
     """Validate a video entry (and optional narration/canvas texts) against a Channel Bible.
 
+    When `final=True` (--final publish gate), strictly requires `palette` to match the
+    channel bible's `primary_palette` (when defined) and `font_set` to be present and
+    within `bible['font_sets']`.
     Returns a list of warning strings (empty list means pass).
     """
     warnings = []
@@ -453,17 +456,32 @@ def check_channel_bible(video_entry: dict, bible: dict, texts=None):
             )
 
     allowed_fonts = bible.get('font_sets')
+    cur_font = entry.get('font_set')
     if allowed_fonts:
         font_keys = list(allowed_fonts.keys()) if isinstance(allowed_fonts, dict) else list(allowed_fonts)
         allowed_f_low = {str(f).strip().lower() for f in font_keys}
-        cur_font = entry.get('font_set')
-        if cur_font and str(cur_font).strip().lower() not in allowed_f_low:
+        if final and (not isinstance(cur_font, str) or not cur_font.strip()):
+            warnings.append(
+                f"Channel bible (--final): font_set is missing or empty (must be one of {font_keys})"
+            )
+        elif cur_font and str(cur_font).strip().lower() not in allowed_f_low:
             warnings.append(
                 f"Channel bible: font_set {cur_font!r} not in allowed font_sets {font_keys}"
             )
 
     bible_palette = bible.get('palette')
+    primary_palette = str(bible.get('primary_palette') or '').strip()
     cur_palette = entry.get('palette')
+    if final and (primary_palette or bible_palette):
+        if not isinstance(cur_palette, str) or not cur_palette.strip():
+            warnings.append(
+                f"Channel bible (--final): palette is missing or empty (expected primary_palette {primary_palette!r})"
+            )
+        elif primary_palette and cur_palette.strip().lower() != primary_palette.lower():
+            warnings.append(
+                f"Channel bible (--final): palette {cur_palette!r} does not match channel primary_palette {primary_palette!r}"
+            )
+
     if cur_palette and bible_palette:
         palette_keys = None
         if isinstance(bible_palette, list):
@@ -1122,8 +1140,13 @@ def main():
 
     if bible is not None:
         if video_entry is not None:
-            warnings.extend(check_channel_bible(video_entry, bible, texts=governance_texts))
+            warnings.extend(check_channel_bible(video_entry, bible, texts=governance_texts, final=bool(args.final)))
         else:
+            if args.final:
+                warnings.append(
+                    'Channel bible (--final): video metadata (--video-meta or matching video_ledger.json entry) '
+                    'is required to verify palette against primary_palette and font_set against font_sets'
+                )
             warnings.extend(
                 check_channel_bible(
                     {'unique_angle': '_no_meta_provided_'},
@@ -1132,6 +1155,7 @@ def main():
                         'voice_profile': bible.get('voice_profile'),
                     },
                     texts=governance_texts,
+                    final=False,
                 )
             )
 

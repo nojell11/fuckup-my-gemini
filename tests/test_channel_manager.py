@@ -783,6 +783,51 @@ class TestChannelManager(unittest.TestCase):
             self.assertIn("Duplicate visual identity", str(ctx_exh.exception))
             self.assertFalse((mini_root / "Youtube-Long" / "solo-two").exists())
 
+    def test_create_12_channels_get_12_distinct_palettes_and_13th_repeats_palette_with_unique_pair(self) -> None:
+        vcat = cm.load_catalog("visual_catalog")
+        total_palettes = len(vcat["palettes"])
+        self.assertEqual(total_palettes, 12)
+        niche_presets = {"vox-editorial-grid", "monochrome-archival"}
+        niche_matching_palettes = {
+            p["id"] for p in vcat["palettes"] if set(p.get("presets") or []) & niche_presets
+        }
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "Channel"
+            palettes: list[str] = []
+            pairs: list[tuple[str, str]] = []
+            for idx in range(total_palettes + 1):
+                res = cm.create_channel(
+                    root,
+                    platform="youtube-long",
+                    name=f"Channel Fleet {idx:02d}",
+                    niche="science-space",
+                    sub_niche="space-missions",
+                    tone="calm-authoritative",
+                    voice_id=f"fleet_voice_{idx:02d}",
+                    structures=["mechanism-dissection"],
+                )
+                pal = res["bible"]["primary_palette"]
+                fset = res["bible"]["primary_font_set"]
+                palettes.append(pal)
+                pairs.append((pal, fset))
+
+            # First 12 channels MUST use 12 strictly distinct palettes (palette tier before font_set)
+            self.assertEqual(len(set(palettes[:total_palettes])), total_palettes, f"Palettes: {palettes[:total_palettes]}")
+            # First N niche-matching channels MUST prioritize niche-preset palettes first
+            self.assertTrue(
+                set(palettes[: len(niche_matching_palettes)]).issubset(niche_matching_palettes),
+                f"Expected first {len(niche_matching_palettes)} palettes to fit niche presets: {palettes[:len(niche_matching_palettes)]}",
+            )
+            # 13th channel repeats an already-used palette (prioritizing niche preset), but keeps (palette, font_set) unique
+            self.assertIn(palettes[total_palettes], set(palettes[:total_palettes]))
+            self.assertIn(palettes[total_palettes], niche_matching_palettes)
+            self.assertEqual(len(set(pairs)), total_palettes + 1, f"Expected 13 unique pairs, got {pairs}")
+
+            val = cm.validate_channel_root(root)
+            self.assertTrue(val["ok"], val["errors"])
+            self.assertNotIn("DUPLICATE_VISUAL_IDENTITY", {w["code"] for w in val["warnings"]})
+
     def test_resolve_channel_root_outside_colab_is_outside_repo(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             fake_content = Path(td) / "no_such_content"

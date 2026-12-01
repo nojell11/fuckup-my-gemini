@@ -732,6 +732,8 @@ def _derive_visual_and_persona(
     other_font_ids = [fid for fid in all_font_ids if fid not in niche_font_ids]
 
     used_norm = {(p.strip().lower(), f.strip().lower()) for (p, f) in (used_visual_identities or set())}
+    used_palettes = {p for (p, _f) in used_norm}
+    used_font_sets = {f for (_p, f) in used_norm}
 
     # Validate any explicit override requested by caller
     req_pal = str(preferred_primary_palette).strip() if preferred_primary_palette else None
@@ -747,23 +749,36 @@ def _derive_visual_and_persona(
             f"Valid font sets: {sorted(catalog_font_sets.keys())}"
         )
 
-    # Candidate pairs in strict priority tiers, each tier sorted deterministically by account_id seed:
-    #   Tier 1a: niche-preset palettes x niche-preset font sets
-    #   Tier 1b: niche-preset palettes x remaining catalog font sets
-    #   Tier 2:  remaining catalog palettes x all catalog font sets
-    tier_1a = sorted(
-        [(p, f) for p in niche_palette_ids for f in niche_font_ids],
-        key=lambda pair: _seeded_rank_key(account_id, f"{pair[0]}|{pair[1]}"),
-    )
-    tier_1b = sorted(
-        [(p, f) for p in niche_palette_ids for f in other_font_ids],
-        key=lambda pair: _seeded_rank_key(account_id, f"{pair[0]}|{pair[1]}"),
-    )
-    tier_2 = sorted(
-        [(p, f) for p in other_palette_ids for f in all_font_ids],
-        key=lambda pair: _seeded_rank_key(account_id, f"{pair[0]}|{pair[1]}"),
-    )
-    ordered_candidates = tier_1a + tier_1b + tier_2
+    # Candidate pairs in strict PALETTE-FIRST priority tiers, then font-set tiers,
+    # each bucket sorted deterministically by account_id seed:
+    #   Palette Tier 1: unused palettes matching niche recommended presets
+    #   Palette Tier 2: unused palettes from the rest of visual_catalog.json
+    #   Palette Tier 3: already-used palettes matching niche recommended presets (paired with unused font_set combo)
+    #   Palette Tier 4: already-used palettes from the rest of visual_catalog.json
+    # Within each palette tier, prefer unused font sets + niche-preset font sets first.
+    unused_niche_pals = [p for p in niche_palette_ids if p.lower() not in used_palettes]
+    unused_other_pals = [p for p in other_palette_ids if p.lower() not in used_palettes]
+    used_niche_pals = [p for p in niche_palette_ids if p.lower() in used_palettes]
+    used_other_pals = [p for p in other_palette_ids if p.lower() in used_palettes]
+
+    font_tiers = [
+        [f for f in niche_font_ids if f.lower() not in used_font_sets],
+        [f for f in niche_font_ids if f.lower() in used_font_sets],
+        [f for f in other_font_ids if f.lower() not in used_font_sets],
+        [f for f in other_font_ids if f.lower() in used_font_sets],
+    ]
+    ordered_candidates: list[tuple[str, str]] = []
+    for pal_tier in (unused_niche_pals, unused_other_pals, used_niche_pals, used_other_pals):
+        if not pal_tier:
+            continue
+        for f_tier in font_tiers:
+            if not f_tier:
+                continue
+            bucket = sorted(
+                [(p, f) for p in pal_tier for f in f_tier],
+                key=lambda pair: _seeded_rank_key(account_id, f"{pair[0]}|{pair[1]}"),
+            )
+            ordered_candidates.extend(bucket)
 
     if req_pal or req_font:
         filtered = [

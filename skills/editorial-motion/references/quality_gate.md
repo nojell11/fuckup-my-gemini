@@ -12,7 +12,7 @@ Run this checklist before building visuals (Stages 1–3) and again before locki
 - [ ] **Fact Ledger complete:** Every date, figure, name, quote, and diegetic document line is listed in `[Claim / Screen Text | Source | Status]`. Accepted status aliases: `verified` (`terverifikasi`), `needs verification` (`perlu verifikasi`), `illustrative prop` (`properti ilustratif`). `--final` blocks export if any non-illustrative row lacks `verified` + an `http(s)` primary source URL. Fabricated clauses, fake memo quotes, synthetic archival IDs (`DWG NO.`, `TAPE #`), and paraphrased quotations are strictly forbidden.
 - [ ] **Humanizer v6.0 + Forensic Clean:** Script passes `../../humanizer/SKILL.md` §0 + **English Documentary Narration for TTS** (zero narrator cliches, zero em dashes/parentheses/semicolons in spoken narration, zero unverified motives, max 1 stock connector per video) and produces clean output from `../../humanizer/scripts/forensic_residue.py`.
 - [ ] **On-Screen Text Discipline:** Max **5 words per beat**, max **2 beats per scene**, max **1 kinetic beat per scene**, kinetic beats on **<=50% of scenes**, combined frame cap **<=12 words**, zero moral/conclusion sentences on screen, and zero narration/screen duplication.
-- [ ] **Channel Governance & Voice Uniqueness:** `check_script.py --channel-bible ... --video-ledger ...` confirms non-empty `unique_angle`, allowed structures/K/T codes, cross-video originality over `lookback_n`, valid commercial-safe `voice_profile`, and **no two channels sharing an identical `voice_profile`**.
+- [ ] **Channel Governance, Visual Identity & Voice Uniqueness:** `check_script.py --channel-root ... --account ... --video-meta ... --final` confirms non-empty `unique_angle`, allowed structures/K/T codes, **`palette` matches the channel bible's `primary_palette`**, **`font_set` is within the channel bible's `font_sets`**, cross-video originality over `lookback_n`, valid commercial-safe `voice_profile`, and **no two channels sharing an identical `voice_profile`**.
 
 ## 2. Camera & Movement Ledger Gate
 - [ ] **Movement Ledger (`[scene | K | T]`) verified:**
@@ -25,7 +25,7 @@ Run this checklist before building visuals (Stages 1–3) and again before locki
 ## 3. Visual Craft, Cutout Edge QA & Typography Gate
 - [ ] **6-Layer Parallax & Tactile Surfaces:** Every scene separates Background (`0.2–0.4×`), Subject (`1.0×`), Foreground (`1.3–1.8×`), Diegetic Text, TextureLabs overlay, and 35mm film grain boil (`8–12fps`). Zero raw flat un-textured solid colors.
 - [ ] **Cutout Edge QA (Dark + Light Test):** Every PNG cutout is inspected on **both dark AND light backgrounds** for zero white/black halos, zero color fringing, and smooth anti-aliased alpha.
-- [ ] **Font Pairing Diversity & Linux Parity:** Video rotates among the 3 preset font sets (`visual_grammar.md` §6), and `--stills` QA confirms `[FONT OK]` metrics in Chromium before full render.
+- [ ] **Font Pairing Diversity & Linux Parity:** Video uses a font set from the channel bible's `font_sets` (drawn from `data/visual_catalog.json`), and `--stills` QA confirms `[FONT OK]` metrics in Chromium across every `headline_stack` and `accent_stack` font before full render.
 - [ ] **60fps Pre-Baked Preview:** Zero per-frame `ctx.filter` calls inside live render loops (pre-bake blur/grayscale once on load).
 
 ## 4. Alignment, Audio, Licensing & Accessibility Sidecar Gate
