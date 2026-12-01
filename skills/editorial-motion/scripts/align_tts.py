@@ -390,10 +390,21 @@ class TTSSynthesizer:
             chunks = []
             for _gs, _ps, audio in pipe(text, voice=self.voice, speed=self.speed):
                 if audio is not None and len(audio) > 0:
-                    chunks.append(np.asarray(audio, dtype=np.float32))
+                    chunks.append(_trim_edge_silence(np.asarray(audio, dtype=np.float32), 24000))
             if not chunks:
                 raise RuntimeError(f'Kokoro returned zero audio frames for text: {text!r}')
-            full = _trim_edge_silence(np.concatenate(chunks), 24000)
+            if len(chunks) == 1:
+                full = chunks[0]
+            else:
+                # Join multi-sentence chunks with a natural 0.22s inter-sentence breath
+                # instead of Kokoro's ~1.04s stacked dead padding between sentences.
+                gap = np.zeros(int(round(0.22 * 24000)), dtype=np.float32)
+                stitched = []
+                for idx_c, ch in enumerate(chunks):
+                    if idx_c > 0:
+                        stitched.append(gap)
+                    stitched.append(ch)
+                full = np.concatenate(stitched)
             wav_path = out_path.with_suffix('.wav')
             _write_float32_wav(full, 24000, wav_path)
             return wav_path
