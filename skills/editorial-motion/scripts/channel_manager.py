@@ -4,7 +4,7 @@ Channel Gate & Private Channel Manager (`editorial-motion`).
 
 Deterministic CLI + library managing private channel workspaces outside git
 (configured via `--channel-root` or `CHANNEL_ROOT`, defaulting to Google Drive
-`/content/drive/MyDrive/Channel` when mounted or `<repo_root>/Channel` locally).
+`/content/drive/MyDrive/Channel` when mounted or `~/editorial-motion-channels` locally).
 
 Subcommands:
   init              Create Channel/ and all 5 platform folders (idempotent).
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -37,6 +38,8 @@ DATA_DIR = SKILL_DIR / "data"
 TEMPLATES_DIR = SKILL_DIR / "templates"
 VIDEO_TEMPLATES_DIR = TEMPLATES_DIR / "video"
 DEFAULT_VOICES_JSON = REPO_ROOT / "voices" / "voices.json"
+COLAB_DRIVE_ROOT = Path("/content/drive/MyDrive")
+DEFAULT_LOCAL_CHANNEL_DIRNAME = "editorial-motion-channels"
 
 PLATFORM_DIRS: dict[str, str] = {
     "youtube-long": "Youtube-Long",
@@ -105,16 +108,43 @@ PRESET_DERIVATIONS: dict[str, dict[str, Any]] = {
     },
 }
 
+CANONICAL_FONT_SETS: tuple[str, ...] = (
+    "set-a-grotesque-serif",
+    "set-b-slab-mono",
+    "set-c-condensed-script",
+)
+
+ALL_K_CODES: tuple[str, ...] = tuple(
+    sorted({code for p in PRESET_DERIVATIONS.values() for code in p["allowed_k_codes"]})
+)
+ALL_T_CODES: tuple[str, ...] = tuple(
+    sorted({code for p in PRESET_DERIVATIONS.values() for code in p["allowed_t_codes"]})
+)
+
+# Predominantly English anti-slop patterns derived from skills/humanizer/SKILL.md
 DEFAULT_BANNED_PATTERNS = [
-    r"\bnot\s+just\b.*\bbut\b",
+    r"\bnot\s+just\b[^.!?]{0,60}\bbut\b",
+    r"\bit(?:'s|\s+is)\s+not\b[^.!?]{0,60}\bit(?:'s|\s+is)\b",
+    r"\bwasn(?:'t|\s+not)\s+just\b[^.!?]{0,60}\bwas\b",
+    r"\bmore\s+than\s+just\b",
     r"\bchanged\s+history\s+forever\b",
+    r"\bforever\s+altered\b",
     r"\bstands\s+as\s+a\s+testament\b",
+    r"\bserves\s+as\s+a\s+testament\b",
+    r"\bpivotal\s+moment\b",
+    r"\bdelve\s+into\b",
+    r"\brich\s+tapestry\b",
+    r"\bgame[-\s]?changer\b",
+    r"\bunderscor(?:e|es|ing)\s+the\b",
+    r"\bhighlight(?:s|ing)\s+the\s+importance\b",
+    r"\bin\s+a\s+world\s+where\b",
+    r"\bthe\s+rest\s+is\s+history\b",
+    r"\blittle\s+did\s+(?:they|he|she|we)\s+know\b",
+    r"\bwhat\s+happened\s+next\b",
+    r"\bhere(?:'s|\s+is)\s+the\s+twist\b",
+    r"\byou\s+won(?:'t|\s+will\s+not)\s+believe\b",
     r"\bbukan\s+sekadar\b",
     r"\bmengubah\s+segalanya\b",
-    r"\bpengingat\s+abadi\b",
-    r"\bdi\s+balik\s+gemerlap\b",
-    r"\btahukah\s+kamu\b",
-    r"\bsiapa\s+sangka\b",
 ]
 
 
@@ -126,17 +156,30 @@ class ChannelManagerError(Exception):
 # Core path, slug, and catalog helpers
 # ============================================================================
 
+def _is_within_dir(path: Path, parent: Path) -> bool:
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
 def resolve_channel_root(explicit: str | Path | None = None) -> Path:
-    """Resolve CHANNEL_ROOT: CLI flag > env CHANNEL_ROOT > Colab Drive > repo/Channel."""
+    """Resolve CHANNEL_ROOT: CLI flag > env CHANNEL_ROOT > Colab Drive > ~/editorial-motion-channels (outside repo)."""
     if explicit:
         return Path(explicit).expanduser().resolve()
     env_val = os.environ.get("CHANNEL_ROOT", "").strip()
     if env_val:
         return Path(env_val).expanduser().resolve()
-    drive_root = Path("/content/drive/MyDrive")
-    if drive_root.is_dir():
-        return (drive_root / "Channel").resolve()
-    return (REPO_ROOT / "Channel").resolve()
+    if COLAB_DRIVE_ROOT.is_dir():
+        return (COLAB_DRIVE_ROOT / "Channel").resolve()
+    local_default = (Path.home() / DEFAULT_LOCAL_CHANNEL_DIRNAME).resolve()
+    if _is_within_dir(local_default, REPO_ROOT):
+        raise ChannelManagerError(
+            f"Default CHANNEL_ROOT {local_default} resolves inside git repo {REPO_ROOT}; "
+            "set CHANNEL_ROOT or --channel-root explicitly to a directory outside the repository."
+        )
+    return local_default
 
 
 def sanitize_slug(raw: str) -> str:
@@ -412,7 +455,6 @@ def suggest_voices_for_tone(
     tones_cat = load_catalog("tones", data_dir=data_dir)
     tone_obj = next((t for t in tones_cat.get("tones", []) if t["id"] == tone_id), None)
     criteria = (tone_obj or {}).get("kriteria_voice") or {}
-    target_wps = criteria.get("target_wps_range") or [2.1, 2.8]
     pref_pitch = criteria.get("preferred_pitch_band_hz") or [90, 220]
     pref_tags = {t.lower() for t in (criteria.get("preferred_human_tags") or [])}
     avoid_tags = {t.lower() for t in (criteria.get("avoid_human_tags") or [])}
@@ -439,8 +481,7 @@ def suggest_voices_for_tone(
             if v.get("status") == "audited" and v.get("eligibility") == "primary_candidate"
         ]
 
-    # Deterministic scoring (prefers unused voices & closest WPS/pitch/human_tags, while NEVER hiding used ones)
-    mid_wps = (float(target_wps[0]) + float(target_wps[1])) / 2.0
+    # Deterministic scoring (prefers unused voices & closest pitch/human_tags; never scores on WPS, never hides used)
     mid_pitch = (float(pref_pitch[0]) + float(pref_pitch[1])) / 2.0
 
     scored: list[tuple[float, dict[str, Any]]] = []
@@ -451,8 +492,6 @@ def suggest_voices_for_tone(
         human = v.get("human") or {}
         htags = {t.lower() for t in (human.get("character_tags") or [])}
 
-        wps = measured.get("spoken_wps")
-        wps_pen = abs(float(wps) - mid_wps) * 2.0 if isinstance(wps, (int, float)) else 1.5
         p_range = measured.get("pitch_hz_p10_p90")
         if isinstance(p_range, list) and len(p_range) == 2:
             v_pitch_mid = (float(p_range[0]) + float(p_range[1])) / 2.0
@@ -468,7 +507,7 @@ def suggest_voices_for_tone(
         # Slightly prefer unused voices in ordering, but NEVER hide used ones
         used_pen = 0.75 if used_channels else 0.0
 
-        score = wps_pen + pitch_pen + tag_bonus + used_pen
+        score = pitch_pen + tag_bonus + used_pen
         scored.append((score, {
             "id": v.get("id") or f"{eng}:{vid}",
             "engine": eng,
@@ -501,51 +540,214 @@ def suggest_voices_for_tone(
 # Subcommand 4: create
 # ============================================================================
 
+def _seeded_rank_key(account_id: str, item: str) -> str:
+    return hashlib.sha256(f"{account_id}:{item}".encode("utf-8")).hexdigest()
+
+
+def _select_seeded_code_subset(
+    account_id: str,
+    preset_codes: list[str],
+    all_codes: tuple[str, ...],
+    pinned_codes: tuple[str, ...],
+    min_size: int,
+    max_size: int,
+    size_byte: int,
+) -> list[str]:
+    """Deterministically derive a per-channel K/T subset while preserving preset baseline codes."""
+    target_size = min_size + (size_byte % (max_size - min_size + 1))
+    # Keep pinned baseline codes that belong to this preset so core editorial grammar stays intact
+    pinned = [c for c in pinned_codes if c in preset_codes]
+    if not pinned:
+        pinned = list(preset_codes[:2])
+    chosen: list[str] = list(dict.fromkeys(pinned))
+
+    # Rank remaining preset codes and complementary global codes deterministically by account_id
+    preset_rest = sorted(
+        [c for c in preset_codes if c not in chosen],
+        key=lambda c: _seeded_rank_key(account_id, c),
+    )
+    comp_pool = sorted(
+        [c for c in all_codes if c not in chosen and c not in preset_codes],
+        key=lambda c: _seeded_rank_key(account_id, c),
+    )
+
+    # Blend preset codes with 2-3 complementary codes for genuine per-channel variation
+    comp_take = min(len(comp_pool), 2 + (size_byte % 2))
+    preset_take = max(0, target_size - len(chosen) - comp_take)
+    chosen.extend(preset_rest[:preset_take])
+    chosen.extend(comp_pool[:comp_take])
+
+    # Top up if still below target_size
+    if len(chosen) < target_size:
+        for c in preset_rest[preset_take:] + comp_pool[comp_take:]:
+            if c not in chosen:
+                chosen.append(c)
+            if len(chosen) >= target_size:
+                break
+
+    return sorted(set(chosen))
+
+
 def _derive_visual_and_persona(
     niche_id: str,
     tone_id: str,
     structures: list[str],
+    account_id: str,
     data_dir: Path = DATA_DIR,
 ) -> dict[str, Any]:
     niches_cat = load_catalog("niches", data_dir=data_dir)
     tones_cat = load_catalog("tones", data_dir=data_dir)
     structs_cat = load_catalog("structures", data_dir=data_dir)
 
-    niche_obj = next((n for n in niches_cat.get("niches", []) if n["id"] == niche_id), None)
-    tone_obj = next((t for t in tones_cat.get("tones", []) if t["id"] == tone_id), None)
+    niches_list = niches_cat.get("niches", [])
+    tones_list = tones_cat.get("tones", [])
+    structs_list = structs_cat.get("structures", [])
 
-    preset_ids = (niche_obj or {}).get("preset_visual_rekomendasi") or ["vox-editorial-grid"]
-    primary_preset = preset_ids[0]
-    derived = PRESET_DERIVATIONS.get(primary_preset, PRESET_DERIVATIONS["vox-editorial-grid"])
+    niche_obj = next((n for n in niches_list if n.get("id") == niche_id), None)
+    if niche_obj is None:
+        valid_niches = sorted(str(n.get("id")) for n in niches_list if n.get("id"))
+        raise ChannelManagerError(
+            f"Unknown niche {niche_id!r} (not in data/niches.json). Valid niches: {valid_niches}"
+        )
 
-    # Merge secondary preset palette if niche recommends 2 presets
-    palette = dict(derived["palette"])
-    if len(preset_ids) > 1 and preset_ids[1] in PRESET_DERIVATIONS:
-        for pk, pv in PRESET_DERIVATIONS[preset_ids[1]]["palette"].items():
-            palette.setdefault(pk, pv)
+    tone_obj = next((t for t in tones_list if t.get("id") == tone_id), None)
+    if tone_obj is None:
+        valid_tones = sorted(str(t.get("id")) for t in tones_list if t.get("id"))
+        raise ChannelManagerError(
+            f"Unknown tone {tone_id!r} (not in data/tones.json). Valid tones: {valid_tones}"
+        )
 
-    valid_struct_ids = {s["id"] for s in structs_cat.get("structures", [])}
-    chosen_structs = [s.strip() for s in structures if s.strip()]
+    valid_struct_ids = {str(s["id"]) for s in structs_list if s.get("id")}
+    chosen_structs = [s.strip() for s in structures if s and s.strip()]
     if not chosen_structs:
-        chosen_structs = list((niche_obj or {}).get("struktur_naratif_rekomendasi") or ["mechanism-dissection"])
-    # Allow custom structure IDs if explicitly provided, while keeping known ones intact
-    _ = valid_struct_ids
+        rec_structs = [str(s).strip() for s in (niche_obj.get("struktur_naratif_rekomendasi") or []) if str(s).strip()]
+        if not rec_structs:
+            raise ChannelManagerError(
+                f"Niche {niche_id!r} has no recommended structures in data/niches.json; pass --structures explicitly."
+            )
+        chosen_structs = rec_structs
 
-    voice_persona = (
-        (tone_obj or {}).get("voice_persona_template")
-        or "Calm documentary reporter, plain spoken English, primary-source driven, zero hype."
+    unknown_structs = [s for s in chosen_structs if s not in valid_struct_ids]
+    if unknown_structs:
+        raise ChannelManagerError(
+            f"Unknown structure(s) {unknown_structs} (not in data/structures.json). "
+            f"Valid structures: {sorted(valid_struct_ids)}"
+        )
+
+    preset_ids = [str(p).strip() for p in (niche_obj.get("preset_visual_rekomendasi") or []) if str(p).strip()]
+    if not preset_ids or preset_ids[0] not in PRESET_DERIVATIONS:
+        raise ChannelManagerError(
+            f"Niche {niche_id!r} references unsupported visual preset(s): {preset_ids}"
+        )
+
+    voice_persona = str(tone_obj.get("voice_persona_template") or "").strip()
+    if not voice_persona:
+        raise ChannelManagerError(f"Tone {tone_id!r} is missing voice_persona_template in data/tones.json.")
+
+    primary_preset = preset_ids[0]
+    derived = PRESET_DERIVATIONS[primary_preset]
+    digest = hashlib.sha256(account_id.encode("utf-8")).digest()
+
+    # Build ordered palette catalog: niche recommended presets first, then complementary presets
+    all_palettes: dict[str, dict[str, Any]] = {}
+    niche_palettes: dict[str, dict[str, Any]] = {}
+    for pid in preset_ids:
+        if pid in PRESET_DERIVATIONS:
+            for pk, pv in PRESET_DERIVATIONS[pid]["palette"].items():
+                niche_palettes.setdefault(pk, pv)
+                all_palettes.setdefault(pk, pv)
+    for pdata in PRESET_DERIVATIONS.values():
+        for pk, pv in pdata["palette"].items():
+            all_palettes.setdefault(pk, pv)
+
+    palette_pool = list(all_palettes.keys())
+    primary_palette = palette_pool[digest[0] % len(palette_pool)]
+
+    # Place primary_palette first, followed by niche preset palettes (preserving editorial usability)
+    ordered_palette: dict[str, dict[str, Any]] = {primary_palette: all_palettes[primary_palette]}
+    for pk, pv in niche_palettes.items():
+        ordered_palette.setdefault(pk, pv)
+
+    # Seeded primary_font_set from canonical sets, placed first before preset font sets
+    primary_font_set = CANONICAL_FONT_SETS[digest[1] % len(CANONICAL_FONT_SETS)]
+    ordered_font_sets: list[str] = [primary_font_set]
+    for fset in derived["font_sets"]:
+        if fset not in ordered_font_sets:
+            ordered_font_sets.append(fset)
+
+    # Seeded per-channel K/T subsets (retaining core baseline moves where present in preset)
+    k_subset = _select_seeded_code_subset(
+        account_id=account_id,
+        preset_codes=list(derived["allowed_k_codes"]),
+        all_codes=ALL_K_CODES,
+        pinned_codes=("K01", "K02", "K05", "K10"),
+        min_size=10,
+        max_size=13,
+        size_byte=digest[2],
+    )
+    t_subset = _select_seeded_code_subset(
+        account_id=account_id,
+        preset_codes=list(derived["allowed_t_codes"]),
+        all_codes=ALL_T_CODES,
+        pinned_codes=("T01", "T05", "T11"),
+        min_size=8,
+        max_size=11,
+        size_byte=digest[3],
     )
 
     return {
         "style_preset": primary_preset,
         "voice_persona": voice_persona,
         "allowed_structures": chosen_structs,
-        "palette": palette,
-        "font_sets": list(derived["font_sets"]),
-        "allowed_k_codes": list(derived["allowed_k_codes"]),
-        "allowed_t_codes": list(derived["allowed_t_codes"]),
+        "primary_palette": primary_palette,
+        "palette": ordered_palette,
+        "primary_font_set": primary_font_set,
+        "font_sets": ordered_font_sets,
+        "allowed_k_codes": k_subset,
+        "allowed_t_codes": t_subset,
         "banned_patterns": list(DEFAULT_BANNED_PATTERNS),
     }
+
+
+def _check_voice_in_library(
+    engine_norm: str,
+    voice_id_clean: str,
+    voices_json_path: Path,
+) -> tuple[float | None, list[str]]:
+    """Read-only lookup in voices/voices.json: return (measured_wps, warnings). NEVER mutates voices.json."""
+    warnings: list[str] = []
+    if not voices_json_path.is_file():
+        warnings.append(
+            f"Voice library not found at {voices_json_path}; could not verify voice {engine_norm}:{voice_id_clean}."
+        )
+        return None, warnings
+
+    vdata = json.loads(voices_json_path.read_text(encoding="utf-8"))
+    matched = next(
+        (
+            v for v in vdata.get("voices", [])
+            if str(v.get("engine", "")).strip().lower() == engine_norm
+            and str(v.get("voice_id", "")).strip() == voice_id_clean
+        ),
+        None,
+    )
+    if matched is None:
+        warnings.append(
+            f"Voice {engine_norm}:{voice_id_clean} not found in {voices_json_path.name}; "
+            "verify engine and voice_id before Stage 3 TTS."
+        )
+        return None, warnings
+
+    status = str(matched.get("status") or "").strip().lower()
+    if status not in ("approved", "audited"):
+        warnings.append(
+            f"Voice {engine_norm}:{voice_id_clean} has status={status!r} in {voices_json_path.name} "
+            "(expected 'approved' or 'audited')."
+        )
+
+    mwps = (matched.get("measured") or {}).get("spoken_wps")
+    measured_wps = round(float(mwps), 2) if isinstance(mwps, (int, float)) and not isinstance(mwps, bool) else None
+    return measured_wps, warnings
 
 
 def create_channel(
@@ -575,13 +777,23 @@ def create_channel(
     engine_norm = str(voice_engine or "").strip().lower()
     if engine_norm in BANNED_TTS_ENGINES:
         raise ChannelManagerError(f"TTS engine {engine_norm!r} is strictly forbidden (CC-BY-NC non-commercial weights).")
-    if not engine_norm or not str(voice_id or "").strip():
+    voice_id_clean = str(voice_id or "").strip()
+    if not engine_norm or not voice_id_clean:
         raise ChannelManagerError("voice_profile requires non-empty engine and voice_id.")
 
-    init_channel_root(channel_root)
     clean_slug = sanitize_slug(slug or name)
     clean_account = sanitize_slug(account_id or clean_slug)
 
+    # Validate catalogs strictly BEFORE creating any directory on disk
+    derived = _derive_visual_and_persona(
+        niche,
+        tone,
+        structures or [],
+        account_id=clean_account,
+        data_dir=data_dir,
+    )
+
+    init_channel_root(channel_root)
     plat_dir = PLATFORM_DIRS[platform]
     home_rel = f"{plat_dir}/{clean_slug}"
     home_dir = channel_root / plat_dir / clean_slug
@@ -594,7 +806,7 @@ def create_channel(
 
     # Check collisions across existing channels (account_id & voice_profile)
     scanned = scan_channels(channel_root)
-    new_vp_sig = voice_profile_signature({"engine": engine_norm, "voice_id": voice_id.strip(), "blend": blend})
+    new_vp_sig = voice_profile_signature({"engine": engine_norm, "voice_id": voice_id_clean, "blend": blend})
     for ch in scanned["channels"]:
         if ch["account_id"] == clean_account:
             raise ChannelManagerError(
@@ -610,17 +822,11 @@ def create_channel(
                 f"Duplicate voice_profile {new_vp_sig}: already used by account {ch['account_id']!r} ({ch['name']})"
             )
 
-    # Auto-lookup expected_wps from voices/voices.json if not explicitly supplied (read-only!)
-    if expected_wps is None and voices_json_path.is_file():
-        vdata = json.loads(voices_json_path.read_text(encoding="utf-8"))
-        for v in vdata.get("voices", []):
-            if str(v.get("engine", "")).lower() == engine_norm and str(v.get("voice_id", "")) == voice_id.strip():
-                mwps = (v.get("measured") or {}).get("spoken_wps")
-                if isinstance(mwps, (int, float)):
-                    expected_wps = round(float(mwps), 2)
-                break
+    # Read-only voice check against voices/voices.json (auto-lookup expected_wps + emit warnings)
+    lib_wps, warnings = _check_voice_in_library(engine_norm, voice_id_clean, voices_json_path)
+    if expected_wps is None and lib_wps is not None:
+        expected_wps = lib_wps
 
-    derived = _derive_visual_and_persona(niche, tone, structures or [], data_dir=data_dir)
     bible = {
         "account_id": clean_account,
         "channel_id": clean_slug,
@@ -635,13 +841,15 @@ def create_channel(
         "voice_persona": derived["voice_persona"],
         "voice_profile": {
             "engine": engine_norm,
-            "voice_id": voice_id.strip(),
+            "voice_id": voice_id_clean,
             "expected_wps": expected_wps,
             "blend": blend,
             "pronunciation_overrides": dict(pronunciation_overrides or {}),
         },
         "allowed_structures": derived["allowed_structures"],
+        "primary_palette": derived["primary_palette"],
         "palette": derived["palette"],
+        "primary_font_set": derived["primary_font_set"],
         "font_sets": derived["font_sets"],
         "allowed_k_codes": derived["allowed_k_codes"],
         "allowed_t_codes": derived["allowed_t_codes"],
@@ -672,6 +880,7 @@ def create_channel(
         "bible_path": str(home_dir / "channel_bible.json"),
         "ledger_path": str(home_dir / "video_ledger.json"),
         "registry_path": reg_info["registry_path"],
+        "warnings": warnings,
         "bible": bible,
     }
 
@@ -779,6 +988,27 @@ def link_channel(
 # Subcommand 6: validate
 # ============================================================================
 
+def _extract_primary_visual_identity(bible: dict[str, Any]) -> tuple[str, str] | None:
+    """Extract normalized (primary_palette, primary_font_set) from a channel_bible dict."""
+    pal = str(bible.get("primary_palette") or "").strip().lower()
+    if not pal:
+        raw_pal = bible.get("palette")
+        if isinstance(raw_pal, dict) and raw_pal:
+            pal = str(next(iter(raw_pal.keys()))).strip().lower()
+        elif isinstance(raw_pal, list) and raw_pal:
+            pal = str(raw_pal[0]).strip().lower()
+
+    fset = str(bible.get("primary_font_set") or "").strip().lower()
+    if not fset:
+        raw_fs = bible.get("font_sets")
+        if isinstance(raw_fs, list) and raw_fs:
+            fset = str(raw_fs[0]).strip().lower()
+
+    if pal and fset:
+        return (pal, fset)
+    return None
+
+
 def validate_channel_root(channel_root: Path) -> dict[str, Any]:
     """
     Validate all channels & links under channel_root:
@@ -787,6 +1017,7 @@ def validate_channel_root(channel_root: Path) -> dict[str, Any]:
       - slug collisions (same folder has both bible & link, or home path mismatch)
       - duplicate voice_profile across distinct accounts (and banned engines)
       - duplicate account_id across multiple channel_bible.json files
+      - warning when distinct accounts share identical primary (palette, font_set)
     """
     errors: list[dict[str, str]] = []
     warnings: list[dict[str, str]] = []
@@ -796,6 +1027,7 @@ def validate_channel_root(channel_root: Path) -> dict[str, Any]:
 
     account_seen: dict[str, str] = {}
     voice_seen: dict[tuple[str, str, str], str] = {}
+    visual_seen: dict[tuple[str, str], str] = {}
     slug_seen: dict[tuple[str, str], str] = {}
     checked_accounts = 0
     checked_links = 0
@@ -907,6 +1139,20 @@ def validate_channel_root(channel_root: Path) -> dict[str, Any]:
                         })
                     else:
                         voice_seen[sig] = f"{acc_id or rel} ({rel})"
+
+                vis_key = _extract_primary_visual_identity(data)
+                if vis_key is not None:
+                    if vis_key in visual_seen:
+                        warnings.append({
+                            "code": "DUPLICATE_VISUAL_IDENTITY",
+                            "path": rel,
+                            "message": (
+                                f"Duplicate primary visual identity (palette={vis_key[0]!r}, font_set={vis_key[1]!r}) "
+                                f"shared with {visual_seen[vis_key]}"
+                            ),
+                        })
+                    else:
+                        visual_seen[vis_key] = f"{acc_id or rel} ({rel})"
 
                 ledger_path = entry / "video_ledger.json"
                 if not ledger_path.is_file():
@@ -1236,6 +1482,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_cr.add_argument("--expected-wps", type=float, default=None)
     p_cr.add_argument("--structures", default="", help="Comma-separated narrative structure IDs")
     p_cr.add_argument("--lookback-n", type=int, default=3)
+    p_cr.add_argument("--voices-json", default=str(DEFAULT_VOICES_JSON), help="Path to voices/voices.json")
 
     p_lk = sub.add_parser("link", help="Attach a companion format folder (channel_link.json + short_overrides.json)")
     p_lk.add_argument("--parent-account", required=True, help="Existing parent account_id")
@@ -1322,7 +1569,10 @@ def main(argv: list[str] | None = None) -> int:
                 blend=ans.get("blend"),
                 pronunciation_overrides=ans.get("pronunciation_overrides"),
                 lookback_n=args.lookback_n,
+                voices_json_path=Path(args.voices_json),
             )
+            for warn_msg in out.get("warnings") or []:
+                print(f"WARNING: {warn_msg}", file=sys.stderr)
         elif args.cmd == "link":
             out = link_channel(
                 root,

@@ -4,11 +4,14 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "skills" / "editorial-motion" / "scripts"
@@ -419,6 +422,281 @@ class TestChannelManager(unittest.TestCase):
             self.assertTrue(val_out["ok"])
             self.assertEqual(val_out["checked_accounts"], 1)
             self.assertEqual(val_out["checked_links"], 1)
+
+    def test_suggest_voices_ignores_target_wps_range(self) -> None:
+        # Verify tones.json has no target_wps_range in any tone criteria
+        tones_cat = cm.load_catalog("tones")
+        for tone in tones_cat.get("tones", []):
+            criteria = tone.get("kriteria_voice") or {}
+            self.assertNotIn("target_wps_range", criteria, f"target_wps_range still present in tone {tone['id']}")
+
+        # Two voices with identical pitch & tags, vastly different WPS: scoring must NOT prefer 2.5 over 3.9
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            root = td_path / "Channel"
+            cm.init_channel_root(root)
+            tmp_vj = td_path / "voices.json"
+            tmp_vj.write_text(
+                json.dumps({
+                    "schema_version": 1,
+                    "voices": [
+                        {
+                            "id": "kokoro:aa_fast",
+                            "engine": "kokoro",
+                            "voice_id": "aa_fast",
+                            "status": "approved",
+                            "eligibility": "primary_candidate",
+                            "measured": {"spoken_wps": 3.95, "pitch_hz_p10_p90": [100, 175]},
+                            "human": {"character_tags": ["calm", "authoritative"]},
+                            "used_by_channels": [],
+                            "preview": "/tmp/aa_fast.mp3",
+                        },
+                        {
+                            "id": "kokoro:zz_mid",
+                            "engine": "kokoro",
+                            "voice_id": "zz_mid",
+                            "status": "approved",
+                            "eligibility": "primary_candidate",
+                            "measured": {"spoken_wps": 2.50, "pitch_hz_p10_p90": [100, 175]},
+                            "human": {"character_tags": ["calm", "authoritative"]},
+                            "used_by_channels": [],
+                            "preview": "/tmp/zz_mid.mp3",
+                        },
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            res = cm.suggest_voices_for_tone("calm-authoritative", root, voices_json_path=tmp_vj, limit=2)
+            # Identical pitch + identical tags + both unused -> tie broken alphabetically: aa_fast MUST come first
+            self.assertEqual([c["voice_id"] for c in res["candidates"]], ["aa_fast", "zz_mid"])
+
+    def test_create_rejects_unknown_niche_tone_structure_without_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "Channel"
+
+            with self.assertRaises(cm.ChannelManagerError) as ctx_n:
+                cm.create_channel(
+                    root,
+                    platform="youtube-long",
+                    name="Bad Niche Channel",
+                    niche="nonexistent-niche",
+                    sub_niche="whatever",
+                    tone="calm-authoritative",
+                    voice_id="am_michael",
+                    structures=["mechanism-dissection"],
+                )
+            self.assertIn("Unknown niche", str(ctx_n.exception))
+            self.assertFalse((root / "Youtube-Long" / "bad-niche-channel").exists())
+
+            with self.assertRaises(cm.ChannelManagerError) as ctx_t:
+                cm.create_channel(
+                    root,
+                    platform="youtube-long",
+                    name="Bad Tone Channel",
+                    niche="science-space",
+                    sub_niche="space-missions",
+                    tone="nonexistent-tone",
+                    voice_id="am_michael",
+                    structures=["mechanism-dissection"],
+                )
+            self.assertIn("Unknown tone", str(ctx_t.exception))
+            self.assertFalse((root / "Youtube-Long" / "bad-tone-channel").exists())
+
+            with self.assertRaises(cm.ChannelManagerError) as ctx_s:
+                cm.create_channel(
+                    root,
+                    platform="youtube-long",
+                    name="Bad Structure Channel",
+                    niche="science-space",
+                    sub_niche="space-missions",
+                    tone="calm-authoritative",
+                    voice_id="am_michael",
+                    structures=["mechanism-dissection", "totally-fake-structure"],
+                )
+            self.assertIn("Unknown structure", str(ctx_s.exception))
+            self.assertFalse((root / "Youtube-Long" / "bad-structure-channel").exists())
+
+    def test_create_warns_on_missing_or_unverified_voice_status(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            root = td_path / "Channel"
+            before_bytes = cm.DEFAULT_VOICES_JSON.read_bytes()
+
+            # 1. Audited voice in repo voices.json -> zero warnings
+            r_ok = cm.create_channel(
+                root,
+                platform="youtube-long",
+                name="Audited Voice Ch",
+                niche="science-space",
+                sub_niche="space-missions",
+                tone="calm-authoritative",
+                voice_id="am_michael",
+                structures=["mechanism-dissection"],
+            )
+            self.assertEqual(r_ok["warnings"], [])
+
+            # 2. Missing voice_id -> explicit warning (still creates channel, never crashes)
+            r_miss = cm.create_channel(
+                root,
+                platform="youtube-short",
+                name="Missing Voice Ch",
+                niche="science-space",
+                sub_niche="space-missions",
+                tone="calm-authoritative",
+                voice_id="ghost_voice_999",
+                structures=["mechanism-dissection"],
+            )
+            self.assertEqual(len(r_miss["warnings"]), 1)
+            self.assertIn("not found", r_miss["warnings"][0])
+
+            # 3. Unaudited voice in repo voices.json (am_echo) -> explicit warning
+            r_unaud = cm.create_channel(
+                root,
+                platform="tiktok",
+                name="Unaudited Voice Ch",
+                niche="history-events",
+                sub_niche="archival-documents",
+                tone="calm-authoritative",
+                voice_id="am_echo",
+                structures=["mystery-reconstruction"],
+            )
+            self.assertEqual(len(r_unaud["warnings"]), 1)
+            self.assertIn("unaudited", r_unaud["warnings"][0])
+
+            # 4. Rejected voice via CLI -> exit 0 + WARNING printed to stderr
+            tmp_vj = td_path / "voices_rej.json"
+            vdata = json.loads(before_bytes.decode("utf-8"))
+            vdata["voices"].append({
+                "id": "kokoro:rejected_voice",
+                "engine": "kokoro",
+                "voice_id": "rejected_voice",
+                "status": "rejected",
+                "eligibility": "excluded_low_grade",
+                "measured": {},
+                "human": {},
+            })
+            tmp_vj.write_text(json.dumps(vdata), encoding="utf-8")
+
+            p_cli = self._run_cli(
+                "--channel-root", str(root), "create",
+                "--platform", "instagram",
+                "--name", "Rejected Voice CLI",
+                "--niche", "history-events",
+                "--sub-niche", "archival-documents",
+                "--tone", "calm-authoritative",
+                "--voice-id", "rejected_voice",
+                "--structures", "mystery-reconstruction",
+                "--voices-json", str(tmp_vj),
+            )
+            self.assertEqual(p_cli.returncode, 0, p_cli.stderr)
+            self.assertIn("WARNING:", p_cli.stderr)
+            self.assertIn("rejected", p_cli.stderr)
+            out_json = json.loads(p_cli.stdout)
+            self.assertEqual(len(out_json["warnings"]), 1)
+
+            # Repo voices.json must remain strictly untouched
+            self.assertEqual(cm.DEFAULT_VOICES_JSON.read_bytes(), before_bytes)
+
+    def test_visual_variation_seeded_by_account_id_and_validate_duplicate_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "Channel"
+            names_and_voices = [
+                ("Atlas One", "am_michael"),
+                ("Beacon Two", "af_heart"),
+                ("Cipher Three", "af_bella"),
+                ("Delta Four", "am_fenrir"),
+                ("Epoch Five", "af_sarah"),
+                ("Fulcrum Six", "bm_george"),
+            ]
+            identities: set[tuple[str, str]] = set()
+            k_subsets: set[tuple[str, ...]] = set()
+            t_subsets: set[tuple[str, ...]] = set()
+
+            for ch_name, vid in names_and_voices:
+                res = cm.create_channel(
+                    root,
+                    platform="youtube-long",
+                    name=ch_name,
+                    niche="science-space",
+                    sub_niche="space-missions",
+                    tone="calm-authoritative",
+                    voice_id=vid,
+                    structures=["mechanism-dissection"],
+                )
+                b = res["bible"]
+                self.assertEqual(b["primary_palette"], next(iter(b["palette"].keys())))
+                self.assertEqual(b["primary_font_set"], b["font_sets"][0])
+                identities.add((b["primary_palette"], b["primary_font_set"]))
+                k_subsets.add(tuple(b["allowed_k_codes"]))
+                t_subsets.add(tuple(b["allowed_t_codes"]))
+
+            # Across 6 distinct accounts in the same niche, must have genuine variation
+            self.assertGreaterEqual(len(identities), 3, f"Expected varied (palette, font_set), got {identities}")
+            self.assertGreaterEqual(len(k_subsets), 4, "Expected varied per-channel K-code subsets")
+            self.assertGreaterEqual(len(t_subsets), 4, "Expected varied per-channel T-code subsets")
+
+            # Deterministic check: same account_id produces identical derivation
+            d1 = cm._derive_visual_and_persona("science-space", "calm-authoritative", ["mechanism-dissection"], account_id="atlas-one")
+            d2 = cm._derive_visual_and_persona("science-space", "calm-authoritative", ["mechanism-dissection"], account_id="atlas-one")
+            self.assertEqual(d1, d2)
+
+            # Force two accounts to share identical (primary_palette, primary_font_set) -> validate emits warning
+            b2_path = root / "Youtube-Long" / "beacon-two" / "channel_bible.json"
+            b1 = json.loads((root / "Youtube-Long" / "atlas-one" / "channel_bible.json").read_text(encoding="utf-8"))
+            b2 = json.loads(b2_path.read_text(encoding="utf-8"))
+            b2["primary_palette"] = b1["primary_palette"]
+            b2["primary_font_set"] = b1["primary_font_set"]
+            b2_path.write_text(json.dumps(b2, indent=2), encoding="utf-8")
+
+            val = cm.validate_channel_root(root)
+            self.assertTrue(val["ok"], f"Duplicate visual identity should be a warning, not error: {val['errors']}")
+            warn_codes = {w["code"] for w in val["warnings"]}
+            self.assertIn("DUPLICATE_VISUAL_IDENTITY", warn_codes)
+
+    def test_resolve_channel_root_outside_colab_is_outside_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fake_drive = Path(td) / "no_such_drive"
+            custom_env = Path(td) / "explicit_env_channels"
+            with mock.patch.object(cm, "COLAB_DRIVE_ROOT", fake_drive):
+                with mock.patch.dict(os.environ, {}, clear=False):
+                    os.environ.pop("CHANNEL_ROOT", None)
+                    default_root = cm.resolve_channel_root(None)
+                    self.assertFalse(
+                        cm._is_within_dir(default_root, cm.REPO_ROOT),
+                        f"Default root {default_root} must NEVER be inside REPO_ROOT {cm.REPO_ROOT}",
+                    )
+                    self.assertEqual(default_root, (Path.home() / cm.DEFAULT_LOCAL_CHANNEL_DIRNAME).resolve())
+
+                with mock.patch.dict(os.environ, {"CHANNEL_ROOT": str(custom_env)}, clear=False):
+                    self.assertEqual(cm.resolve_channel_root(None), custom_env.resolve())
+
+    def test_default_banned_patterns_predominantly_english_from_humanizer(self) -> None:
+        patterns = cm.DEFAULT_BANNED_PATTERNS
+        self.assertGreaterEqual(len(patterns), 15)
+        compiled = [re.compile(p, re.I) for p in patterns]
+
+        # Must match core English humanizer anti-slop tells
+        must_match = [
+            "It was not just a mission, but a triumph.",
+            "It's not luck, it's math.",
+            "That decision changed history forever.",
+            "The tower stands as a testament to ambition.",
+            "Let's delve into the records.",
+            "The rest is history.",
+            "Little did they know what awaited.",
+            "In a world where silence ruled.",
+        ]
+        for sample in must_match:
+            self.assertTrue(
+                any(rx.search(sample) for rx in compiled),
+                f"Expected DEFAULT_BANNED_PATTERNS to catch English slop: {sample!r}",
+            )
+
+        # Predominantly English: >=80% English patterns
+        id_markers = ("bukan", "mengubah", "pengingat", "gemerlap", "tahukah", "siapa")
+        id_count = sum(1 for p in patterns if any(tok in p.lower() for tok in id_markers))
+        en_ratio = (len(patterns) - id_count) / len(patterns)
+        self.assertGreaterEqual(en_ratio, 0.80, f"Expected >=80% English patterns, got {en_ratio:.2%}")
 
 
 if __name__ == "__main__":
