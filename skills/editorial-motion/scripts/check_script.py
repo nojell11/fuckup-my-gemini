@@ -582,11 +582,24 @@ def check_voice_profiles_unique(bibles):
     return warnings
 
 
-def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
+def _parse_expected_wps(val):
+    """Return positive float expected_wps or None if missing/invalid/non-positive."""
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        fval = float(val)
+    except (TypeError, ValueError):
+        return None
+    return fval if fval > 0 else None
+
+
+def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en', expected_wps=None):
     """Validate pacing from measured TTS audio durations in timing.json (audio-first P1-H).
 
     Measures words/sec from `narration_spoken` (`spoken_word_count` if present) rather than
     abbreviated display `narration`, and surfaces any `alignment_warnings` from timing.json.
+    When `expected_wps` is provided and positive, allows `[expected_wps * 0.90, expected_wps * 1.10]`
+    (+/-10% tolerance) instead of the global language band (`2.1-2.8` en / `1.8-2.6` id).
     Returns (warnings, per_scene_lines). Never allows time-stretching (atempo); recommends
     trimming the script or adjusting scene duration to match natural voice audio.
     """
@@ -614,7 +627,16 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
                 prefix = f'Scene {aw_sid}: ' if aw_sid is not None else ''
                 warnings.append(f'Alignment warning: {prefix}unmatched script word/anchor {aw_tok!r}')
 
-    min_wps, max_wps = (1.8, 2.6) if lang == 'id' else (2.1, 2.8)
+    ewps = _parse_expected_wps(expected_wps)
+    if ewps is not None:
+        min_wps = round(ewps * 0.90, 2)
+        max_wps = round(ewps * 1.10, 2)
+        range_label = f'{min_wps:.2f}-{max_wps:.2f} (expected_wps={ewps:.2f} +/-10%)'
+        pacing_tag = f' [expected_wps={ewps:.2f}]'
+    else:
+        min_wps, max_wps = (1.8, 2.6) if lang == 'id' else (2.1, 2.8)
+        range_label = f'{min_wps}-{max_wps}'
+        pacing_tag = ''
     bounds = timing_data.get('pacing_bounds_s') or {}
     min_dur = float(bounds.get('min', 2.5))
     max_dur = float(bounds.get('max', 6.5))
@@ -682,7 +704,7 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
         if not rate_ok:
             warnings.append(
                 f'Scene {sid}: measured audio rate {wps:.2f} w/s ({spoken_wc} spoken w / {clip_dur:.2f}s clip) '
-                f'outside {min_wps}-{max_wps} (trim/rewrite script, do not speed up audio)'
+                f'outside {range_label} (trim/rewrite script, do not speed up audio)'
             )
         if nat_dur > max_dur:
             warnings.append(
@@ -701,7 +723,7 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en'):
             )
         lines.append(
             f'  Scene {sid}: {spoken_wc:2d} spoken w / {clip_dur:.2f}s clip (+{breath:.2f}s breath = {nat_dur:.2f}s) '
-            f'({wps:.2f} w/s) [{status}] [timing.json]'
+            f'({wps:.2f} w/s) [{status}] [timing.json]{pacing_tag}'
         )
 
     return warnings, lines
@@ -863,6 +885,47 @@ def main():
         else:
             warnings.append(f'Timing file not found: {args.timing}')
 
+    # v11.0+ / Fase 4 Channel Gate Resolution (--channel-root + --account) & Bible Loading
+    bible = None
+    registry_bible_paths = []
+    if args.account or args.channel_root:
+        try:
+            script_dir = os.path.dirname(os.path.abspath(__file__))
+            if script_dir not in sys.path:
+                sys.path.insert(0, script_dir)
+            import channel_manager as cm
+            croot = cm.resolve_channel_root(args.channel_root)
+            scanned_root = cm.scan_channels(croot)
+            for serr in scanned_root.get('errors', []):
+                warnings.append(f'Channel registry scan error: {serr}')
+            registry_bible_paths = [c['bible_path'] for c in scanned_root.get('channels', [])]
+            if args.account:
+                acc_info = cm.resolve_account(croot, args.account)
+                if not args.channel_bible:
+                    args.channel_bible = acc_info['bible_path']
+                if not args.video_ledger:
+                    args.video_ledger = acc_info['ledger_path']
+        except Exception as exc:
+            warnings.append(f'Failed to resolve channel account/root: {exc}')
+
+    if args.channel_bible:
+        if os.path.exists(args.channel_bible):
+            try:
+                with open(args.channel_bible, encoding='utf-8') as bfh:
+                    bible = json.load(bfh)
+            except (OSError, json.JSONDecodeError) as exc:
+                warnings.append(f'Failed to read channel bible {args.channel_bible}: {exc}')
+        else:
+            warnings.append(f'Channel bible file not found: {args.channel_bible}')
+
+    expected_wps = None
+    if isinstance(bible, dict):
+        vp = bible.get('voice_profile')
+        if isinstance(vp, dict):
+            expected_wps = _parse_expected_wps(vp.get('expected_wps'))
+    if expected_wps is None and isinstance(timing_data, dict):
+        expected_wps = _parse_expected_wps(timing_data.get('expected_wps'))
+
     ledger_low = ''
     if args.ledger_path and os.path.exists(args.ledger_path):
         with open(args.ledger_path, encoding='utf-8') as lfh:
@@ -872,7 +935,7 @@ def main():
     print(f'=== check_script.py v11.0: {os.path.basename(args.html_path)} ({len(scenes)} scenes, lang={args.lang}) ===')
 
     if timing_data is not None:
-        t_warns, t_lines = check_timing_pacing(scenes, timing_data, lang=args.lang)
+        t_warns, t_lines = check_timing_pacing(scenes, timing_data, lang=args.lang, expected_wps=expected_wps)
         warnings.extend(t_warns)
         for line in t_lines:
             print(line)
@@ -985,39 +1048,6 @@ def main():
         unverified = find_unverified_rows(section_low)
         if args.final and unverified:
             warnings.append(f'{len(unverified)} ledger rows lack status "verified"/"terverifikasi" + source URL (--final)')
-
-    # v11.0+ / Fase 4 Channel Gate Resolution (--channel-root + --account) & Governance
-    bible = None
-    registry_bible_paths = []
-    if args.account or args.channel_root:
-        try:
-            script_dir = os.path.dirname(os.path.abspath(__file__))
-            if script_dir not in sys.path:
-                sys.path.insert(0, script_dir)
-            import channel_manager as cm
-            croot = cm.resolve_channel_root(args.channel_root)
-            scanned_root = cm.scan_channels(croot)
-            for serr in scanned_root.get('errors', []):
-                warnings.append(f'Channel registry scan error: {serr}')
-            registry_bible_paths = [c['bible_path'] for c in scanned_root.get('channels', [])]
-            if args.account:
-                acc_info = cm.resolve_account(croot, args.account)
-                if not args.channel_bible:
-                    args.channel_bible = acc_info['bible_path']
-                if not args.video_ledger:
-                    args.video_ledger = acc_info['ledger_path']
-        except Exception as exc:
-            warnings.append(f'Failed to resolve channel account/root: {exc}')
-
-    if args.channel_bible:
-        if os.path.exists(args.channel_bible):
-            try:
-                with open(args.channel_bible, encoding='utf-8') as bfh:
-                    bible = json.load(bfh)
-            except (OSError, json.JSONDecodeError) as exc:
-                warnings.append(f'Failed to read channel bible {args.channel_bible}: {exc}')
-        else:
-            warnings.append(f'Channel bible file not found: {args.channel_bible}')
 
     # Validate cross-channel voice_profile uniqueness across full registry (--channel-root) OR sibling directory
     if registry_bible_paths:

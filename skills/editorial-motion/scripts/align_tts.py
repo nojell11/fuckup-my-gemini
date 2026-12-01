@@ -494,14 +494,42 @@ def build_natural_voiceover(
     return master_wav, updated_scenes
 
 
+def _parse_expected_wps(val) -> float | None:
+    """Return positive float expected_wps or None if absent/invalid/non-positive."""
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        fval = float(val)
+    except (TypeError, ValueError):
+        return None
+    return fval if fval > 0 else None
+
+
+def resolve_pacing_range(
+    lang: str = 'en',
+    expected_wps: float | None = None,
+) -> tuple[float, float, float | None]:
+    """Return (min_wps, max_wps, resolved_expected_wps).
+
+    Uses `[expected_wps * 0.90, expected_wps * 1.10]` (+/-10%) when `expected_wps` is positive,
+    falling back to global language bounds (`2.1-2.8` en / `1.8-2.6` id) otherwise.
+    """
+    ewps = _parse_expected_wps(expected_wps)
+    if ewps is not None:
+        return round(ewps * 0.90, 2), round(ewps * 1.10, 2), ewps
+    min_wps, max_wps = (1.8, 2.6) if lang == 'id' else (2.1, 2.8)
+    return min_wps, max_wps, None
+
+
 def evaluate_pacing(
     scenes: list[dict],
     lang: str = 'en',
     min_scene_dur: float = 2.5,
     max_scene_dur: float = 6.5,
+    expected_wps: float | None = None,
 ) -> list[dict]:
     """Compute actual words/sec from narration_spoken and emit pacing warnings (never speed up audio)."""
-    min_wps, max_wps = (1.8, 2.6) if lang == 'id' else (2.1, 2.8)
+    min_wps, max_wps, ewps = resolve_pacing_range(lang=lang, expected_wps=expected_wps)
     warnings = []
     for sc in scenes:
         nar_display = str(sc.get('narration') or '').strip()
@@ -556,13 +584,17 @@ def evaluate_pacing(
             })
 
         if actual_wps and not (min_wps <= actual_wps <= max_wps):
+            if ewps is not None:
+                range_desc = f'{min_wps:.2f}-{max_wps:.2f} w/s (expected_wps={ewps:.2f} +/-10%)'
+            else:
+                range_desc = f'{min_wps}-{max_wps} w/s target'
             msg = (
                 f"Scene {sc['id']} actual speaking rate {actual_wps:.2f} w/s "
                 f"({spoken_wc} spoken w / {clip_dur:.2f}s) "
-                f"outside {min_wps}-{max_wps} w/s target — adjust script phrasing/punctuation."
+                f"outside {range_desc} — adjust script phrasing/punctuation."
             )
             print(f'[PACING WARN] {msg}')
-            warnings.append({
+            warn_entry = {
                 'scene_id': sc['id'],
                 'severity': 'rate_out_of_range',
                 'spoken_word_count': spoken_wc,
@@ -571,7 +603,10 @@ def evaluate_pacing(
                 'actual_wps': actual_wps,
                 'target_range': [min_wps, max_wps],
                 'message': msg,
-            })
+            }
+            if ewps is not None:
+                warn_entry['expected_wps'] = ewps
+            warnings.append(warn_entry)
 
         if planned > 0 and abs(nat_dur - planned) > 0.75:
             msg = (
@@ -596,9 +631,11 @@ def estimate_scenes_and_words_dry_run(
     lang: str = 'en',
     breath_pause: float = 0.35,
     pronunciation_overrides: dict[str, str] | None = None,
+    expected_wps: float | None = None,
 ) -> tuple[list[dict], list[dict]]:
-    """Deterministic natural-rate dry-run estimate (~2.45 w/s EN, ~2.2 w/s ID) from narration_spoken + breath pause."""
-    target_wps = 2.2 if lang == 'id' else 2.45
+    """Deterministic natural-rate dry-run estimate (~2.45 w/s EN, ~2.2 w/s ID, or expected_wps) from narration_spoken + breath pause."""
+    ewps = _parse_expected_wps(expected_wps)
+    target_wps = ewps if ewps is not None else (2.2 if lang == 'id' else 2.45)
     cursor = 0.0
     updated_scenes = []
     words = []
@@ -1532,6 +1569,7 @@ def main() -> int:
 
     # Load optional Channel Bible voice_profile & pronunciation_overrides
     overrides: dict[str, str] = {}
+    expected_wps: float | None = None
     if args.channel_bible:
         bible_path = Path(args.channel_bible).resolve()
         if not bible_path.exists():
@@ -1548,6 +1586,7 @@ def main() -> int:
                 args.speed = float(vp['speed'])
             if isinstance(vp.get('pronunciation_overrides'), dict):
                 overrides = {str(k): str(v) for k, v in vp['pronunciation_overrides'].items()}
+            expected_wps = _parse_expected_wps(vp.get('expected_wps'))
 
     engine = args.engine.strip().lower()
     if engine == 'omnivoice':
@@ -1586,6 +1625,7 @@ def main() -> int:
             lang=args.lang,
             breath_pause=args.breath_pause,
             pronunciation_overrides=overrides,
+            expected_wps=expected_wps,
         )
         print(f'[DRY-RUN] Generated {len(whisper_words)} natural-rate spoken word timestamps (zero atempo).')
     else:
@@ -1632,11 +1672,16 @@ def main() -> int:
         print(f'[INFO] Transcribed {len(whisper_words)} Whisper words via {engine_name}')
 
     total_dur = round(sum(sc['dur'] for sc in scenes), 3)
+    min_wps, max_wps, resolved_expected_wps = resolve_pacing_range(
+        lang=args.lang,
+        expected_wps=expected_wps,
+    )
     pacing_warnings = evaluate_pacing(
         scenes,
         lang=args.lang,
         min_scene_dur=args.min_scene_dur,
         max_scene_dur=args.max_scene_dur,
+        expected_wps=resolved_expected_wps,
     )
     scenes, words, alignment_warnings = align_whisper_to_script(scenes, whisper_words)
     beats = build_beats_and_attach(scenes, words)
@@ -1654,6 +1699,8 @@ def main() -> int:
         'time_stretch_applied': False,
         'breath_pause_s': round(args.breath_pause, 3),
         'pacing_bounds_s': {'min': args.min_scene_dur, 'max': args.max_scene_dur},
+        'expected_wps': resolved_expected_wps,
+        'pacing_range_wps': [min_wps, max_wps],
         'planned_total_dur': planned_total,
         'total_dur': total_dur,
         'pacing_warnings': pacing_warnings,

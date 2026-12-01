@@ -15,7 +15,9 @@ SCRIPTS_DIR = REPO_ROOT / "skills" / "editorial-motion" / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import align_tts  # noqa: E402
 import channel_manager as cm  # noqa: E402
+import check_script as cs  # noqa: E402
 
 
 class TestChannelGateIntegration(unittest.TestCase):
@@ -30,6 +32,14 @@ class TestChannelGateIntegration(unittest.TestCase):
     def _run_cm(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPTS_DIR / "channel_manager.py"), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def _run_align(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "align_tts.py"), *args],
             capture_output=True,
             text=True,
             check=False,
@@ -225,6 +235,234 @@ class TestChannelGateIntegration(unittest.TestCase):
             )
             self.assertNotEqual(res.returncode, 0, res.stdout)
             self.assertIn("share an identical voice_profile", res.stdout)
+
+    def test_check_timing_pacing_expected_wps_tolerance(self) -> None:
+        scenes_fast = [{"id": 0, "dur": 3.74, "narration": "word " * 10, "narration_spoken": "word " * 10}]
+        timing_fast = {
+            "scenes": [
+                {"id": 0, "spoken_word_count": 10, "clip_dur": round(10 / 2.95, 4), "breath_pause": 0.35, "dur": 3.74}
+            ]
+        }
+        warns_ok, lines_ok = cs.check_timing_pacing(scenes_fast, timing_fast, lang="en", expected_wps=3.0)
+        self.assertEqual(warns_ok, [], f"2.95 w/s should pass expected_wps=3.0 +/-10%: {warns_ok}")
+        self.assertTrue(any("expected_wps=3.00" in ln for ln in lines_ok), lines_ok)
+
+        scenes_slow = [{"id": 0, "dur": 4.35, "narration": "word " * 10, "narration_spoken": "word " * 10}]
+        timing_slow = {
+            "scenes": [
+                {"id": 0, "spoken_word_count": 10, "clip_dur": 4.0, "breath_pause": 0.35, "dur": 4.35}
+            ]
+        }
+        warns_slow, _ = cs.check_timing_pacing(scenes_slow, timing_slow, lang="en", expected_wps=3.0)
+        self.assertEqual(len(warns_slow), 1, warns_slow)
+        self.assertIn("2.70-3.30", warns_slow[0])
+        self.assertIn("expected_wps=3.00", warns_slow[0])
+
+    def test_check_timing_pacing_fallback_global_when_expected_wps_none(self) -> None:
+        scenes_en_ok = [{"id": 0, "dur": 4.35, "narration": "word " * 10, "narration_spoken": "word " * 10}]
+        timing_en_ok = {
+            "scenes": [{"id": 0, "spoken_word_count": 10, "clip_dur": 4.0, "breath_pause": 0.35, "dur": 4.35}]
+        }
+        w_en_ok, _ = cs.check_timing_pacing(scenes_en_ok, timing_en_ok, lang="en", expected_wps=None)
+        self.assertEqual(w_en_ok, [])
+
+        scenes_en_fast = [{"id": 0, "dur": 3.74, "narration": "word " * 10, "narration_spoken": "word " * 10}]
+        timing_en_fast = {
+            "scenes": [{"id": 0, "spoken_word_count": 10, "clip_dur": round(10 / 2.95, 4), "breath_pause": 0.35, "dur": 3.74}]
+        }
+        w_en_fast, _ = cs.check_timing_pacing(scenes_en_fast, timing_en_fast, lang="en", expected_wps=None)
+        self.assertEqual(len(w_en_fast), 1, w_en_fast)
+        self.assertIn("2.1-2.8", w_en_fast[0])
+
+        scenes_id_ok = [{"id": 0, "dur": 4.56, "narration": "kata " * 8, "narration_spoken": "kata " * 8}]
+        timing_id_ok = {
+            "scenes": [{"id": 0, "spoken_word_count": 8, "clip_dur": round(8 / 1.90, 4), "breath_pause": 0.35, "dur": 4.56}]
+        }
+        w_id_ok, _ = cs.check_timing_pacing(scenes_id_ok, timing_id_ok, lang="id", expected_wps=None)
+        self.assertEqual(w_id_ok, [])
+
+        scenes_id_fast = [{"id": 0, "dur": 4.05, "narration": "kata " * 10, "narration_spoken": "kata " * 10}]
+        timing_id_fast = {
+            "scenes": [{"id": 0, "spoken_word_count": 10, "clip_dur": round(10 / 2.70, 4), "breath_pause": 0.35, "dur": 4.05}]
+        }
+        w_id_fast, _ = cs.check_timing_pacing(scenes_id_fast, timing_id_fast, lang="id", expected_wps=None)
+        self.assertEqual(len(w_id_fast), 1, w_id_fast)
+        self.assertIn("1.8-2.6", w_id_fast[0])
+
+    def test_check_script_cli_reads_expected_wps_from_channel_root_account(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            root = td_path / "Channel"
+            cm.create_channel(
+                root,
+                platform="youtube-long",
+                name="Fast Brief",
+                niche="science-space",
+                sub_niche="space-missions",
+                tone="calm-authoritative",
+                voice_id="am_puck",
+                expected_wps=3.0,
+                structures=["mechanism-dissection"],
+            )
+            script_path, ledger_md = self._write_clean_script_and_ledger(td_path, "02_apollo_fast")
+            meta_ok = td_path / "meta.json"
+            meta_ok.write_text(
+                json.dumps({
+                    "video_id": "001-apollo-fast",
+                    "unique_angle": "Fast narrator pacing check.",
+                    "hook_type": "physical_object",
+                    "structure": "mechanism-dissection",
+                    "palette": "archival-cream-crimson",
+                    "font_set": "set-a-grotesque-serif",
+                    "k_codes": ["K01", "K02"],
+                    "t_codes": ["T01", "T11"],
+                }),
+                encoding="utf-8",
+            )
+
+            # 8 spoken words / 2.712s = 2.95 w/s -> passes expected_wps=3.0 (+/-10%: 2.70-3.30)
+            timing_fast = td_path / "timing_fast.json"
+            timing_fast.write_text(
+                json.dumps({
+                    "scenes": [
+                        {"id": 0, "spoken_word_count": 8, "clip_dur": 2.712, "breath_pause": 0.35, "dur": 3.062}
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            res_pass = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "fast-brief",
+                "--timing", str(timing_fast),
+                "--video-meta", str(meta_ok),
+                "--strict",
+            )
+            self.assertEqual(res_pass.returncode, 0, f"stdout:\n{res_pass.stdout}\nstderr:\n{res_pass.stderr}")
+            self.assertIn("expected_wps=3.00", res_pass.stdout)
+
+            # 8 spoken words / 3.20s = 2.50 w/s -> fails expected_wps=3.0 (< 2.70) despite global 2.1-2.8
+            timing_slow = td_path / "timing_slow.json"
+            timing_slow.write_text(
+                json.dumps({
+                    "scenes": [
+                        {"id": 0, "spoken_word_count": 8, "clip_dur": 3.20, "breath_pause": 0.35, "dur": 3.55}
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            res_fail = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "fast-brief",
+                "--timing", str(timing_slow),
+                "--video-meta", str(meta_ok),
+                "--strict",
+            )
+            self.assertNotEqual(res_fail.returncode, 0, res_fail.stdout)
+            self.assertIn("2.70-3.30", res_fail.stdout)
+            self.assertIn("expected_wps=3.00", res_fail.stdout)
+
+            # Secondary fallback: timing.json expected_wps when no bible is passed
+            timing_fallback = td_path / "timing_fallback.json"
+            timing_fallback.write_text(
+                json.dumps({
+                    "expected_wps": 3.0,
+                    "scenes": [
+                        {"id": 0, "spoken_word_count": 8, "clip_dur": 2.712, "breath_pause": 0.35, "dur": 3.062}
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            res_fb = self._run_check(
+                str(script_path), str(ledger_md),
+                "--timing", str(timing_fallback),
+                "--strict",
+            )
+            self.assertEqual(res_fb.returncode, 0, f"stdout:\n{res_fb.stdout}\nstderr:\n{res_fb.stderr}")
+            self.assertIn("expected_wps=3.00", res_fb.stdout)
+
+    def test_align_tts_stage3_expected_wps_pacing_and_fallback(self) -> None:
+        sc_fast = {
+            "id": 0,
+            "narration": "word " * 10,
+            "narration_spoken": "word " * 10,
+            "clip_dur": round(10 / 2.95, 3),
+            "breath_pause": 0.35,
+            "dur": 3.74,
+            "planned_dur": 3.74,
+        }
+        self.assertEqual(align_tts.evaluate_pacing([dict(sc_fast)], lang="en", expected_wps=3.0), [])
+        w_global_fast = align_tts.evaluate_pacing([dict(sc_fast)], lang="en", expected_wps=None)
+        self.assertEqual(len(w_global_fast), 1, w_global_fast)
+        self.assertEqual(w_global_fast[0]["severity"], "rate_out_of_range")
+        self.assertEqual(w_global_fast[0]["target_range"], [2.1, 2.8])
+
+        sc_slow = {
+            "id": 0,
+            "narration": "word " * 10,
+            "narration_spoken": "word " * 10,
+            "clip_dur": 4.0,
+            "breath_pause": 0.35,
+            "dur": 4.35,
+            "planned_dur": 4.35,
+        }
+        w_exp_slow = align_tts.evaluate_pacing([dict(sc_slow)], lang="en", expected_wps=3.0)
+        self.assertEqual(len(w_exp_slow), 1, w_exp_slow)
+        self.assertEqual(w_exp_slow[0]["severity"], "rate_out_of_range")
+        self.assertEqual(w_exp_slow[0]["target_range"], [2.7, 3.3])
+        self.assertEqual(w_exp_slow[0]["expected_wps"], 3.0)
+        self.assertEqual(align_tts.evaluate_pacing([dict(sc_slow)], lang="en", expected_wps=None), [])
+        self.assertEqual(align_tts.resolve_pacing_range(lang="id", expected_wps=None), (1.8, 2.6, None))
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            script_path = td_path / "02_apollo_align.script.json"
+            script_path.write_text(
+                json.dumps({
+                    "scenes": [
+                        {
+                            "id": 0,
+                            "dur": 3.3,
+                            "name": "01 Hook",
+                            "narration": "The lunar lander carried 72 kilobytes of memory.",
+                            "narration_spoken": "The lunar lander carried seventy-two kilobytes of memory.",
+                        }
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            bible_path = td_path / "channel_bible.json"
+            bible_path.write_text(
+                json.dumps({
+                    "voice_profile": {"engine": "kokoro", "voice_id": "am_puck", "expected_wps": 3.0}
+                }),
+                encoding="utf-8",
+            )
+            out_bible = td_path / "out_bible"
+            p1 = self._run_align(
+                "--script", str(script_path),
+                "--channel-bible", str(bible_path),
+                "--out-dir", str(out_bible),
+                "--dry-run",
+            )
+            self.assertEqual(p1.returncode, 0, p1.stderr)
+            t1 = json.loads((out_bible / "timing.json").read_text(encoding="utf-8"))
+            self.assertEqual(t1["expected_wps"], 3.0)
+            self.assertEqual(t1["pacing_range_wps"], [2.7, 3.3])
+            self.assertEqual(t1["pacing_warnings"], [])
+
+            out_global = td_path / "out_global"
+            p2 = self._run_align(
+                "--script", str(script_path),
+                "--out-dir", str(out_global),
+                "--dry-run",
+            )
+            self.assertEqual(p2.returncode, 0, p2.stderr)
+            t2 = json.loads((out_global / "timing.json").read_text(encoding="utf-8"))
+            self.assertIsNone(t2["expected_wps"])
+            self.assertEqual(t2["pacing_range_wps"], [2.1, 2.8])
+            self.assertEqual(t2["pacing_warnings"], [])
 
 
 if __name__ == "__main__":
