@@ -747,11 +747,14 @@ def check_timing_pacing(scenes, timing_data: dict, lang: str = 'en', expected_wp
     return warnings, lines
 
 
-def check_video_originality(video_entry: dict, ledger_entries, lookback: int = 3):
+def check_video_originality(video_entry: dict, ledger_entries, lookback: int = 3, primary_palette: str | None = None):
     """Check a video entry against the previous `lookback` videos in the ledger.
 
     Excludes the video itself when already present by `video_id` (evaluating only entries
-    strictly preceding it). Returns a list of warning strings (empty list means pass).
+    strictly preceding it). Under Opsi A channel branding, repeating the channel's own
+    `primary_palette` across consecutive videos is expected and allowed; repeating a
+    non-primary palette (or any palette when `primary_palette` is unset) still warns.
+    Returns a list of warning strings (empty list means pass).
     """
     warnings = []
     if not isinstance(video_entry, dict) or lookback <= 0:
@@ -789,7 +792,8 @@ def check_video_originality(video_entry: dict, ledger_entries, lookback: int = 3
 
     cur_pal = _norm(video_entry.get('palette'))
     imm_pal = _norm(imm.get('palette'))
-    if cur_pal and imm_pal and cur_pal == imm_pal:
+    primary_pal_norm = _norm(primary_palette)
+    if cur_pal and imm_pal and cur_pal == imm_pal and not (primary_pal_norm and cur_pal == primary_pal_norm):
         warnings.append(
             f"Originality: palette {video_entry.get('palette')!r} repeats immediately previous video {imm_id!r}"
         )
@@ -1165,7 +1169,15 @@ def main():
             if args.lookback is not None
             else int(bible.get('lookback_n', 3)) if isinstance(bible, dict) else 3
         )
-        warnings.extend(check_video_originality(video_entry, ledger_entries, lookback=eff_lookback))
+        bible_primary_pal = str(bible.get('primary_palette') or '').strip() if isinstance(bible, dict) else None
+        warnings.extend(
+            check_video_originality(
+                video_entry,
+                ledger_entries,
+                lookback=eff_lookback,
+                primary_palette=bible_primary_pal or None,
+            )
+        )
 
     if warnings:
         print(f'  WARNINGS ({len(warnings)}):')

@@ -569,6 +569,97 @@ class TestChannelGateIntegration(unittest.TestCase):
             self.assertNotEqual(r_nometa.returncode, 0, r_nometa.stdout)
             self.assertIn("primary_palette", r_nometa.stdout)
 
+    def test_check_script_final_video2_same_primary_palette_passes_without_deadlock(self) -> None:
+        """Opsi A: Video #2 using the channel's own primary_palette MUST pass --final when hook/structure/font/K-T rotate."""
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            root = td_path / "Channel"
+            created = cm.create_channel(
+                root,
+                platform="youtube-long",
+                name="Consistent Brand Lab",
+                niche="science-space",
+                sub_niche="space-missions",
+                tone="calm-authoritative",
+                voice_id="am_michael",
+                structures=["technical-failure-recovery", "mechanism-dissection"],
+            )
+            bible = created["bible"]
+            primary_pal = bible["primary_palette"]
+            fset_1 = bible["font_sets"][0]
+            fset_2 = bible["font_sets"][1] if len(bible["font_sets"]) > 1 else bible["font_sets"][0]
+            k_pool = bible["allowed_k_codes"]
+            t_pool = bible["allowed_t_codes"]
+
+            # Record Video #1 using primary_palette
+            p_rec = self._run_cm(
+                "--channel-root", str(root), "record-video",
+                "--account", "consistent-brand-lab",
+                "--video-id", "001-first-episode",
+                "--topic", "Apollo 11 AGC",
+                "--unique-angle", "Priority scheduler saved the landing.",
+                "--hook-type", "stark_number",
+                "--structure", "technical-failure-recovery",
+                "--palette", primary_pal,
+                "--font-set", fset_1,
+                "--k-codes", ",".join(k_pool[:3]),
+                "--t-codes", ",".join(t_pool[:2]),
+                "--duration-s", "42.0",
+                "--format", "long",
+            )
+            self.assertEqual(p_rec.returncode, 0, p_rec.stderr)
+
+            script_path, ledger_md = self._write_clean_script_and_ledger(td_path, "02_second_episode")
+
+            # Video #2 uses SAME primary_palette, but rotates hook_type, structure, font_set, K/T -> MUST PASS --final!
+            meta_v2 = td_path / "meta_v2.json"
+            meta_v2.write_text(
+                json.dumps({
+                    "video_id": "002-second-episode",
+                    "unique_angle": "Distinct angle on magnetic core rope memory.",
+                    "hook_type": "physical_object",
+                    "structure": "mechanism-dissection",
+                    "palette": primary_pal,
+                    "font_set": fset_2,
+                    "k_codes": k_pool[-3:],
+                    "t_codes": t_pool[-2:],
+                }),
+                encoding="utf-8",
+            )
+            r_v2 = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "consistent-brand-lab",
+                "--video-meta", str(meta_v2),
+                "--final",
+            )
+            self.assertEqual(r_v2.returncode, 0, f"stdout:\n{r_v2.stdout}\nstderr:\n{r_v2.stderr}")
+
+            # Repeating hook_type on Video #2 MUST STILL FAIL --final
+            meta_v2_dup_hook = td_path / "meta_v2_dup_hook.json"
+            meta_v2_dup_hook.write_text(
+                json.dumps({
+                    "video_id": "002-second-episode",
+                    "unique_angle": "Distinct angle on magnetic core rope memory.",
+                    "hook_type": "stark_number",
+                    "structure": "mechanism-dissection",
+                    "palette": primary_pal,
+                    "font_set": fset_2,
+                    "k_codes": k_pool[-3:],
+                    "t_codes": t_pool[-2:],
+                }),
+                encoding="utf-8",
+            )
+            r_dup = self._run_check(
+                str(script_path), str(ledger_md),
+                "--channel-root", str(root),
+                "--account", "consistent-brand-lab",
+                "--video-meta", str(meta_v2_dup_hook),
+                "--final",
+            )
+            self.assertNotEqual(r_dup.returncode, 0, r_dup.stdout)
+            self.assertIn("hook_type", r_dup.stdout)
+
     def test_render_mjs_font_self_test_and_colab_notebook_cover_visual_catalog(self) -> None:
         vcat = json.loads(
             (REPO_ROOT / "skills" / "editorial-motion" / "data" / "visual_catalog.json").read_text(encoding="utf-8")
