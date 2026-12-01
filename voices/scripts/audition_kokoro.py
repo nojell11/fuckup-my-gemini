@@ -601,6 +601,7 @@ class SharedWhisperTranscriber:
     def _ensure_model(self):
         if self._model is not None:
             return self._model
+        align_tts.preload_cuda_cu12_libs()
         from faster_whisper import WhisperModel  # type: ignore
 
         device = "cpu"

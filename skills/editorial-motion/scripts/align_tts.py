@@ -716,10 +716,57 @@ def decode_audio_16k_mono_f32(audio_path: Path):
     return np.frombuffer(res.stdout, dtype=np.float32).copy()
 
 
+def preload_cuda_cu12_libs() -> list[str]:
+    """Preload pip-installed nvidia-cublas-cu12 / nvidia-cudnn-cu12 shared libraries on Linux.
+
+    Allows ctranslate2/faster-whisper (built for CUDA 12) to run on GPU in Colab CUDA 13
+    environments where only libcublas.so.13 exists on the system path. Safe no-op elsewhere.
+    """
+    if sys.platform != 'linux':
+        return []
+    import ctypes
+    import site
+
+    search_roots: list[Path] = []
+    try:
+        search_roots.extend(Path(p) for p in site.getsitepackages())
+    except Exception:
+        pass
+    for p in sys.path:
+        if p and 'site-packages' in p:
+            search_roots.append(Path(p))
+
+    target_libs = (
+        ('cublas', 'libcublasLt.so.12'),
+        ('cublas', 'libcublas.so.12'),
+        ('cudnn', 'libcudnn_ops.so.9'),
+        ('cudnn', 'libcudnn_cnn.so.9'),
+    )
+    loaded: list[str] = []
+    seen_dirs: set[Path] = set()
+    for root in search_roots:
+        nvidia_dir = root / 'nvidia'
+        if not nvidia_dir.is_dir() or nvidia_dir in seen_dirs:
+            continue
+        seen_dirs.add(nvidia_dir)
+        for pkg, lib_name in target_libs:
+            if lib_name in loaded:
+                continue
+            so_path = nvidia_dir / pkg / 'lib' / lib_name
+            if so_path.is_file():
+                try:
+                    ctypes.CDLL(str(so_path), mode=ctypes.RTLD_GLOBAL)
+                    loaded.append(lib_name)
+                except OSError:
+                    pass
+    return loaded
+
+
 def align_with_whisper(audio_path: Path, lang: str, model_size: str, scenes: list[dict]) -> tuple[str, list[dict]]:
     """Run word-level forced alignment via faster-whisper (preferred) or openai-whisper."""
     # 1. Preferred: faster-whisper
     try:
+        preload_cuda_cu12_libs()
         from faster_whisper import WhisperModel  # type: ignore
 
         device = 'cpu'

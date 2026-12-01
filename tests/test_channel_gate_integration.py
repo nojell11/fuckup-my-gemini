@@ -605,6 +605,20 @@ class TestChannelGateIntegration(unittest.TestCase):
             self.assertIn(fam, checked_families, f"{fam} missing from render.mjs catalog font self-test")
             self.assertIn(fam.replace(" ", "+"), nb_text, f"{fam} missing from render/colab_render.ipynb GOOGLE_FAMILIES")
 
+    def test_nvenc_probe_resolution_and_cuda_cu12_whisper_setup(self) -> None:
+        render_src = (REPO_ROOT / "render" / "render.mjs").read_text(encoding="utf-8")
+        nb_src = (REPO_ROOT / "render" / "colab_render.ipynb").read_text(encoding="utf-8")
+        self.assertIn("color=black:s=256x256:d=0.1", render_src)
+        self.assertNotIn("color=black:s=64x64:d=0.1", render_src)
+        self.assertIn("color=black:s=256x256:d=0.1", nb_src)
+        self.assertNotIn("color=black:s=64x64:d=0.1", nb_src)
+        self.assertIn("nvidia-cublas-cu12", nb_src)
+        self.assertIn("nvidia-cudnn-cu12", nb_src)
+        self.assertIn("av<17", nb_src)
+        # Safe no-op check on current OS
+        res = align_tts.preload_cuda_cu12_libs()
+        self.assertIsInstance(res, list)
+
 
 if __name__ == "__main__":
     unittest.main()

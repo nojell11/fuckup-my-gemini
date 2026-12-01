@@ -220,7 +220,7 @@ function probeNvenc() {
       '-hide_banner',
       '-loglevel', 'error',
       '-f', 'lavfi',
-      '-i', 'color=black:s=64x64:d=0.1',
+      '-i', 'color=black:s=256x256:d=0.1',
       '-c:v', 'h264_nvenc',
       '-f', 'null',
       '-'
