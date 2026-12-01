@@ -759,8 +759,22 @@ def estimate_scenes_and_words_dry_run(
 
 
 def assign_scene_id(t_mid: float, scenes: list[dict]) -> int:
-    for sc in reversed(scenes):
-        if t_mid >= sc['start'] - 0.05:
+    """Assign a Whisper word midpoint to its scene using the silence-gap midpoint
+    between adjacent scenes when clip_dur is known (absorbs +/-0.2s Whisper drift
+    on long-form audio so scene-initial words are never stolen into the prior pause)."""
+    for idx in range(len(scenes) - 1, -1, -1):
+        sc = scenes[idx]
+        if idx > 0:
+            prev = scenes[idx - 1]
+            prev_clip = float(prev.get('clip_dur') or 0.0)
+            if prev_clip > 0.0:
+                prev_end = float(prev['start']) + prev_clip
+                cutoff = 0.5 * (prev_end + float(sc['start']))
+            else:
+                cutoff = float(sc['start']) - 0.05
+        else:
+            cutoff = float(sc['start']) - 0.05
+        if t_mid >= cutoff:
             return sc['id']
     return scenes[0]['id'] if scenes else 0
 
