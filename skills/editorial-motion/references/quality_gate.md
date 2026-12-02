@@ -35,7 +35,7 @@ Run this checklist before building visuals (Stages 1–3), before requesting Hum
   - Film grain boil **8–12fps**; stop-motion prop puppetry **6–12fps** (at least 1 prop beat on videos >=4 beats).
 - [ ] **Asset Provenance Registry & Zero Silent Fallback (`asset_pipeline.py`):**
   - `assets_registry.json` logs `id`, `kind` (`photo|cutout|texture|prop`), `path`, `source`, `license`, 64-char `sha256`, and `status` (`real` or `USER_APPROVED_FALLBACK` with `approval_note`). Any `status: "fallback"` is **blocking**.
-  - `fetch_texturelabs.py` exits `42` and writes `BLOCKED.json` on failure (never generates synthetic PIL noise).
+  - Real TextureLabs surfaces are sourced from the verified local archive (`D:\Channel\_assets\textures\`) or downloaded directly via **`/browser`** (`https://texturelabs.org/`, logging exact texture page URLs) instead of automated `curl` scraping (`fetch_texturelabs.py` is deprecated/fail-closed only: exits `42` + writes `BLOCKED.json`, never generates synthetic PIL noise).
   - Every texture passes statistical entropy/autocorrelation QA (`entropy >= 3.2 bits`, `std_dev >= 5.0`, `autocorr_max >= 0.18`, `block_var_ratio >= 0.015`, `block64_var_ratio >= 0.005`) and non-synthetic provenance check.
 - [ ] **Automated Cutout Alpha/Edge/Halo QA + Dark/Light QA Sheet (`cutout_pipeline.py` / `asset_pipeline.py`):**
   - Every `cutout` / `prop` PNG has real alpha channel, `5–92%` transparent pixels, `>=4%` opaque pixels, non-bounding-box silhouette (`bbox_fill_ratio <= 0.985`), and low halo (`white_halo_ratio <= 0.35`, `black_halo_ratio <= 0.35`).

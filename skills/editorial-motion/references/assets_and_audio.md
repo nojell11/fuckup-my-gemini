@@ -1,20 +1,28 @@
 # TextureLabs, Cutouts & Automatic Royalty-Free Audio/SFX (`editorial-motion`)
 
-This skill automatically fetches tactile surfaces from **TextureLabs.org** and 100% login-free commercial royalty-free music & SFX from **Mixkit** using the bundled scripts in `scripts/` (while also supporting local **Epidemic Sound** tracks if you drop them in `D:\Channel\_assets\`).
+This skill sources tactile surfaces from **TextureLabs.org** via **`/browser`** (visible Chrome session, saved into the reusable local archive `D:\Channel\_assets\textures\`) and fetches 100% login-free commercial royalty-free music & SFX from **Mixkit** using `scripts/fetch_audio.py` (while also supporting local **Epidemic Sound** tracks if you drop them in `D:\Channel\_assets\`).
 
 ---
 
-## 1. Automatic TextureLabs Fetcher (`https://texturelabs.org/`)
-Run the bundled script to download free textures automatically into `D:\Channel\_assets\textures\`:
+## 1. TextureLabs Acquisition via `/browser` (`https://texturelabs.org/`)
+> **Policy (v13+):** Do **NOT** use `scripts/fetch_texturelabs.py` for normal downloads — automated `curl` requests trigger SiteGround anti-bot (`sgcaptcha`). Always check the local archive first, and download missing textures directly via **`/browser`** in the user's visible Chrome window.
 
-```bash
-python C:\Users\A\.gemini\config\skills\editorial-motion\scripts\fetch_texturelabs.py --query paper --limit 3 --out D:\Channel\_assets\textures\paper
-python C:\Users\A\.gemini\config\skills\editorial-motion\scripts\fetch_texturelabs.py --query wood --limit 2 --out D:\Channel\_assets\textures\wood
-python C:\Users\A\.gemini\config\skills\editorial-motion\scripts\fetch_texturelabs.py --query halftone --limit 2 --out D:\Channel\_assets\textures\halftone
-python C:\Users\A\.gemini\config\skills\editorial-motion\scripts\fetch_texturelabs.py --query film --limit 2 --out D:\Channel\_assets\textures\film_grain
-```
+### Workflow:
+1. **Check local archive first:** Look in `D:\Channel\_assets\textures\` (`paper/`, `wood/`, `halftone/`, `film_grain/`, `grunge/`) for genuine pre-downloaded TextureLabs textures that already pass `asset_pipeline.py` entropy/autocorrelation QA.
+2. **Download missing textures via `/browser`:**
+   - Ensure `/browser` is connected to the user's Google Chrome (`chrome://inspect/#remote-debugging`, `127.0.0.1:9222`).
+   - Open `https://texturelabs.org/` directly in Chrome. If a SiteGround/Cloudflare security check requires user interaction, **STOP and let the user complete it directly in Chrome** (never attempt to bypass or solve CAPTCHAs).
+   - Browse the needed category URL directly and download the full-resolution JPG/PNG into `D:\Channel\_assets\textures\<category>\`:
+     - **Paper:** `https://texturelabs.org/?ct=666` → `D:\Channel\_assets\textures\paper\`
+     - **Wood:** `https://texturelabs.org/?ct=673` → `D:\Channel\_assets\textures\wood\`
+     - **Film:** `https://texturelabs.org/?ct=681` → `D:\Channel\_assets\textures\film_grain\`
+     - **Grunge:** `https://texturelabs.org/?ct=663` (or Subtle Grunge `?tagid=515`) → `D:\Channel\_assets\textures\grunge\`
+     - **Halftones:** `https://texturelabs.org/?tagid=805` → `D:\Channel\_assets\textures\halftone\`
+     - **Ink/Paint & Print Distress:** `?ct=669` / `?tagid=509`
+3. **Log exact provenance:** Record each downloaded file's exact `https://texturelabs.org/textures/<slug>/` page URL, `TextureLabs Free License`, `sha256`, and `status: "real"` in `assets_registry.json` and `assets_ledger.md`, then verify with `scripts/asset_pipeline.py validate`.
+4. **Zero Silent Fallback:** If `/browser` is unavailable or blocked, **STOP and ask the user** (`A`: use verified local archive, `B`: enable `/browser` or download manually in Chrome, `C`: approve an alternate real photographic CC0 source tagged `USER_APPROVED_FALLBACK`). Never generate synthetic PIL/NumPy noise.
 
-| Folder | What to Fetch from TextureLabs.org | How to Apply in Scenes |
+| Folder | What to Download from TextureLabs.org | How to Apply in Scenes |
 | :--- | :--- | :--- |
 | `textures/paper/` | Grid paper, vintage newsprint, crumpled paper, fine archival stock | Base background (`100%` opacity) + subtle torn-edge paper masks for headlines |
 | `textures/wood/` | Dark walnut / aged desk wood grain | Overhead/tabletop background with radial vignette (`darken edges 35%`) |
