@@ -728,6 +728,7 @@ class TestChannelGateIntegration(unittest.TestCase):
             )
             nv = cm.create_next_video(root, account_id="next-video-flow", topic="Apollo 11 Memory")
             vdir = Path(nv["video_dir"])
+            write_valid_visual_fixture(vdir, fmt="short")
 
             sc = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
             sc["scenes"] = [{
@@ -773,6 +774,7 @@ class TestChannelGateIntegration(unittest.TestCase):
                 "--final",
             )
             self.assertEqual(r_final.returncode, 0, f"stdout:\n{r_final.stdout}\nstderr:\n{r_final.stderr}")
+            self.assertIn("VISUAL GATE: PASS", r_final.stdout)
 
 
 if __name__ == "__main__":
