@@ -34,6 +34,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import approval_gate as ag_mod  # noqa: E402
 import asset_pipeline as ap_mod  # noqa: E402
+import cutout_pipeline as cp_mod  # noqa: E402
 import fetch_texturelabs as ft_mod  # noqa: E402
 import visual_gate as vg_mod  # noqa: E402
 from _v13_test_fixture import (  # noqa: E402
@@ -506,6 +507,219 @@ console.log('ENGINE_V13_GUARDS_OK');
             st_stale = ag_mod.evaluate_state(tdp)
             self.assertEqual(st_stale["state"], "STALE_REAPPROVAL_REQUIRED")
             self.assertFalse(st_stale["can_full_render"])
+
+    def test_hardening_duplicate_hash_gaps_phantom_prop_grain_inline_fallback_and_synthetic_source(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            fx = write_valid_visual_fixture(tdp, fmt="short", beats_count=6)
+
+            # 1) Duplicate content sha256 under distinct asset_ids MUST NOT spoof unique_visual_assets
+            reg = json.loads(fx["registry"].read_text(encoding="utf-8"))
+            manifest = json.loads(fx["manifest"].read_text(encoding="utf-8"))
+            first_bg_entry = next(a for a in reg["assets"] if a["kind"] == "photo")
+            first_cutout_entry = next(a for a in reg["assets"] if a["kind"] == "cutout")
+            for a in reg["assets"]:
+                if a["kind"] == "photo":
+                    a["path"] = first_bg_entry["path"]
+                    a["sha256"] = first_bg_entry["sha256"]
+                elif a["kind"] in ("cutout", "prop"):
+                    a["path"] = first_cutout_entry["path"]
+                    a["sha256"] = first_cutout_entry["sha256"]
+            fx["registry"].write_text(json.dumps(reg, indent=2), encoding="utf-8")
+            res_dup = vg_mod.run_visual_gate(manifest_path=fx["manifest"], registry_path=fx["registry"])
+            self.assertFalse(res_dup["passed"])
+            self.assertEqual(res_dup["metrics"]["unique_visual_assets"], 2)
+            self.assertTrue(any("Unique visual assets too low" in e for e in res_dup["errors"]), res_dup["errors"])
+
+            # 2) Timeline gap + negative start + phantom prop + missing grain asset_id + inline fallback
+            fx2_dir = tdp / "case2"
+            fx2_dir.mkdir()
+            fx2 = write_valid_visual_fixture(fx2_dir, fmt="short", beats_count=5)
+            m2 = json.loads(fx2["manifest"].read_text(encoding="utf-8"))
+            m2["beats"][0]["start"] = -0.2
+            m2["beats"][0]["end"] = 2.0
+            m2["beats"][1]["start"] = 5.0  # 3.0s dead gap!
+            m2["beats"][1]["end"] = 7.2
+            m2["beats"][0]["prop"] = {"fps": 8}  # phantom prop without asset_id
+            for l in m2["beats"][0]["layers"]:
+                if l["type"] == "grain":
+                    l.pop("asset_id", None)
+                if l["type"] == "background":
+                    l["status"] = "fallback"
+            fx2["manifest"].write_text(json.dumps(m2, indent=2), encoding="utf-8")
+            res2 = vg_mod.run_visual_gate(manifest_path=fx2["manifest"], registry_path=fx2["registry"])
+            self.assertFalse(res2["passed"])
+            joined = "\n".join(res2["errors"])
+            self.assertIn("negative", joined.lower())
+            self.assertIn("gap", joined.lower())
+            self.assertIn("grain", joined.lower())
+            self.assertIn("prop", joined.lower())
+            self.assertIn("fallback", joined.lower())
+
+            # 3) Underscore-delimited synthetic source rejected on photo/cutout too
+            reg2 = json.loads(fx2["registry"].read_text(encoding="utf-8"))
+            reg2["assets"][0]["source"] = "pil_noise_gen"
+            fx2["registry"].write_text(json.dumps(reg2, indent=2), encoding="utf-8")
+            reg_chk = ap_mod.validate_registry(fx2["registry"], verify_files=True)
+            self.assertFalse(reg_chk["passed"])
+            self.assertTrue(any("synthetic" in e.lower() for e in reg_chk["errors"]), reg_chk["errors"])
+
+    def test_hardening_scene_lint_catches_bracket_renamed_ctx_and_torn_bypass(self) -> None:
+        evasion_html = """<!doctype html><html><body><script>
+        function renderScene(c) {
+          c['fillRect'](0, 0, 100, 100);
+          c.filter = 'blur(8px)';
+          c.save(); EM.traceTornRect(c, 0, 0, 10, 10); c.clip(); c.drawImage(img1, 0, 0); c.restore();
+          c.drawImage(img2, 10, 10, 400, 300);
+        }
+        </script></body></html>"""
+        lint = vg_mod.lint_scene_code(evasion_html)
+        self.assertFalse(lint["passed"])
+        rules = {v["rule"] for v in lint["violations"]}
+        self.assertIn("flat_fillRect", rules)
+        self.assertIn("per_frame_ctx_filter", rules)
+        self.assertIn("raw_boxy_photo_drawImage", rules)
+
+    def test_hardening_cutout_halo_decontamination_avoids_white_backdrop_bleed(self) -> None:
+        # Dark subject (RGB 25,30,35) on transparent white backdrop (RGB 255,255,255, A=0)
+        # with a 1-2px semi-transparent edge ring currently contaminated with white (RGB 230,230,230, A=128)
+        arr = np.zeros((96, 96, 4), dtype=np.uint8)
+        arr[:, :, :3] = 255  # white transparent backdrop
+        yy, xx = np.ogrid[:96, :96]
+        dist = np.sqrt((xx - 48) ** 2 + (yy - 48) ** 2)
+        interior = dist <= 26.0
+        ring = (dist > 26.0) & (dist <= 28.0)
+        arr[interior] = [25, 30, 35, 255]
+        arr[ring] = [230, 230, 230, 128]
+        cleaned = np.asarray(cp_mod.decontaminate_edge_halo(Image.fromarray(arr, mode="RGBA")), dtype=np.uint8)
+        semi = (cleaned[:, :, 3] >= 10) & (cleaned[:, :, 3] <= 235)
+        self.assertGreater(int(semi.sum()), 0)
+        mean_edge_luma = float(cleaned[semi, :3].mean())
+        # Must pull edge toward dark interior (~30), NOT smear white backdrop (>150)
+        self.assertLess(mean_edge_luma, 75.0, f"White backdrop bled into edge: mean_luma={mean_edge_luma:.1f}")
+
+    def test_hardening_approval_gate_fake_png_non_dict_and_missing_registry_sha(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            fx = write_valid_visual_fixture(tdp, fmt="short", beats_count=5)
+            # Fake >100-byte non-PNG files must NOT pass QA/contact sheet presence checks
+            (tdp / "cutout_qa_sheet.png").write_text("NOT A PNG " * 30, encoding="utf-8")
+            (tdp / "contact_sheet.png").write_text("NOT A PNG " * 30, encoding="utf-8")
+            st_fake = ag_mod.evaluate_state(tdp)
+            self.assertEqual(st_fake["state"], "MANIFEST_READY")
+            self.assertFalse(st_fake["can_full_render"])
+
+            # Non-dict JSON root in APPROVAL.json must NOT raise AttributeError
+            (tdp / "APPROVAL.json").write_text("[]", encoding="utf-8")
+            st_list = ag_mod.evaluate_state(tdp)
+            self.assertFalse(st_list["can_full_render"])
+            self.assertTrue(any("JSON object" in e for e in st_list["approval_errors"]), st_list["approval_errors"])
+
+            # Omitted registry_sha256 in APPROVAL.json must trigger STALE_REAPPROVAL_REQUIRED
+            m_sha = ag_mod.normalized_file_sha256(fx["manifest"])
+            (tdp / "APPROVAL.json").write_text(
+                json.dumps({"status": "APPROVED", "approver": "owner", "manifest_sha256": m_sha}),
+                encoding="utf-8",
+            )
+            st_no_reg = ag_mod.evaluate_state(tdp)
+            self.assertEqual(st_no_reg["state"], "STALE_REAPPROVAL_REQUIRED")
+            self.assertFalse(st_no_reg["can_full_render"])
+
+    def test_hardening_render_mjs_blocks_remux_stills_bypass_and_missing_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            fx = write_valid_visual_fixture(tdp, fmt="short", beats_count=5)
+            demo_html, _ = _write_clean_demo_and_ledger(tdp)
+
+            # 1) --remux-only --stills without APPROVAL.json MUST be blocked
+            r_bypass = subprocess.run(
+                [
+                    "node", str(RENDER_MJS),
+                    "--demo", str(demo_html),
+                    "--manifest", str(fx["manifest"]),
+                    "--remux-only", "--stills",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(r_bypass.returncode, 0)
+            self.assertIn("APPROVAL GATE BLOCKED", r_bypass.stderr + r_bypass.stdout)
+
+            # 2) APPROVAL.json omitting registry_sha256 MUST be blocked on full render
+            m_sha = ag_mod.normalized_file_sha256(fx["manifest"])
+            (tdp / "APPROVAL.json").write_text(
+                json.dumps({"status": "APPROVED", "approver": "owner", "manifest_sha256": m_sha}),
+                encoding="utf-8",
+            )
+            r_noreg_sha = subprocess.run(
+                ["node", str(RENDER_MJS), "--demo", str(demo_html), "--manifest", str(fx["manifest"])],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(r_noreg_sha.returncode, 0)
+            self.assertIn("registry", (r_noreg_sha.stderr + r_noreg_sha.stdout).lower())
+
+            # 3) Deleted assets_registry.json MUST be blocked by manifest contract check
+            fx["registry"].unlink()
+            r_del = subprocess.run(
+                ["node", str(RENDER_MJS), "--demo", str(demo_html), "--manifest", str(fx["manifest"]), "--stills"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(r_del.returncode, 0)
+            self.assertIn("assets_registry.json", r_del.stderr + r_del.stdout)
+
+    def test_hardening_engine_js_blocks_ctx_filter_incomplete_beat_and_empty_registry(self) -> None:
+        node_script = f"""
+        const fs = require('fs');
+        const vm = require('vm');
+        const code = fs.readFileSync({json.dumps(str(ENGINE_JS))}, 'utf8');
+        const sandbox = {{ window: {{}}, globalThis: null, console, Math, Date, Number, String, Object, Array, Set, Map, WeakMap, Symbol, Promise, Error, RegExp, Proxy, Reflect, parseFloat, parseInt, isFinite, Image: function() {{}} }};
+        sandbox.window = sandbox;
+        sandbox.globalThis = sandbox;
+        vm.runInNewContext(code, sandbox);
+        const EM = sandbox.EM;
+        const fakeCtx = {{
+          fillRect() {{}}, strokeRect() {{}}, roundRect() {{}},
+          save() {{}}, restore() {{}}, clearRect() {{}}, drawImage() {{}},
+          filter: 'none'
+        }};
+        const guarded = EM.createGuardedSceneContext(fakeCtx, 'unit-test');
+        let filterBlocked = false;
+        try {{ guarded.filter = 'blur(12px)'; }} catch (e) {{ filterBlocked = /ctx\\.filter/i.test(e.message); }}
+        if (!filterBlocked) {{ console.error('ctx.filter was not blocked'); process.exit(11); }}
+        // safe reset allowed
+        guarded.filter = 'none';
+
+        let incompleteBlocked = false;
+        try {{
+          EM.renderLayeredBeat(fakeCtx, {{ id: 0, start: 0, end: 2.0, layers: [{{ type: 'background', speed: 0.3 }}] }}, {{}}, {{ W: 1080, H: 1920, t: 0.5, dur: 2.0 }});
+        }} catch (e) {{ incompleteBlocked = /missing required core layer/i.test(e.message); }}
+        if (!incompleteBlocked) {{ console.error('incomplete beat in renderLayeredBeat not blocked'); process.exit(12); }}
+
+        const resEmptyReg = EM.validateSceneManifest({{
+          format: 'short',
+          beats: [{{
+            id: 0, start: 0, end: 2.0,
+            layers: [
+              {{ type: 'background', asset_id: 'bg0', speed: 0.3 }},
+              {{ type: 'subject', asset_id: 's0', speed: 1.0 }},
+              {{ type: 'foreground_dof', asset_id: 'fg0', speed: 1.5, blur_px: 12 }},
+              {{ type: 'z_sandwich_text', text: 'HI' }},
+              {{ type: 'texture', asset_id: 't0' }},
+              {{ type: 'grain', asset_id: 'g0', fps: 10 }}
+            ]
+          }}]
+        }}, {{ registry: {{ assets: [] }} }});
+        if (resEmptyReg.valid) {{ console.error('empty registry assets was not rejected'); process.exit(13); }}
+        console.log('ENGINE_HARDENING_OK');
+        """
+        proc = subprocess.run(["node", "-e", node_script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
+        self.assertIn("ENGINE_HARDENING_OK", proc.stdout)
 
 
 if __name__ == "__main__":

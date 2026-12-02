@@ -148,6 +148,20 @@ def _resolve_paths(
     }
 
 
+def _is_valid_png_image(path: Path) -> bool:
+    """Verify file exists and genuinely decodes as a non-trivial PNG image (rejects fake >100B text/garbage)."""
+    if not path.exists() or not path.is_file() or path.stat().st_size <= 100:
+        return False
+    try:
+        with Image.open(path) as im:
+            if (im.format or "").upper() != "PNG":
+                return False
+            im.load()
+            return im.size[0] >= 16 and im.size[1] >= 16
+    except Exception:
+        return False
+
+
 def evaluate_state(
     project_dir: str | Path,
     *,
@@ -177,8 +191,8 @@ def evaluate_state(
 
     has_manifest = manifest_sha is not None
     has_registry = registry_sha is not None
-    has_qa_sheet = paths["qa_sheet"].exists() and paths["qa_sheet"].stat().st_size > 100
-    has_contact_sheet = paths["contact_sheet"].exists() and paths["contact_sheet"].stat().st_size > 100
+    has_qa_sheet = _is_valid_png_image(paths["qa_sheet"])
+    has_contact_sheet = _is_valid_png_image(paths["contact_sheet"])
     preview_files = (
         sorted(list(paths["preview_dir"].glob("*.mp4")) + list(paths["preview_dir"].glob("*.png")))
         if paths["preview_dir"].exists()
@@ -212,7 +226,13 @@ def evaluate_state(
 
     if paths["approval"].exists():
         try:
-            approval_data = json.loads(paths["approval"].read_text(encoding="utf-8"))
+            loaded_approval = json.loads(paths["approval"].read_text(encoding="utf-8"))
+            if not isinstance(loaded_approval, dict):
+                approval_errors.append(
+                    f"APPROVAL.json root must be a JSON object (got {type(loaded_approval).__name__})"
+                )
+            else:
+                approval_data = loaded_approval
         except Exception as exc:
             approval_errors.append(f"Invalid JSON in APPROVAL.json: {exc}")
 
@@ -233,16 +253,16 @@ def evaluate_state(
     if approval_data is not None:
         if str(approval_data.get("status") or "").upper() != "APPROVED":
             approval_errors.append(f"APPROVAL.json status is {approval_data.get('status')!r} (expected 'APPROVED')")
-        elif approval_data.get("manifest_sha256") != manifest_sha:
+        elif not manifest_sha or approval_data.get("manifest_sha256") != manifest_sha:
             state = "STALE_REAPPROVAL_REQUIRED"
             approval_errors.append(
                 f"Manifest hash mismatch: APPROVAL.json={str(approval_data.get('manifest_sha256'))[:12]} "
                 f"!= current={str(manifest_sha)[:12]} (re-approval required)"
             )
-        elif approval_data.get("registry_sha256") and registry_sha and approval_data.get("registry_sha256") != registry_sha:
+        elif registry_sha and approval_data.get("registry_sha256") != registry_sha:
             state = "STALE_REAPPROVAL_REQUIRED"
             approval_errors.append(
-                f"Registry hash mismatch: APPROVAL.json={str(approval_data.get('registry_sha256'))[:12]} "
+                f"Registry hash mismatch: APPROVAL.json={str(approval_data.get('registry_sha256') or 'missing')[:12]} "
                 f"!= current={str(registry_sha)[:12]} (re-approval required)"
             )
         elif not missing and (vg_res is None or vg_res.get("passed")):
