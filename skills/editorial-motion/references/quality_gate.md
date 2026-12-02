@@ -1,6 +1,6 @@
-# Quality Gate & Export Checklist (`editorial-motion` v12 — Audio-First)
+# Quality Gate & Export Checklist (`editorial-motion` v13 — Technically Enforced)
 
-Run this checklist before building visuals (Stages 1–3) and again before locking any final MP4 export (Stage 6).
+Run this checklist before building visuals (Stages 1–3), before requesting Human Visual Approval (Stage 6A), and before locking any final MP4 export (Stage 6B). Every visual rule below is enforced mechanically by `check_script.py --visual-gate`, `check_script.py --final`, `asset_pipeline.py`, `approval_gate.py`, `editorial_engine.js`, and `render/render.mjs`. **There is no skip flag.**
 
 ## 0. Hard Audio-First Gate (Must Pass BEFORE Any Visual Build)
 - [ ] **`script.json` exists as single source of truth:** Contains `scenes[{id, narration, narration_spoken, on_screen}]` with numbers, years, acronyms, and codes spelled cleanly in `narration_spoken` (`1202` → `twelve oh two`, `AGC` → `A G C`, `72 KB` → `seventy-two kilobytes`).
@@ -14,22 +14,49 @@ Run this checklist before building visuals (Stages 1–3) and again before locki
 - [ ] **On-Screen Text Discipline:** Max **5 words per beat**, max **2 beats per scene**, max **1 kinetic beat per scene**, kinetic beats on **<=50% of scenes**, combined frame cap **<=12 words**, zero moral/conclusion sentences on screen, and zero narration/screen duplication.
 - [ ] **Channel Governance, Visual Identity & Voice Uniqueness:** `check_script.py --channel-root ... --account ... --video-meta ... --final` confirms non-empty `unique_angle`, allowed structures/K/T codes, **`palette` matches the channel bible's `primary_palette`**, **`font_set` is within the channel bible's `font_sets`**, cross-video originality over `lookback_n`, valid commercial-safe `voice_profile`, and **no two channels sharing an identical `voice_profile`**.
 
-## 2. Camera & Movement Ledger Gate
+## 2. Camera, Movement Ledger & Non-PPT Transitions Gate (Enforced by `visual_gate.py` & `editorial_engine.js`)
 - [ ] **Movement Ledger (`[scene | K | T]`) verified:**
   - No identical `K` camera code in two consecutive scenes.
   - No `K` code used more than `2×` per 20–60s video (`K18` Dolly Zoom max `1×`).
-  - Decorative transitions (beyond `T01` Hard Cut / `T11` Cross Dissolve) **max 3 distinct codes per video**, and **never two glitch codes (`T33–T36`) in the same video**.
   - Starting from 1 Mood Matrix row, **at least 1 `K` and 1 `T` are intentionally swapped** outside that row with a written narrative reason.
+- [ ] **4 Enforced Non-PPT Overlap Transitions (`scene_manifest.json`):** Every beat transition (`beat[1..N-1].transition`) MUST be one of `z_axis_photo_dive`, `fg_lens_occlusion_wipe`, `continuous_world_pan`, `color_wall_split_wipe`, with **zero consecutive repeats** and multi-type variety (`>=2` distinct for >=5 beats, `>=3` distinct for >=8 beats).
 - [ ] **Zero empty canvas corners:** Whenever applying `K07` roll or `K25` impact shake, background scale is `>=1.14×`.
 
-## 3. Visual Craft, Cutout Edge QA & Typography Gate
-- [ ] **6-Layer Parallax & Tactile Surfaces:** Every scene separates Background (`0.2–0.4×`), Subject (`1.0×`), Foreground (`1.3–1.8×`), Diegetic Text, TextureLabs overlay, and 35mm film grain boil (`8–12fps`). Zero raw flat un-textured solid colors.
-- [ ] **Cutout Edge QA (Dark + Light Test):** Every PNG cutout is inspected on **both dark AND light backgrounds** for zero white/black halos, zero color fringing, and smooth anti-aliased alpha.
-- [ ] **Font Pairing Diversity & Linux Parity:** Video uses a font set from the channel bible's `font_sets` (drawn from `data/visual_catalog.json`), and `--stills` QA confirms `[FONT OK]` metrics in Chromium across every `headline_stack` and `accent_stack` font before full render.
-- [ ] **60fps Pre-Baked Preview:** Zero per-frame `ctx.filter` calls inside live render loops (pre-bake blur/grayscale once on load).
+## 3. Technical Visual Grammar Gate (`check_script.py --visual-gate` / `--final`, NO Skip Flag)
+- [ ] **Valid `scene_manifest.json` Contract:** Every beat defines `id`, `start`/`end` aligned to `timing.json`, `template`, complete 6-layer stack (`background`, `subject`, `foreground_dof`, `z_sandwich_text`, `texture`, `grain`), stop-motion `prop`, and Non-PPT `transition`. `render/render.mjs` refuses to run without a valid manifest.
+- [ ] **Beat Duration & Density Discipline:**
+  - Short (`9:16`): every beat **1.5–3.0s**. Long (`16:9`): every beat **4.0–7.0s**.
+  - Unique visual assets meet duration floor (prevents sparse-image shortcuts).
+  - Template reuse stays below cap (`max_template_share <= 40%` Short / `<= 25%` Long >=12 beats; `template_reuse_ratio <= 0.65` Short / `<= 0.60` Long; max 2 consecutive identical templates).
+- [ ] **6-Layer Multi-Speed Parallax, DOF, Grain & Puppetry Bounds:**
+  - Background speed `0.2–0.4×`, Subject cutout speed `1.0×`, Foreground DOF speed `1.3–1.8×`.
+  - Foreground shallow DOF blur strictly **8–18px** (pre-baked once on load; zero live per-frame `ctx.filter`).
+  - Z-Sandwich typography depth-masked behind Subject PNG alpha mask.
+  - Film grain boil **8–12fps**; stop-motion prop puppetry **6–12fps** (at least 1 prop beat on videos >=4 beats).
+- [ ] **Asset Provenance Registry & Zero Silent Fallback (`asset_pipeline.py`):**
+  - `assets_registry.json` logs `id`, `kind` (`photo|cutout|texture|prop`), `path`, `source`, `license`, 64-char `sha256`, and `status` (`real` or `USER_APPROVED_FALLBACK` with `approval_note`). Any `status: "fallback"` is **blocking**.
+  - `fetch_texturelabs.py` exits `42` and writes `BLOCKED.json` on failure (never generates synthetic PIL noise).
+  - Every texture passes statistical entropy/autocorrelation QA (`entropy >= 3.2 bits`, `std_dev >= 5.0`, `autocorr_max >= 0.18`, `block_var_ratio >= 0.015`, `block64_var_ratio >= 0.005`) and non-synthetic provenance check.
+- [ ] **Automated Cutout Alpha/Edge/Halo QA + Dark/Light QA Sheet (`cutout_pipeline.py` / `asset_pipeline.py`):**
+  - Every `cutout` / `prop` PNG has real alpha channel, `5–92%` transparent pixels, `>=4%` opaque pixels, non-bounding-box silhouette (`bbox_fill_ratio <= 0.985`), and low halo (`white_halo_ratio <= 0.35`, `black_halo_ratio <= 0.35`).
+  - Dark + Light checkerboard `cutout_qa_sheet.png` rendered for human inspection.
+- [ ] **Anti-PPT Scene Code Lint & Runtime Context Guard:**
+  - `editorial_engine.js` removes `drawRectCover` and wraps scene contexts with `createGuardedSceneContext` blocking `fillRect`, `strokeRect`, `roundRect`.
+  - `visual_gate.py` static lint confirms zero `fillRect`/`strokeRect`/`roundRect`/`drawRectCover`/UI card/raw boxy `ctx.drawImage`/live `ctx.filter` hits.
+- [ ] **Post-Render Short Motion Energy Check:** Sampling frames across preview clips / beats confirms non-static motion (`mean_mad >= 1.2` and `changed_px_ratio >= 0.015` per beat).
+- [ ] **Numeric Proof Output:** `PASS` is valid ONLY when concrete numeric metrics are printed for every check above.
+- [ ] **Font Pairing Diversity & Linux Parity:** Video uses a font set from the channel bible's `font_sets` (`data/visual_catalog.json`), and `--stills` confirms `[FONT OK]` metrics in Chromium before full render.
 
-## 4. Alignment, Audio, Licensing & Accessibility Sidecar Gate
-- [ ] **Owner-Approved BGM + Synced SFX:** At least 2–3 documentary BGM options auditioned; visual impacts/transitions have synced SFX; BGM ducks `-14` to `-18 dB` under voiceover.
+## 4. Human Visual Approval Gate (`approval_gate.py` & `render/render.mjs`)
+- [ ] **State Machine Complete (`AWAITING_HUMAN_APPROVAL`):**
+  1. Valid `scene_manifest.json`
+  2. Valid `assets_registry.json` + Dark/Light `cutout_qa_sheet.png`
+  3. Midpoint stills + stitched `contact_sheet.png`
+  4. Short 3–5s preview clips per scene type (`render.mjs --stills --preview-clips`) verified for motion energy
+- [ ] **Signed `APPROVAL.json` Hash Lock:** Full render is BLOCKED until human owner approves and `approval_gate.py approve` writes `APPROVAL.json` containing exact `manifest_sha256` and `registry_sha256`. Any edit to `scene_manifest.json` or `assets_registry.json` flips state to `STALE_REAPPROVAL_REQUIRED` and causes `render.mjs` to refuse full render until re-approved.
+
+## 5. Alignment, Audio, Licensing & Accessibility Sidecar Gate
+- [ ] **Owner-Approved BGM + Synced SFX:** At least 2–3 documentary BGM options auditioned; visual impacts/transitions have synced SFX; final master `-14.0 LUFS` / `-1.5 dBTP` via 2-pass loudnorm (`render.mjs` untouched).
 - [ ] **Word-Level Alignment (`timing.json`):** Kinetic beats anchor to `anchorWord` from Whisper forced alignment (`offset: -0.05s`, `hold >= 0.30s`).
 - [ ] **Mandatory Sidecar Captions (`narration.srt` / `.vtt`):** Final export emits off-canvas sidecar captions from viewer-facing `narration` (never burned onto the canvas).
 - [ ] **Assets & TTS License Clearance (`assets_ledger.md`):** Every media file, TTS model (Kokoro Apache 2.0 / Chatterbox MIT + PerTh watermark), and any voice cloning reference clip (written consent/commercial license required) is logged in `assets_ledger.md`.
