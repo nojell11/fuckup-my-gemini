@@ -62,10 +62,10 @@ MIN_CHANGED_PX_RATIO = 0.015
 
 # Scene code anti-PPT / anti-UI-card static lint patterns
 SCENE_LINT_RULES: list[tuple[str, re.Pattern[str]]] = [
-    ("flat_fillRect", re.compile(r"(?<!\bclear)\.fillRect\s*\(")),
-    ("flat_strokeRect", re.compile(r"\.strokeRect\s*\(")),
-    ("flat_roundRect", re.compile(r"\.roundRect\s*\(")),
-    ("boxy_drawRectCover", re.compile(r"\bdrawRectCover\s*\(")),
+    ("flat_fillRect", re.compile(r"(?:\.fillRect|\[\s*['\"`]fillRect['\"`]\s*\])\s*\(")),
+    ("flat_strokeRect", re.compile(r"(?:\.strokeRect|\[\s*['\"`]strokeRect['\"`]\s*\])\s*\(")),
+    ("flat_roundRect", re.compile(r"(?:\.roundRect|\[\s*['\"`]roundRect['\"`]\s*\])\s*\(")),
+    ("boxy_drawRectCover", re.compile(r"(?:\bdrawRectCover|\[\s*['\"`]drawRectCover['\"`]\s*\])\s*\(")),
     (
         "ui_card_or_button",
         re.compile(
@@ -73,8 +73,25 @@ SCENE_LINT_RULES: list[tuple[str, re.Pattern[str]]] = [
             re.IGNORECASE,
         ),
     ),
-    ("per_frame_ctx_filter", re.compile(r"\bctx\.filter\s*=")),
+    (
+        "per_frame_ctx_filter",
+        re.compile(
+            r"\b[A-Za-z_$][\w$]*(?:\.filter|\[\s*['\"`]filter['\"`]\s*\])\s*=(?!=)\s*(?!['\"`](?:none)?['\"`]\s*(?:[;,\n\r\)]|$))",
+            re.IGNORECASE,
+        ),
+    ),
 ]
+
+DRAW_IMAGE_CALL_RE = re.compile(
+    r"\b[A-Za-z_$][\w$]*(?:\.drawImage|\[\s*['\"`]drawImage['\"`]\s*\])\s*\("
+)
+RESTORE_CALL_RE = re.compile(
+    r"\b[A-Za-z_$][\w$]*(?:\.restore|\[\s*['\"`]restore['\"`]\s*\])\s*\("
+)
+TORN_RECT_CALL_RE = re.compile(r"\btraceTornRect\s*\(")
+CLIP_CALL_RE = re.compile(
+    r"\b[A-Za-z_$][\w$]*(?:\.clip|\[\s*['\"`]clip['\"`]\s*\])\s*\("
+)
 
 
 def _strip_js_comments(js: str) -> str:
@@ -99,15 +116,24 @@ def lint_scene_code(source_text: str) -> dict[str, Any]:
             snippet = cleaned[max(0, m.start() - 25) : min(len(cleaned), m.end() + 35)].replace("\n", " ").strip()
             violations.append({"rule": rule_name, "snippet": snippet})
 
-    # Detect raw boxy photo ctx.drawImage inside renderScene without torn-edge/layered primitive
-    rs_idx = cleaned.find("renderScene")
-    if rs_idx != -1:
-        rs_body = cleaned[rs_idx:]
-        if re.search(r"\bctx\.drawImage\s*\(", rs_body) and "traceTornRect" not in rs_body:
-            violations.append({
-                "rule": "raw_boxy_photo_drawImage",
-                "snippet": "Raw ctx.drawImage() inside renderScene without traceTornRect or EM 6-layer primitives",
-            })
+    # Detect raw boxy photo drawImage() inside renderScene/onCustomOverlay without local traceTornRect() + clip()
+    candidates = [idx for idx in (cleaned.find("renderScene"), cleaned.find("onCustomOverlay")) if idx != -1]
+    if candidates:
+        rs_body = cleaned[min(candidates):]
+        for m in DRAW_IMAGE_CALL_RE.finditer(rs_body):
+            win_start = max(0, m.start() - 450)
+            preceding = rs_body[win_start : m.start()]
+            # Restrict local scope to after the most recent .restore() call so a single torn rect
+            # in an earlier scene cannot whitelist raw boxy drawImage calls in later scenes.
+            restores = list(RESTORE_CALL_RE.finditer(preceding))
+            if restores:
+                preceding = preceding[restores[-1].end():]
+            if not (TORN_RECT_CALL_RE.search(preceding) and CLIP_CALL_RE.search(preceding)):
+                snippet = rs_body[max(0, m.start() - 25) : min(len(rs_body), m.end() + 35)].replace("\n", " ").strip()
+                violations.append({
+                    "rule": "raw_boxy_photo_drawImage",
+                    "snippet": f"Raw drawImage() without local traceTornRect()+clip(): {snippet}",
+                })
 
     return {
         "passed": len(violations) == 0,
@@ -348,6 +374,14 @@ def run_visual_gate(
     cur_tmpl: str | None = None
     cur_tmpl_run = 0
 
+    def _visual_asset_key(aid: str) -> str:
+        entry = assets_by_id.get(aid)
+        if isinstance(entry, dict):
+            h = str(entry.get("sha256") or "").strip().lower()
+            if h:
+                return f"sha256:{h}"
+        return f"id:{aid}"
+
     for idx, beat in enumerate(beats):
         if not isinstance(beat, dict):
             errors.append(f"Beat #{idx}: expected object")
@@ -362,14 +396,23 @@ def run_visual_gate(
         if b_end <= b_start:
             errors.append(f"Beat {bid}: end ({b_end}) must be > start ({b_start})")
             continue
+        if b_start < -1e-6:
+            errors.append(f"Beat {bid}: start {b_start:.2f}s cannot be negative")
+        if idx == 0 and b_start > 0.05:
+            errors.append(f"Beat {bid}: first beat start {b_start:.2f}s must begin at 0.0s")
         dur = b_end - b_start
         beat_durs.append(dur)
         if dur < min_dur - 1e-6 or dur > max_dur + 1e-6:
             errors.append(
                 f"Beat {bid}: duration {dur:.2f}s outside {fmt} bounds [{min_dur:.1f}, {max_dur:.1f}]s"
             )
-        if prev_end is not None and b_start < prev_end - 0.05:
-            errors.append(f"Beat {bid}: start {b_start:.2f}s overlaps prior beat end {prev_end:.2f}s")
+        if prev_end is not None:
+            if b_start < prev_end - 0.05:
+                errors.append(f"Beat {bid}: start {b_start:.2f}s overlaps prior beat end {prev_end:.2f}s")
+            elif b_start > prev_end + 0.05:
+                errors.append(
+                    f"Beat {bid}: timeline gap of {b_start - prev_end:.2f}s after prior beat end {prev_end:.2f}s"
+                )
         prev_end = b_end
 
         tmpl = str(beat.get("template") or beat.get("scene_type") or "default").strip()
@@ -385,6 +428,12 @@ def run_visual_gate(
         if not isinstance(layers, list):
             errors.append(f"Beat {bid}: layers must be a list")
             layers = []
+        for layer_item in layers:
+            if isinstance(layer_item, dict):
+                if str(layer_item.get("status") or "").strip().lower() == "fallback":
+                    errors.append(
+                        f"Beat {bid}: layer {layer_item.get('type')!r} has inline status='fallback' (blocked)"
+                    )
         by_type = {str(l.get("type")): l for l in layers if isinstance(l, dict) and l.get("type")}
         missing_layers = [req for req in REQUIRED_CORE_LAYERS if req not in by_type]
         if missing_layers:
@@ -398,7 +447,7 @@ def run_visual_gate(
             aid = str(bg.get("asset_id") or bg.get("asset") or "").strip()
             if aid:
                 unique_all_assets.add(aid)
-                unique_visual_assets.add(aid)
+                unique_visual_assets.add(_visual_asset_key(aid))
                 if aid not in assets_by_id:
                     errors.append(f"Beat {bid}: background asset {aid!r} not found in assets_registry.json")
             else:
@@ -418,7 +467,7 @@ def run_visual_gate(
                 errors.append(f"Beat {bid}: subject layer missing alpha cutout asset_id")
             else:
                 unique_all_assets.add(aid)
-                unique_visual_assets.add(aid)
+                unique_visual_assets.add(_visual_asset_key(aid))
                 entry = assets_by_id.get(aid)
                 if not entry:
                     errors.append(f"Beat {bid}: subject cutout {aid!r} missing from assets_registry.json")
@@ -445,7 +494,7 @@ def run_visual_gate(
                 errors.append(f"Beat {bid}: foreground_dof layer missing cutout/prop asset_id")
             else:
                 unique_all_assets.add(aid)
-                unique_visual_assets.add(aid)
+                unique_visual_assets.add(_visual_asset_key(aid))
                 entry = assets_by_id.get(aid)
                 if not entry:
                     errors.append(f"Beat {bid}: foreground_dof asset {aid!r} missing from assets_registry.json")
@@ -498,16 +547,20 @@ def run_visual_gate(
         grain = by_type.get("grain")
         if grain:
             aid = str(grain.get("asset_id") or grain.get("asset") or "").strip()
-            if aid:
+            if not aid:
+                errors.append(f"Beat {bid}: grain layer missing texture asset_id")
+            else:
                 unique_all_assets.add(aid)
                 entry = assets_by_id.get(aid)
                 if not entry:
                     errors.append(f"Beat {bid}: grain asset {aid!r} missing from assets_registry.json")
+                elif entry.get("kind") != "texture":
+                    errors.append(f"Beat {bid}: grain asset {aid!r} has kind={entry.get('kind')!r} (expected 'texture')")
                 elif entry.get("status") == "fallback":
                     errors.append(f"Beat {bid}: grain asset {aid!r} has status='fallback' (blocked)")
                 else:
                     trep = texture_reports.get(aid)
-                    if entry.get("kind") == "texture" and (not trep or not trep.get("passed")):
+                    if not trep or not trep.get("passed"):
                         errors.append(f"Beat {bid}: grain texture {aid!r} failed entropy/provenance QA")
             try:
                 gfps = float(grain.get("fps"))
@@ -518,21 +571,30 @@ def run_visual_gate(
                 errors.append(f"Beat {bid}: grain.fps missing/invalid")
 
         prop = beat.get("prop")
-        if isinstance(prop, dict):
-            prop_beat_count += 1
+        if prop is not None and not isinstance(prop, dict):
+            errors.append(f"Beat {bid}: prop must be an object")
+        elif isinstance(prop, dict):
+            if str(prop.get("status") or "").strip().lower() == "fallback":
+                errors.append(f"Beat {bid}: prop has inline status='fallback' (blocked)")
             paid = str(prop.get("asset_id") or prop.get("asset") or "").strip()
-            if paid:
+            if not paid:
+                errors.append(f"Beat {bid}: prop missing cutout/prop asset_id")
+            else:
                 unique_all_assets.add(paid)
-                unique_visual_assets.add(paid)
+                unique_visual_assets.add(_visual_asset_key(paid))
                 entry = assets_by_id.get(paid)
                 if not entry:
                     errors.append(f"Beat {bid}: prop asset {paid!r} missing from assets_registry.json")
                 elif entry.get("kind") not in ("prop", "cutout"):
                     errors.append(f"Beat {bid}: prop asset {paid!r} must be kind 'prop' or 'cutout'")
+                elif entry.get("status") == "fallback":
+                    errors.append(f"Beat {bid}: prop asset {paid!r} has status='fallback' (blocked)")
                 else:
                     crep = cutout_reports.get(paid)
                     if not crep or not crep.get("passed"):
                         errors.append(f"Beat {bid}: prop cutout {paid!r} failed real alpha/halo QA")
+                    else:
+                        prop_beat_count += 1
             try:
                 pfps = float(prop.get("fps"))
                 puppet_fps_vals.append(pfps)
