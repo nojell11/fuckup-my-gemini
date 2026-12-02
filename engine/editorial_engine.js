@@ -80,6 +80,15 @@ function createGuardedSceneContext(rawCtx) {
       return typeof val === 'function' ? val.bind(target) : val;
     },
     set(target, prop, value) {
+      if (prop === 'filter') {
+        const v = String(value == null ? '' : value).trim().toLowerCase();
+        if (v !== '' && v !== 'none') {
+          throw new Error(
+            `[editorial-motion] Live per-frame ctx.filter='${value}' is blocked in scene API. ` +
+            'Use pre-baked foreground DOF blur via drawForegroundDofLayer().'
+          );
+        }
+      }
       target[prop] = value;
       return true;
     }
@@ -1203,9 +1212,13 @@ function validateSceneManifest(manifest, opts = {}) {
   const maxDur = fmt === 'long' ? LAYER_LIMITS.longBeatMax : LAYER_LIMITS.shortBeatMax;
 
   const assetsById = new Map();
-  const regAssets = (opts.registry && Array.isArray(opts.registry.assets))
+  const hasExplicitRegistry = Boolean(opts.registry && typeof opts.registry === 'object');
+  const regAssets = (hasExplicitRegistry && Array.isArray(opts.registry.assets))
     ? opts.registry.assets
     : (Array.isArray(manifest.assets) ? manifest.assets : []);
+  if (hasExplicitRegistry && (!Array.isArray(opts.registry.assets) || opts.registry.assets.length === 0)) {
+    errors.push('registry.assets must be a non-empty array');
+  }
   regAssets.forEach((a) => {
     if (a && a.id) assetsById.set(String(a.id), a);
   });
@@ -1217,6 +1230,7 @@ function validateSceneManifest(manifest, opts = {}) {
   }
 
   let prevTrans = null;
+  let prevEnd = null;
   beats.forEach((beat, idx) => {
     const bid = beat && beat.id != null ? beat.id : idx;
     if (!beat || typeof beat !== 'object') {
@@ -1232,6 +1246,20 @@ function validateSceneManifest(manifest, opts = {}) {
       if (dur < minDur - 1e-6 || dur > maxDur + 1e-6) {
         errors.push(`Beat ${bid}: duration ${dur.toFixed(2)}s outside ${fmt} range [${minDur}, ${maxDur}]s`);
       }
+      if (start < -1e-6) {
+        errors.push(`Beat ${bid}: start ${start.toFixed(2)}s cannot be negative`);
+      }
+      if (idx === 0 && start > 0.05) {
+        errors.push(`Beat ${bid}: first beat start=${start.toFixed(2)}s must begin at 0.0s`);
+      }
+      if (prevEnd !== null) {
+        if (start < prevEnd - 0.05) {
+          errors.push(`Beat ${bid}: start ${start.toFixed(2)}s overlaps previous beat end ${prevEnd.toFixed(2)}s`);
+        } else if (start > prevEnd + 0.05) {
+          errors.push(`Beat ${bid}: timeline gap of ${(start - prevEnd).toFixed(2)}s after previous beat end ${prevEnd.toFixed(2)}s`);
+        }
+      }
+      prevEnd = end;
     }
 
     const layers = Array.isArray(beat.layers) ? beat.layers : [];
@@ -1261,8 +1289,19 @@ function validateSceneManifest(manifest, opts = {}) {
       }
     });
 
+    const requireLayerAsset = (layerObj, layerName) => {
+      if (!layerObj) return;
+      const aid = String(layerObj.asset_id || layerObj.asset || '').trim();
+      if (!aid) {
+        errors.push(`Beat ${bid}: ${layerName} layer must specify an asset_id`);
+      } else if (opts.registry && assetsById.size > 0 && !assetsById.has(aid)) {
+        errors.push(`Beat ${bid}: ${layerName} asset '${aid}' not found in registry`);
+      }
+    };
+
     const bg = byType.get('background');
     if (bg) {
+      requireLayerAsset(bg, 'background');
       const sp = finiteNum(bg.speed);
       if (sp === null || sp < LAYER_LIMITS.bgSpeedMin || sp > LAYER_LIMITS.bgSpeedMax) {
         errors.push(`Beat ${bid}: background.speed=${bg.speed} outside [${LAYER_LIMITS.bgSpeedMin}, ${LAYER_LIMITS.bgSpeedMax}]`);
@@ -1270,16 +1309,15 @@ function validateSceneManifest(manifest, opts = {}) {
     }
     const subj = byType.get('subject');
     if (subj) {
+      requireLayerAsset(subj, 'subject');
       const sp = finiteNum(subj.speed);
       if (sp === null || Math.abs(sp - LAYER_LIMITS.subjectSpeed) > 1e-6) {
         errors.push(`Beat ${bid}: subject.speed=${subj.speed} must equal ${LAYER_LIMITS.subjectSpeed}`);
       }
-      if (!subj.asset && !subj.asset_id) {
-        errors.push(`Beat ${bid}: subject layer must specify an alpha cutout asset`);
-      }
     }
     const fg = byType.get('foreground_dof');
     if (fg) {
+      requireLayerAsset(fg, 'foreground_dof');
       const sp = finiteNum(fg.speed);
       const blurPx = finiteNum(fg.blur_px);
       if (sp === null || sp < LAYER_LIMITS.fgSpeedMin || sp > LAYER_LIMITS.fgSpeedMax) {
@@ -1296,17 +1334,29 @@ function validateSceneManifest(manifest, opts = {}) {
       }
     }
     const tex = byType.get('texture');
-    if (tex && !tex.asset && !tex.asset_id) {
-      errors.push(`Beat ${bid}: texture layer must specify a verified texture asset`);
+    if (tex) {
+      requireLayerAsset(tex, 'texture');
     }
     const grain = byType.get('grain');
     if (grain) {
+      requireLayerAsset(grain, 'grain');
       const gfps = finiteNum(grain.fps);
       if (gfps === null || gfps < LAYER_LIMITS.grainFpsMin || gfps > LAYER_LIMITS.grainFpsMax) {
         errors.push(`Beat ${bid}: grain.fps=${grain.fps} outside [${LAYER_LIMITS.grainFpsMin}, ${LAYER_LIMITS.grainFpsMax}]`);
       }
     }
     if (beat.prop && typeof beat.prop === 'object') {
+      if (String(beat.prop.status || '').toLowerCase() === 'fallback') {
+        errors.push(`Beat ${bid}: prop status='fallback' is blocked`);
+      }
+      requireLayerAsset(beat.prop, 'prop');
+      const paid = String(beat.prop.asset_id || beat.prop.asset || '').trim();
+      if (paid && assetsById.has(paid)) {
+        const regEntry = assetsById.get(paid);
+        if (String(regEntry.status || '').toLowerCase() === 'fallback') {
+          errors.push(`Beat ${bid}: prop asset '${paid}' has status='fallback' in registry (blocked)`);
+        }
+      }
       const pfps = finiteNum(beat.prop.fps);
       if (pfps === null || pfps < LAYER_LIMITS.puppetFpsMin || pfps > LAYER_LIMITS.puppetFpsMax) {
         errors.push(`Beat ${bid}: prop.fps=${beat.prop.fps} outside [${LAYER_LIMITS.puppetFpsMin}, ${LAYER_LIMITS.puppetFpsMax}]`);
@@ -1336,8 +1386,23 @@ function assertValidSceneManifest(manifest, opts = {}) {
 }
 
 function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
-  const layers = Array.isArray(beat.layers) ? beat.layers : [];
-  const byType = new Map(layers.map(l => [l.type, l]));
+  if (!beat || !Array.isArray(beat.layers)) {
+    throw new Error('[editorial-motion] renderLayeredBeat requires a beat object with layers[]');
+  }
+  const layers = beat.layers;
+  const byType = new Map(layers.filter(l => l && l.type).map(l => [String(l.type), l]));
+  const missingCore = REQUIRED_CORE_LAYERS.filter(req => !byType.has(req));
+  if (missingCore.length > 0) {
+    throw new Error(`[editorial-motion] Beat ${beat.id != null ? beat.id : '?'}: missing required core layer(s): ${missingCore.join(', ')}`);
+  }
+  for (const l of layers) {
+    if (l && String(l.status || '').toLowerCase() === 'fallback') {
+      throw new Error(`[editorial-motion] Beat ${beat.id != null ? beat.id : '?'} layer '${l.type}': status='fallback' is blocked.`);
+    }
+  }
+  if (beat.prop && typeof beat.prop === 'object' && String(beat.prop.status || '').toLowerCase() === 'fallback') {
+    throw new Error(`[editorial-motion] Beat ${beat.id != null ? beat.id : '?'} prop: status='fallback' is blocked.`);
+  }
   const dur = Math.max(0.1, (Number(beat.end) - Number(beat.start)) || 2.5);
   const p = clamp01(localT / dur);
   const resolveImg = (layer) => {
@@ -1351,6 +1416,9 @@ function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
   const subj = byType.get('subject');
   const fg = byType.get('foreground_dof');
   const tex = byType.get('texture');
+  if (!String(ztxt.text || '').trim()) {
+    throw new Error(`[editorial-motion] Beat ${beat.id != null ? beat.id : '?'}: z_sandwich_text requires non-empty text`);
+  }
 
   // Layers 1-3: Background (0.2-0.4x) -> Z-Sandwich Text -> Subject PNG cutout (1.0x)
   drawZSandwichText(ctx, {
@@ -1730,7 +1798,8 @@ function mountEditorialPreview(config) {
       const prevP = Math.min(1.0, (prev.dur + localT) / prevLife);
       ctxA.clearRect(0, 0, activeW, activeH);
       renderScene(guardedCtxA, prev.id, prevP, time, IMG, CACHE, HT, prev.dur + localT, prev);
-      if (strictNonPpt || ALLOWED_NON_PPT_TRANSITIONS.includes(sc.trans)) {
+      const enforceNonPpt = Boolean(strictNonPpt || activeManifest);
+      if (enforceNonPpt || ALLOWED_NON_PPT_TRANSITIONS.includes(sc.trans)) {
         const fgLayer = sc._beat && Array.isArray(sc._beat.layers)
           ? sc._beat.layers.find(l => l && l.type === 'foreground_dof')
           : null;
@@ -1816,12 +1885,12 @@ function mountEditorialPreview(config) {
         CACHE[ek + '_blur'] = prebake(IMG[ek], 'blur(12px)', 640, 28);
       }
     });
-    global.renderAt(curT, totalDur);
     resolveAssetsReady({
       loaded: loadedAssets,
       failed: failedAssets,
       total: keys.length
     });
+    global.renderAt(curT, totalDur);
   }
 
   if (keys.length === 0) {
@@ -1851,7 +1920,11 @@ function mountEditorialPreview(config) {
     });
   }
 
-  global.renderAt(0, totalDur);
+  // Defer initial render until images settle in manifest mode so verifyCutoutAlphaRuntime
+  // never throws synchronously on unloaded Image() handles before onload completes.
+  if (!activeManifest && keys.length > 0) {
+    global.renderAt(0, totalDur);
+  }
 
   if (exportMode) return;
 
