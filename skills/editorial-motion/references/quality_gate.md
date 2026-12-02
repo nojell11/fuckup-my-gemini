@@ -38,6 +38,7 @@ Run this checklist before building visuals (Stages 1–3), before requesting Hum
   - Real TextureLabs surfaces are sourced from the verified local archive (`D:\Channel\_assets\textures\`) or downloaded directly via **`/browser`** (`https://texturelabs.org/`, logging exact texture page URLs) instead of automated `curl` scraping (`fetch_texturelabs.py` is deprecated/fail-closed only: exits `42` + writes `BLOCKED.json`, never generates synthetic PIL noise).
   - Every texture passes statistical entropy/autocorrelation QA (`entropy >= 3.2 bits`, `std_dev >= 5.0`, `autocorr_max >= 0.18`, `block_var_ratio >= 0.015`, `block64_var_ratio >= 0.005`) and non-synthetic provenance check.
 - [ ] **Automated Cutout Alpha/Edge/Halo QA + Dark/Light QA Sheet (`cutout_pipeline.py` / `asset_pipeline.py`):**
+  - Episode includes all 3 visual asset categories (Hero Subject Cutouts, Contextual Foreground DOF Props, Grounded Interactive/Puppetry Props) built from authentic archival photos and/or bespoke solid-backdrop studio stills via the `image-generator` subagent (never sparse boxed photos alone or raw Canvas shapes).
   - Every `cutout` / `prop` PNG has real alpha channel, `5–92%` transparent pixels, `>=4%` opaque pixels, non-bounding-box silhouette (`bbox_fill_ratio <= 0.985`), and low halo (`white_halo_ratio <= 0.35`, `black_halo_ratio <= 0.35`).
   - Dark + Light checkerboard `cutout_qa_sheet.png` rendered for human inspection.
 - [ ] **Anti-PPT Scene Code Lint & Runtime Context Guard:**

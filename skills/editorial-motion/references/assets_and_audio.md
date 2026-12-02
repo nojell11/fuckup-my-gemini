@@ -73,9 +73,16 @@ python C:\Users\A\.gemini\config\skills\editorial-motion\scripts\fetch_audio.py 
 
 ---
 
-## 3. Cutout Asset Preparation (`D:\Channel\_assets\cutouts\`)
-- Prefer **authentic archival/editorial photos** (or generate bespoke studio stills with `image-generator` using clean neutral backgrounds for easy cutout).
-- Remove background cleanly to transparent `.png` (feathered edge `0.5–1px` so edges never look jagged).
-- Match every cutout to the scene's lighting via:
-  1. Consistent color grade (e.g., B&W halftone for `vox-editorial-grid`, warm Kodak tone for `retro-cutout-desk`).
-  2. Soft contact/drop shadow (`rgba(0,0,0,0.35)`, offset matching the scene's light direction).
+## 3. 3-Category Cutout & Prop Asset Preparation (`D:\Channel\_assets\cutouts\`)
+Combine **authentic archival/editorial photos** (Public Domain / Wikimedia) with **parallel bespoke studio stills from the `image-generator` subagent** so no episode falls back to sparse boxed photos or primitive Canvas drawings.
+
+### Mandatory 3 Asset Categories per Video
+1. **Hero Subject Cutouts (`1.0×` speed):** Focal objects, machines, artifacts, or figures isolated on clean solid backdrops (`#FFFFFF` or `#000000`) so they can overlap giant Z-Sandwich typography cleanly.
+2. **Contextual Foreground DOF Props (`1.3–1.8×` speed, pre-baked `8–18px` blur):** Near-lens contextual props (e.g. rear-view period crowd, overhead coffee mug, magnifying glass, desk rim) that enter, animate, and sweep across the lens for `fg_lens_occlusion_wipe` transitions.
+3. **Grounded Interactive / Puppetry Props (`6–12fps` stepped stop-motion):** Articulated props split into separate PNG parts when needed (`hand_left` + `hand_right`, `crowd_left` + `crowd_right`, `hand_pen`) and **always paired with their physical anchor** (e.g. typing hands positioned directly over a real `keyboard` cutout, writing hand touching the document — never floating in empty air).
+
+### Prompting, Segmentation & Provenance Rules
+- **Clean Solid Backdrop Prompts:** When invoking `image-generator`, explicitly request an isolated editorial/archival studio photograph centered on a **clean solid `#FFFFFF` (white) or `#000000` (black) background** matching the episode's era & lighting (never ask `image-generator` for TextureLabs base surfaces — textures MUST come from TextureLabs via `/browser` or verified local archive).
+- **Real Alpha Segmentation & Dark/Light QA:** Segment every archival and `image-generator` image with `scripts/cutout_pipeline.py` (`rembg` + alpha-masked halo decontamination), inspect `cutout_qa_sheet.png` on **both dark AND light checkerboards**, and verify zero white/black halos or rectangular bounding-box masks.
+- **Registry Provenance:** Record each bespoke cutout/prop in `assets_registry.json` with `kind: "cutout"` or `"prop"`, `source: "subagent:image-generator (<subject>)"`, `license: "AI studio asset (project-owned)"`, `sha256`, and `status: "real"` (avoid wording like `"pil"`, `"synthetic"`, `"generated"`, or `"fallback"` in `source` so it is cleanly distinguished from forbidden synthetic texture fallbacks), and log it in `assets_ledger.md`.
+- **Scene Lighting Match:** Match every cutout to the scene via consistent color grade (e.g., B&W halftone for `vox-editorial-grid`, warm Kodak tone for `retro-cutout-desk`) and grounded contact/drop shadow (`rgba(0,0,0,0.35)` matching scene light direction).
