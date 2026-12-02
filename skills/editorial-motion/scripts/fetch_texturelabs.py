@@ -213,12 +213,16 @@ def main():
         sys.exit(EXIT_BLOCKED)
 
     downloaded = []
+    last_detail_block = None
+    last_detail_status = status
     for page_url in pages:
         if len(downloaded) >= args.limit:
             break
         p_status, p_headers, p_html, p_err = fetch_response(page_url)
         p_block = detect_block_reason(p_status, p_headers, p_html, p_err)
         if p_block:
+            last_detail_block = p_block
+            last_detail_status = p_status
             continue
         slug = page_url.rstrip("/").split("/")[-1]
 
@@ -249,12 +253,13 @@ def main():
             print(f"OK {dest} ({sz_kb} KB, sha256={digest[:12]}) <- {img_url}")
 
     if not downloaded:
-        reason = f"0 valid texture images downloaded for query {args.query!r} from {len(pages)} TextureLabs page(s)"
+        detail_suffix = f" (last detail error: {last_detail_block})" if last_detail_block else ""
+        reason = f"0 valid texture images downloaded for query {args.query!r} from {len(pages)} TextureLabs page(s){detail_suffix}"
         write_blocked_report(
             blocked_path,
             query=args.query,
             url=search_url,
-            http_status=status,
+            http_status=last_detail_status if last_detail_block else status,
             reason=reason,
             out_dir=out_dir,
         )

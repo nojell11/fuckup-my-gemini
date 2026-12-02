@@ -17,6 +17,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 VALID_KINDS = ("photo", "cutout", "texture", "prop")
 VALID_STATUSES = ("real", "fallback", "USER_APPROVED_FALLBACK")
+SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+SYNTHETIC_SOURCE_RE = re.compile(
+    r"\b(?:pil|pillow|synthetic|generated|procedural|random[_\s-]?noise|dummy|placeholder|fallback)\b",
+    re.IGNORECASE,
+)
 
 # Cutout QA thresholds
 CUTOUT_MIN_TRANSPARENT_RATIO = 0.05
@@ -39,6 +45,7 @@ TEXTURE_MIN_ENTROPY_BITS = 3.2
 TEXTURE_MIN_STD_DEV = 5.0
 TEXTURE_MIN_AUTOCORR = 0.18
 TEXTURE_MIN_BLOCK_VAR_RATIO = 0.015
+TEXTURE_MIN_BLOCK64_VAR_RATIO = 0.005
 
 
 def sha256_file(file_path: str | Path) -> str:
@@ -201,6 +208,7 @@ def analyze_texture(image_path: str | Path) -> dict[str, Any]:
         "autocorr_y": 0.0,
         "autocorr_max": 0.0,
         "block_var_ratio": 0.0,
+        "block64_var_ratio": 0.0,
     }
     if not p.exists() or not p.is_file():
         return {"passed": False, "errors": [f"Texture file not found: {p}"], "metrics": metrics}
@@ -225,14 +233,16 @@ def analyze_texture(image_path: str | Path) -> dict[str, Any]:
     var = float(arr.var())
 
     if var < 1e-6:
-        cx, cy, block_var_ratio = 0.0, 0.0, 0.0
+        cx, cy, block_var_ratio, block64_var_ratio = 0.0, 0.0, 0.0, 0.0
     else:
         centered = arr - arr.mean()
         cx = float((centered[:, :-1] * centered[:, 1:]).mean() / var)
         cy = float((centered[:-1, :] * centered[1:, :]).mean() / var)
-        # 16x16 block mean variance ratio: pure pixel noise gives ~1/256 (0.0039); real surfaces have macro structure
+        # 16x16 and 64x64 block mean variance ratios: pure or lightly blurred pixel noise collapses at 64x64
         blocks = arr.reshape(32, 16, 32, 16).mean(axis=(1, 3))
         block_var_ratio = float(blocks.var() / var)
+        blocks64 = arr.reshape(8, 64, 8, 64).mean(axis=(1, 3))
+        block64_var_ratio = float(blocks64.var() / var)
 
     autocorr_max = max(cx, cy)
     metrics["entropy_bits"] = round(entropy_bits, 3)
@@ -241,6 +251,7 @@ def analyze_texture(image_path: str | Path) -> dict[str, Any]:
     metrics["autocorr_y"] = round(cy, 4)
     metrics["autocorr_max"] = round(autocorr_max, 4)
     metrics["block_var_ratio"] = round(block_var_ratio, 4)
+    metrics["block64_var_ratio"] = round(block64_var_ratio, 4)
 
     if entropy_bits < TEXTURE_MIN_ENTROPY_BITS:
         errors.append(
@@ -260,6 +271,11 @@ def analyze_texture(image_path: str | Path) -> dict[str, Any]:
         errors.append(
             f"Texture {p.name} macro block variance ratio {block_var_ratio:.4f} < {TEXTURE_MIN_BLOCK_VAR_RATIO:.3f} "
             f"(uncorrelated synthetic noise detected)"
+        )
+    if block64_var_ratio < TEXTURE_MIN_BLOCK64_VAR_RATIO:
+        errors.append(
+            f"Texture {p.name} 64x64 macro block variance ratio {block64_var_ratio:.4f} < {TEXTURE_MIN_BLOCK64_VAR_RATIO:.3f} "
+            f"(blurred synthetic noise without photographic macro structure detected)"
         )
 
     return {"passed": len(errors) == 0, "errors": errors, "metrics": metrics}
@@ -336,6 +352,11 @@ def validate_registry(registry_path: str | Path, *, verify_files: bool = True) -
 
         if not source:
             errors.append(f"Asset {aid!r}: missing provenance 'source'")
+        elif kind == "texture" and status == "real" and SYNTHETIC_SOURCE_RE.search(source):
+            errors.append(
+                f"Asset {aid!r}: texture provenance source {source!r} indicates synthetic/fallback origin "
+                f"while marked status='real'"
+            )
 
         if status not in VALID_STATUSES:
             errors.append(f"Asset {aid!r}: invalid status {status!r} (expected one of {VALID_STATUSES})")
@@ -353,7 +374,7 @@ def validate_registry(registry_path: str | Path, *, verify_files: bool = True) -
                     f"Asset {aid!r}: status='USER_APPROVED_FALLBACK' requires non-empty 'approval_note'"
                 )
 
-        if not declared_hash or len(declared_hash) != 64:
+        if not declared_hash or not SHA256_HEX_RE.match(declared_hash):
             errors.append(f"Asset {aid!r}: missing or invalid 64-char hex 'sha256'")
 
         disk_path = resolve_asset_disk_path(entry, reg_dir)
@@ -362,7 +383,7 @@ def validate_registry(registry_path: str | Path, *, verify_files: bool = True) -
                 errors.append(f"Asset {aid!r}: file missing on disk at {disk_path}")
                 continue
             actual_hash = sha256_file(disk_path)
-            if declared_hash and len(declared_hash) == 64 and actual_hash != declared_hash:
+            if declared_hash and SHA256_HEX_RE.match(declared_hash) and actual_hash != declared_hash:
                 errors.append(
                     f"Asset {aid!r}: sha256 mismatch (registry={declared_hash[:12]} != disk={actual_hash[:12]})"
                 )
@@ -378,6 +399,16 @@ def validate_registry(registry_path: str | Path, *, verify_files: bool = True) -
                 if not treport["passed"]:
                     for te in treport["errors"]:
                         errors.append(f"Asset {aid!r} texture QA failed: {te}")
+            elif kind == "photo":
+                try:
+                    with Image.open(disk_path) as pim:
+                        pim.load()
+                        if pim.size[0] < 128 or pim.size[1] < 128:
+                            errors.append(
+                                f"Asset {aid!r} photo resolution too small ({pim.size[0]}x{pim.size[1]} < 128x128)"
+                            )
+                except Exception as exc:
+                    errors.append(f"Asset {aid!r} photo unreadable: {exc}")
 
     return {
         "passed": len(errors) == 0,

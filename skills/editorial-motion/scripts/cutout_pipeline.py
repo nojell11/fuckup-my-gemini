@@ -88,16 +88,21 @@ def decontaminate_edge_halo(rgba_img: Image.Image) -> Image.Image:
     return Image.fromarray(rgba, mode="RGBA")
 
 
-def segment_image_with_rembg(src_path: Path, dst_path: Path, model_name: str = "isnet-general-use") -> None:
+def segment_image_with_rembg(
+    src_path: Path,
+    dst_path: Path,
+    model_name: str = "isnet-general-use",
+    session: Any = None,
+) -> None:
     try:
         import rembg  # type: ignore
     except ImportError as exc:
         raise RuntimeError(f"rembg package is not installed: {exc}") from exc
 
-    session = rembg.new_session(model_name)
+    active_session = session if session is not None else rembg.new_session(model_name)
     with Image.open(src_path) as im:
         src_rgb = im.convert("RGB")
-        cutout = rembg.remove(src_rgb, session=session, alpha_matting=False)
+        cutout = rembg.remove(src_rgb, session=active_session, alpha_matting=False)
     cleaned = decontaminate_edge_halo(cutout)
     dst_path.parent.mkdir(parents=True, exist_ok=True)
     cleaned.save(dst_path, format="PNG")
@@ -135,7 +140,8 @@ def main() -> None:
         sys.exit(EXIT_BLOCKED)
 
     try:
-        import rembg  # type: ignore  # noqa: F401
+        import rembg  # type: ignore
+        rembg_session = rembg.new_session(args.model)
     except ImportError as exc:
         reason = f"rembg is unavailable in this environment ({exc}); refusing to fake bounding-box alpha cutouts"
         write_blocked_json(blocked_path, reason=reason, inputs=[str(p) for p in inputs], out_dir=out_dir)
@@ -152,7 +158,7 @@ def main() -> None:
         aid = f"cutout_{stem}"
         dst = out_dir / f"{stem}_cutout.png"
         try:
-            segment_image_with_rembg(src, dst, model_name=args.model)
+            segment_image_with_rembg(src, dst, model_name=args.model, session=rembg_session)
         except Exception as exc:
             failed_items.append(f"{src.name}: segmentation error ({exc})")
             continue
