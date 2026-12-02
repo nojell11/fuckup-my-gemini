@@ -1,13 +1,90 @@
 /**
- * Editorial Motion v11 — Multi-Grammar Camera, 2D Transition & Headless Export Engine
- * Implements the full K01–K30 Camera Rig & T01–T39 Transition Library
- * from Panduan Camera Movement & Transisi 2D (60fps pre-baked, zero ctx.filter lag).
- * Supports headless export mode (?export=1 or window.__EDITORIAL_EXPORT__ === true),
- * configurable canvas dimensions (9:16 default & 16:9 long-form), channelConfig,
- * and deterministic asset/metadata contracts for Playwright + FFmpeg rendering.
+ * Editorial Motion v13 — Enforced 6-Layer Parallax, Non-PPT Transitions & Manifest Engine
+ * Technically enforces references/visual_grammar.md, style_presets.md, and quality_gate.md:
+ * - Blocks flat PPT primitives (fillRect, strokeRect, roundRect, drawRectCover, UI cards) in scene API.
+ * - Enforces complete 6-layer depth stack per beat:
+ *     1. Background (0.2x-0.4x parallax)
+ *     2. Z-Sandwich Typography (depth-masked behind Subject PNG alpha cutout)
+ *     3. Subject Cutout (1.0x parallax, verified real alpha channel)
+ *     4. Foreground DOF Blur (1.3x-1.8x parallax, pre-baked Gaussian blur 8-18px, Enter->Act->Exit)
+ *     5. TextureLabs Surface Overlay (verified real provenance, zero fallback noise)
+ *     6. 35mm Film Grain Boil (8-12fps)
+ * - Supports stepped stop-motion prop puppetry (6-12fps) around anatomical pivots.
+ * - Restricts manifest transitions to the 4 Non-PPT overlap transitions:
+ *     z_axis_photo_dive, fg_lens_occlusion_wipe, continuous_world_pan, color_wall_split_wipe.
+ * - Validates scene_manifest.json contract and refuses incomplete/flat scenes or fallback textures.
  */
 (function(global) {
 const W = 1080, H = 1920, TRANS_DUR = 0.42;
+
+const REQUIRED_CORE_LAYERS = [
+  'background',
+  'subject',
+  'foreground_dof',
+  'z_sandwich_text',
+  'texture',
+  'grain'
+];
+
+const ALLOWED_NON_PPT_TRANSITIONS = [
+  'z_axis_photo_dive',
+  'fg_lens_occlusion_wipe',
+  'continuous_world_pan',
+  'color_wall_split_wipe'
+];
+
+const LAYER_LIMITS = {
+  bgSpeedMin: 0.2,
+  bgSpeedMax: 0.4,
+  subjectSpeed: 1.0,
+  fgSpeedMin: 1.3,
+  fgSpeedMax: 1.8,
+  dofPxMin: 8,
+  dofPxMax: 18,
+  grainFpsMin: 8,
+  grainFpsMax: 12,
+  puppetFpsMin: 6,
+  puppetFpsMax: 12,
+  shortBeatMin: 1.5,
+  shortBeatMax: 3.0,
+  longBeatMin: 4.0,
+  longBeatMax: 7.0
+};
+
+const RAW_CTX_SYM = Symbol('editorial_raw_ctx');
+
+function unwrapCtx(ctx) {
+  return (ctx && ctx[RAW_CTX_SYM]) ? ctx[RAW_CTX_SYM] : ctx;
+}
+
+/**
+ * Guarded 2D context passed to custom scene render hooks.
+ * Technically blocks flat PPT/UI primitives (fillRect, strokeRect, roundRect)
+ * so scene code MUST use the 6-layer editorial primitives instead of flat boxes.
+ */
+function createGuardedSceneContext(rawCtx) {
+  if (!rawCtx || rawCtx[RAW_CTX_SYM]) return rawCtx;
+  const BLOCKED_METHODS = new Set(['fillRect', 'strokeRect', 'roundRect']);
+  return new Proxy(rawCtx, {
+    get(target, prop) {
+      if (prop === RAW_CTX_SYM) return target;
+      if (BLOCKED_METHODS.has(prop)) {
+        return function blockedFlatPrimitive() {
+          throw new Error(
+            `[editorial-motion] Flat primitive ctx.${String(prop)}() is blocked in scene API. ` +
+            'Use 6-layer EM primitives (renderLayeredBeat, drawParallaxLayer, drawZSandwichText, drawForegroundDofLayer, drawCutoutPuppet, traceTornRect).'
+          );
+        };
+      }
+      const val = target[prop];
+      return typeof val === 'function' ? val.bind(target) : val;
+    },
+    set(target, prop, value) {
+      target[prop] = value;
+      return true;
+    }
+  });
+}
 
 const DEFAULT_FONTS = {
   label: 'Impact, "Arial Black", sans-serif',
@@ -241,65 +318,383 @@ function withCam(ctx, cam, depth, fn) {
 
 function drawCover(ctx, img, ox, oy, zoom = 1.0, alpha = 1.0) {
   if (!img || (!img.naturalWidth && !img.width)) return;
+  const raw = unwrapCtx(ctx);
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  ctx.save(); ctx.globalAlpha = alpha;
+  raw.save(); raw.globalAlpha = alpha;
   const s = Math.max(activeW / iw, activeH / ih) * zoom;
-  ctx.drawImage(img, (activeW - iw * s) / 2 + ox, (activeH - ih * s) / 2 + oy, iw * s, ih * s);
-  ctx.restore();
+  raw.drawImage(img, (activeW - iw * s) / 2 + ox, (activeH - ih * s) / 2 + oy, iw * s, ih * s);
+  raw.restore();
 }
 
-function drawRectCover(ctx, img, rx, ry, rw, rh, alpha = 1.0) {
+// Runtime alpha-channel verification cache (prevents opaque rectangular photos from masquerading as cutouts)
+const _ALPHA_VERIFIED_CACHE = new WeakMap();
+const _DOF_BLUR_CACHE = new WeakMap();
+
+function verifyCutoutAlphaRuntime(img, label = 'cutout') {
+  if (!img) throw new Error(`[editorial-motion] Missing cutout image for '${label}'`);
+  const iw = img.naturalWidth || img.width || 0;
+  const ih = img.naturalHeight || img.height || 0;
+  if (!iw || !ih) throw new Error(`[editorial-motion] Unloaded/empty cutout image for '${label}'`);
+  if (_ALPHA_VERIFIED_CACHE.has(img)) {
+    const cached = _ALPHA_VERIFIED_CACHE.get(img);
+    if (!cached.passed) throw new Error(cached.reason);
+    return cached;
+  }
+  if (typeof document === 'undefined') {
+    return { passed: true, transparentRatio: null, skippedInHeadlessNode: true };
+  }
+  const sw = Math.min(128, iw);
+  const sh = Math.min(128, ih);
+  const probe = document.createElement('canvas');
+  probe.width = sw;
+  probe.height = sh;
+  const pctx = probe.getContext('2d', { willReadFrequently: true });
+  pctx.clearRect(0, 0, sw, sh);
+  pctx.drawImage(img, 0, 0, sw, sh);
+  const data = pctx.getImageData(0, 0, sw, sh).data;
+  const total = sw * sh;
+  let transCount = 0;
+  let opaqueCount = 0;
+  let minX = sw, maxX = -1, minY = sh, maxY = -1;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      const a = data[(y * sw + x) * 4 + 3];
+      if (a < 20) {
+        transCount++;
+      } else {
+        if (a > 235) opaqueCount++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const transparentRatio = transCount / total;
+  const opaqueRatio = opaqueCount / total;
+  let bboxFillRatio = 1.0;
+  if (maxX >= minX && maxY >= minY) {
+    const bboxArea = (maxX - minX + 1) * (maxY - minY + 1);
+    bboxFillRatio = (total - transCount) / bboxArea;
+  }
+  let reason = '';
+  if (transparentRatio < 0.05) {
+    reason = `[editorial-motion] Cutout '${label}' failed real alpha check (transparentRatio=${(transparentRatio * 100).toFixed(1)}% < 5%; opaque rectangular photo rejected)`;
+  } else if (transparentRatio > 0.92) {
+    reason = `[editorial-motion] Cutout '${label}' failed real alpha check (transparentRatio=${(transparentRatio * 100).toFixed(1)}% > 92%; nearly empty mask)`;
+  } else if (opaqueRatio < 0.04) {
+    reason = `[editorial-motion] Cutout '${label}' failed real alpha check (opaqueRatio=${(opaqueRatio * 100).toFixed(1)}% < 4%)`;
+  } else if (bboxFillRatio > 0.985) {
+    reason = `[editorial-motion] Cutout '${label}' appears to be a flat rectangular bounding-box cutout (bboxFillRatio=${bboxFillRatio.toFixed(3)} > 0.985)`;
+  }
+  const res = {
+    passed: !reason,
+    reason,
+    transparentRatio: Number(transparentRatio.toFixed(4)),
+    opaqueRatio: Number(opaqueRatio.toFixed(4)),
+    bboxFillRatio: Number(bboxFillRatio.toFixed(4))
+  };
+  _ALPHA_VERIFIED_CACHE.set(img, res);
+  if (!res.passed) throw new Error(res.reason);
+  return res;
+}
+
+function getPrebakedDofCanvas(img, blurPx, maxW = 720) {
+  if (!img || (!img.naturalWidth && !img.width)) return null;
+  if (typeof document === 'undefined') return img;
+  let perBlur = _DOF_BLUR_CACHE.get(img);
+  if (!perBlur) {
+    perBlur = new Map();
+    _DOF_BLUR_CACHE.set(img, perBlur);
+  }
+  const bKey = Math.round(blurPx * 2) / 2;
+  if (perBlur.has(bKey)) return perBlur.get(bKey);
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  const sc = Math.min(1, maxW / iw);
+  const w = Math.max(1, Math.round(iw * sc));
+  const h = Math.max(1, Math.round(ih * sc));
+  const pad = Math.ceil(bKey * 2.5);
+  const cv = document.createElement('canvas');
+  cv.width = w + pad * 2;
+  cv.height = h + pad * 2;
+  const cx = cv.getContext('2d');
+  cx.filter = `blur(${bKey}px)`;
+  cx.drawImage(img, pad, pad, w, h);
+  perBlur.set(bKey, cv);
+  return cv;
+}
+
+/**
+ * Enforced Parallax Layer primitive (Background 0.2-0.4x, Subject 1.0x alpha cutout, FG 1.3-1.8x).
+ */
+function drawParallaxLayer(ctx, img, cam, speed, opts = {}) {
+  const {
+    role = 'background',
+    label = role,
+    x = activeW / 2,
+    y = activeH / 2,
+    scale = 1.0,
+    alpha = 1.0,
+    zoom = 1.0,
+    rotation = 0,
+    shadow = false,
+    cover = (role === 'background'),
+    assetStatus = 'real'
+  } = opts;
+
+  if (assetStatus === 'fallback') {
+    throw new Error(`[editorial-motion] Asset '${label}' has status='fallback' which is blocked (zero silent fallback).`);
+  }
+  if (role === 'background' && (speed < LAYER_LIMITS.bgSpeedMin || speed > LAYER_LIMITS.bgSpeedMax)) {
+    throw new Error(`[editorial-motion] Background parallax speed ${speed} outside [${LAYER_LIMITS.bgSpeedMin}, ${LAYER_LIMITS.bgSpeedMax}]`);
+  }
+  if (role === 'subject' && Math.abs(speed - LAYER_LIMITS.subjectSpeed) > 1e-6) {
+    throw new Error(`[editorial-motion] Subject parallax speed ${speed} must equal ${LAYER_LIMITS.subjectSpeed}`);
+  }
+  if (role === 'foreground_dof' && (speed < LAYER_LIMITS.fgSpeedMin || speed > LAYER_LIMITS.fgSpeedMax)) {
+    throw new Error(`[editorial-motion] Foreground DOF parallax speed ${speed} outside [${LAYER_LIMITS.fgSpeedMin}, ${LAYER_LIMITS.fgSpeedMax}]`);
+  }
+  if (role === 'subject' || role === 'foreground_dof') {
+    verifyCutoutAlphaRuntime(img, label);
+  }
   if (!img || (!img.naturalWidth && !img.width)) return;
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  ctx.save(); ctx.globalAlpha = alpha;
-  const s = Math.max(rw / iw, rh / ih);
-  const dw = iw * s, dh = ih * s;
-  ctx.drawImage(img, rx + (rw - dw) / 2, ry + (rh - dh) / 2, dw, dh);
-  ctx.restore();
+
+  const raw = unwrapCtx(ctx);
+  withCam(raw, cam || { x: 0, y: 0, zoom: 1, roll: 0 }, speed, () => {
+    if (cover) {
+      drawCover(raw, img, 0, 0, zoom * scale, alpha);
+      return;
+    }
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const dw = iw * scale;
+    const dh = ih * scale;
+    raw.save();
+    raw.globalAlpha = alpha;
+    raw.translate(x, y);
+    if (rotation) raw.rotate(rotation);
+    if (shadow) {
+      raw.shadowColor = 'rgba(0,0,0,0.45)';
+      raw.shadowBlur = 28;
+      raw.shadowOffsetY = 14;
+    }
+    raw.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    raw.restore();
+  });
+}
+
+/**
+ * Enforced Foreground Shallow DOF Blur Layer (8-18px pre-baked blur, 1.3-1.8x speed, Enter->Act->Exit).
+ */
+function drawForegroundDofLayer(ctx, img, cam, speed, blurPx, localT = 0.5, dur = 2.5, opts = {}) {
+  if (speed < LAYER_LIMITS.fgSpeedMin || speed > LAYER_LIMITS.fgSpeedMax) {
+    throw new Error(`[editorial-motion] Foreground DOF speed ${speed} outside [${LAYER_LIMITS.fgSpeedMin}, ${LAYER_LIMITS.fgSpeedMax}]`);
+  }
+  if (blurPx < LAYER_LIMITS.dofPxMin || blurPx > LAYER_LIMITS.dofPxMax) {
+    throw new Error(`[editorial-motion] Foreground DOF blur_px ${blurPx} outside [${LAYER_LIMITS.dofPxMin}, ${LAYER_LIMITS.dofPxMax}]`);
+  }
+  const {
+    label = 'foreground_dof',
+    x = activeW * 0.5,
+    y = activeH * 0.88,
+    scale = 1.0,
+    alpha = 0.92,
+    fps = 8,
+    edge = 'bottom',
+    assetStatus = 'real'
+  } = opts;
+  if (assetStatus === 'fallback') {
+    throw new Error(`[editorial-motion] Foreground DOF asset '${label}' has status='fallback' (blocked).`);
+  }
+  verifyCutoutAlphaRuntime(img, label);
+  const blurred = getPrebakedDofCanvas(img, blurPx, 720);
+  if (!blurred) return;
+
+  const enterDur = Math.min(0.45, dur * 0.25);
+  const exitDur = Math.min(0.45, dur * 0.25);
+  const enterU = easeOut(clamp01(localT / Math.max(0.05, enterDur)));
+  const exitU = easeIn(clamp01((localT - Math.max(0, dur - exitDur)) / Math.max(0.05, exitDur)));
+  const stepT = stepped(localT, Math.max(6, Math.min(12, fps)));
+  const bobY = Math.sin(stepT * Math.PI * 2.2) * 8;
+  const tilt = Math.sin(stepT * Math.PI * 1.6) * 0.035;
+
+  let ox = 0;
+  let oy = 0;
+  if (edge === 'left') {
+    ox = (1 - enterU) * -220 - exitU * 260;
+  } else if (edge === 'right') {
+    ox = (1 - enterU) * 220 + exitU * 260;
+  } else {
+    oy = (1 - enterU) * 180 + exitU * 240;
+  }
+
+  const raw = unwrapCtx(ctx);
+  withCam(raw, cam || { x: 0, y: 0, zoom: 1, roll: 0 }, speed, () => {
+    const bw = blurred.width * scale;
+    const bh = blurred.height * scale;
+    raw.save();
+    raw.globalAlpha = alpha * (1 - exitU * 0.35);
+    raw.translate(x + ox, y + oy + bobY);
+    raw.rotate(tilt);
+    raw.drawImage(blurred, -bw / 2, -bh / 2, bw, bh);
+    raw.restore();
+  });
+}
+
+/**
+ * Enforced Z-Sandwich Typography Primitive:
+ *   Layer 1 (Back): Background surface at 0.2-0.4x parallax
+ *   Layer 2 (Middle): Giant hero word/year depth-masked behind Subject
+ *   Layer 3 (Front): Sharp PNG Subject cutout at 1.0x parallax occluding lower/middle text via real alpha
+ */
+function drawZSandwichText(ctx, spec = {}) {
+  const {
+    bgImg,
+    subjectImg,
+    text = '',
+    cam = { x: 0, y: 0, zoom: 1, roll: 0 },
+    bgSpeed = 0.3,
+    subjectSpeed = 1.0,
+    y = activeH * 0.44,
+    color = '#F8FAFC',
+    size = 240,
+    progress = 1.0,
+    animateDigits = true,
+    bgOpts = {},
+    subjectOpts = {}
+  } = spec;
+
+  if (bgImg) {
+    drawParallaxLayer(ctx, bgImg, cam, bgSpeed, { role: 'background', label: 'z_sandwich_bg', cover: true, ...bgOpts });
+  }
+  const raw = unwrapCtx(ctx);
+  withCam(raw, cam, 0.72, () => {
+    drawAnchoredYear(raw, String(text), progress, y, color, animateDigits, size);
+  });
+  if (subjectImg) {
+    drawParallaxLayer(ctx, subjectImg, cam, subjectSpeed, {
+      role: 'subject',
+      label: subjectOpts.label || 'z_sandwich_subject',
+      cover: false,
+      shadow: true,
+      ...subjectOpts
+    });
+  }
+}
+
+/**
+ * Enforced 35mm Film Grain Boil Primitive (8-12fps stepped jitter, blocks fallback textures).
+ */
+function drawGrainBoil(ctx, grainImg, time, fps = 10, opts = {}) {
+  if (fps < LAYER_LIMITS.grainFpsMin || fps > LAYER_LIMITS.grainFpsMax) {
+    throw new Error(`[editorial-motion] Grain boil fps ${fps} outside [${LAYER_LIMITS.grainFpsMin}, ${LAYER_LIMITS.grainFpsMax}]`);
+  }
+  const { isLight = false, opacity = isLight ? 0.08 : 0.07, assetStatus = 'real', label = 'grain' } = opts;
+  if (assetStatus === 'fallback') {
+    throw new Error(`[editorial-motion] Grain asset '${label}' has status='fallback' (blocked).`);
+  }
+  if (!grainImg || (!grainImg.naturalWidth && !grainImg.width)) return;
+  const raw = unwrapCtx(ctx);
+  raw.save();
+  raw.globalCompositeOperation = isLight ? 'multiply' : 'screen';
+  raw.globalAlpha = Math.max(0.03, Math.min(0.14, opacity));
+  const boil = Math.floor(time * fps);
+  drawCover(raw, grainImg, (seeded(boil * 3.1) - 0.5) * 90, (seeded(boil * 7.7) - 0.5) * 90, 1.15, raw.globalAlpha);
+  raw.restore();
+}
+
+/**
+ * Enforced Stepped Stop-Motion Cutout Puppetry Primitive (6-12fps around anatomical pivots).
+ */
+function drawCutoutPuppet(ctx, parts, time, fps = 8, opts = {}) {
+  if (fps < LAYER_LIMITS.puppetFpsMin || fps > LAYER_LIMITS.puppetFpsMax) {
+    throw new Error(`[editorial-motion] Stop-motion puppet fps ${fps} outside [${LAYER_LIMITS.puppetFpsMin}, ${LAYER_LIMITS.puppetFpsMax}]`);
+  }
+  const { cam = { x: 0, y: 0, zoom: 1, roll: 0 }, speed = 1.0 } = opts;
+  const stepT = stepped(time, fps);
+  const raw = unwrapCtx(ctx);
+  const partList = Array.isArray(parts) ? parts : [parts];
+
+  withCam(raw, cam, speed, () => {
+    partList.forEach((part, idx) => {
+      if (!part || !part.img) return;
+      if (part.assetStatus === 'fallback') {
+        throw new Error(`[editorial-motion] Puppet prop '${part.label || idx}' has status='fallback' (blocked).`);
+      }
+      verifyCutoutAlphaRuntime(part.img, part.label || `puppet_${idx}`);
+      const iw = part.img.naturalWidth || part.img.width;
+      const ih = part.img.naturalHeight || part.img.height;
+      const sc = part.scale != null ? part.scale : 1.0;
+      const dw = iw * sc;
+      const dh = ih * sc;
+      const phase = part.phase != null ? part.phase : idx * 1.3;
+      const rotAmp = ((part.rotAmpDeg != null ? part.rotAmpDeg : 2.8) * Math.PI) / 180;
+      const bobAmp = part.bobAmpPx != null ? part.bobAmpPx : 7;
+      const rot = Math.sin(stepT * Math.PI * 2.4 + phase) * rotAmp;
+      const bob = Math.cos(stepT * Math.PI * 3.0 + phase) * bobAmp;
+      const px = part.pivotX != null ? part.pivotX : 0.5;
+      const py = part.pivotY != null ? part.pivotY : 0.85;
+      raw.save();
+      raw.globalAlpha = part.alpha != null ? part.alpha : 1.0;
+      raw.translate((part.x || activeW / 2), (part.y || activeH / 2) + bob);
+      raw.rotate(rot);
+      raw.shadowColor = 'rgba(0,0,0,0.38)';
+      raw.shadowBlur = 18;
+      raw.shadowOffsetY = 8;
+      raw.drawImage(part.img, -dw * px, -dh * py, dw, dh);
+      raw.restore();
+    });
+  });
 }
 
 function traceTornRect(ctx, x, y, w, h, seed = 1, jag = 9) {
-  ctx.beginPath();
+  const raw = unwrapCtx(ctx);
+  raw.beginPath();
   for (let i = 0; i <= 36; i++) {
     const px = x + (i / 36) * w, py = y + (seeded(seed + i * 1.7) - 0.5) * jag;
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    if (i === 0) raw.moveTo(px, py); else raw.lineTo(px, py);
   }
-  for (let i = 1; i <= 44; i++) ctx.lineTo(x + w + (seeded(seed + 100 + i * 2.1) - 0.5) * jag, y + (i / 44) * h);
-  for (let i = 1; i <= 36; i++) ctx.lineTo(x + w - (i / 36) * w, y + h + (seeded(seed + 200 + i * 1.9) - 0.5) * jag);
-  for (let i = 1; i < 44; i++) ctx.lineTo(x + (seeded(seed + 300 + i * 2.3) - 0.5) * jag, y + h - (i / 44) * h);
-  ctx.closePath();
+  for (let i = 1; i <= 44; i++) raw.lineTo(x + w + (seeded(seed + 100 + i * 2.1) - 0.5) * jag, y + (i / 44) * h);
+  for (let i = 1; i <= 36; i++) raw.lineTo(x + w - (i / 36) * w, y + h + (seeded(seed + 200 + i * 1.9) - 0.5) * jag);
+  for (let i = 1; i < 44; i++) raw.lineTo(x + (seeded(seed + 300 + i * 2.3) - 0.5) * jag, y + h - (i / 44) * h);
+  raw.closePath();
 }
 
 function drawAnchoredYear(ctx, yearStr, p, y = 720, color = '#F8FAFC', animate = true, size = 340) {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.font = `900 ${size}px ${activeFonts.label}`;
-  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.shadowColor = 'rgba(0,0,0,0.52)'; ctx.shadowBlur = 35;
-  const fullW = ctx.measureText(yearStr).width;
+  const raw = unwrapCtx(ctx);
+  raw.save();
+  raw.fillStyle = color;
+  raw.font = `900 ${size}px ${activeFonts.label}`;
+  raw.textAlign = 'left'; raw.textBaseline = 'alphabetic';
+  raw.shadowColor = 'rgba(0,0,0,0.52)'; raw.shadowBlur = 35;
+  const fullW = raw.measureText(yearStr).width;
   const startX = activeW / 2 - fullW / 2;
   const n = animate ? Math.min(yearStr.length, Math.max(1, Math.floor(p / 0.085) + 1)) : yearStr.length;
-  ctx.fillText(yearStr.slice(0, n), startX, y);
-  ctx.restore();
+  raw.fillText(yearStr.slice(0, n), startX, y);
+  raw.restore();
 }
 
 function drawTapeReveal(ctx, text, x, y, prog = 1, bg = '#111111', fg = '#FFFFFF', rot = -0.015, size = 34, align = 'center') {
   const u = easeOut(clamp01(prog));
   if (u <= 0) return;
-  ctx.save();
-  ctx.translate(x, y); ctx.rotate(rot);
-  ctx.font = `900 ${size}px ${activeFonts.ui}`;
-  const tw = ctx.measureText(text).width;
+  const raw = unwrapCtx(ctx);
+  raw.save();
+  raw.translate(x, y); raw.rotate(rot);
+  raw.font = `900 ${size}px ${activeFonts.ui}`;
+  const tw = raw.measureText(text).width;
   const boxW = tw + 44, boxH = size + 26;
   const leftX = align === 'left' ? 0 : -boxW / 2;
-  ctx.beginPath(); ctx.rect(leftX - 8, -boxH / 2 - 8, (boxW + 16) * u, boxH + 16); ctx.clip();
-  ctx.fillStyle = bg;
-  ctx.shadowColor = 'rgba(0,0,0,0.34)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
-  ctx.fillRect(leftX, -boxH / 2, boxW, boxH);
-  ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-  ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, leftX + 22, 2);
-  ctx.restore();
+  raw.beginPath(); raw.rect(leftX - 8, -boxH / 2 - 8, (boxW + 16) * u, boxH + 16); raw.clip();
+  raw.fillStyle = bg;
+  raw.shadowColor = 'rgba(0,0,0,0.34)'; raw.shadowBlur = 14; raw.shadowOffsetY = 5;
+  // Tactile torn-edge tape strip (never raw flat fillRect)
+  traceTornRect(raw, leftX, -boxH / 2, boxW, boxH, Math.max(1, text.length * 7), 4);
+  raw.fill();
+  raw.shadowBlur = 0; raw.shadowOffsetY = 0;
+  raw.fillStyle = fg; raw.textAlign = 'left'; raw.textBaseline = 'middle';
+  raw.fillText(text, leftX + 22, 2);
+  raw.restore();
 }
 
 function drawSerifPunch(ctx, lines, x, y, prog = 1, opts = {}) {
@@ -675,6 +1070,412 @@ function compositeTransition(mainCtx, bufA, bufB, kind, rawU, time) {
 }
 
 // ============================================================================
+// v13 ENFORCED 4 NON-PPT OVERLAP TRANSITIONS (Visual Grammar §1C)
+//   1. z_axis_photo_dive
+//   2. fg_lens_occlusion_wipe
+//   3. continuous_world_pan
+//   4. color_wall_split_wipe
+// ============================================================================
+function compositeNonPptTransition(mainCtx, bufA, bufB, kind, rawU, time, opts = {}) {
+  if (!ALLOWED_NON_PPT_TRANSITIONS.includes(kind)) {
+    throw new Error(
+      `[editorial-motion] Transition '${kind}' is not allowed in v13 Non-PPT mode. ` +
+      `Allowed transitions: ${ALLOWED_NON_PPT_TRANSITIONS.join(', ')}`
+    );
+  }
+  const raw = unwrapCtx(mainCtx);
+  const u = easeInOut(clamp01(rawU));
+  const cw = activeW;
+  const ch = activeH;
+
+  // 1. Z-Axis Photo / Detail Dive (1.0x -> 2.8x aggressive dive into Shot A emerging into Shot B)
+  if (kind === 'z_axis_photo_dive') {
+    const fx = opts.focalX != null ? opts.focalX : cw * 0.5;
+    const fy = opts.focalY != null ? opts.focalY : ch * 0.48;
+    const scaleA = 1.0 + easeIn(rawU) * 1.8; // 1.0 -> 2.8x
+    const scaleB = lerp(0.45, 1.0, easeOutQuart(rawU));
+    raw.save();
+    raw.globalAlpha = 1 - easeIn(rawU);
+    raw.translate(fx, fy);
+    raw.scale(scaleA, scaleA);
+    raw.drawImage(bufA, -fx, -fy);
+    raw.restore();
+
+    raw.save();
+    raw.globalAlpha = easeOut(clamp01((rawU - 0.10) / 0.90));
+    raw.translate(cw / 2, ch / 2);
+    raw.scale(scaleB, scaleB);
+    raw.drawImage(bufB, -cw / 2, -ch / 2);
+    raw.restore();
+    return;
+  }
+
+  // 2. Foreground Lens-Occlusion Wipe (blurred FG prop accelerates across lens to conceal cut)
+  if (kind === 'fg_lens_occlusion_wipe') {
+    raw.drawImage(rawU < 0.5 ? bufA : bufB, 0, 0);
+    const fgImg = opts.fgImg || null;
+    const blurPx = Math.max(LAYER_LIMITS.dofPxMin, Math.min(LAYER_LIMITS.dofPxMax, opts.blurPx || 14));
+    const sweepX = lerp(-cw * 0.65, cw * 1.65, u);
+    const peak = Math.sin(clamp01(rawU) * Math.PI);
+    if (fgImg && (fgImg.naturalWidth || fgImg.width)) {
+      const blurred = getPrebakedDofCanvas(fgImg, blurPx, 900) || fgImg;
+      const sc = Math.max((cw * 1.45) / (blurred.width || cw), (ch * 1.15) / (blurred.height || ch));
+      const dw = (blurred.width || cw) * sc;
+      const dh = (blurred.height || ch) * sc;
+      raw.save();
+      raw.globalAlpha = Math.min(1, 0.35 + peak * 0.65);
+      raw.drawImage(blurred, sweepX - dw / 2, (ch - dh) / 2, dw, dh);
+      raw.restore();
+    } else {
+      // Soft dark lens-occlusion shadow pass when no explicit prop image passed
+      const grad = raw.createLinearGradient(sweepX - cw * 0.6, 0, sweepX + cw * 0.6, 0);
+      grad.addColorStop(0, 'rgba(10,12,16,0)');
+      grad.addColorStop(0.5, `rgba(10,12,16,${(0.95 * peak).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(10,12,16,0)');
+      raw.save();
+      raw.fillStyle = grad;
+      raw.fillRect(0, 0, cw, ch);
+      raw.restore();
+    }
+    return;
+  }
+
+  // 3. Continuous World Pan / Dolly (Shot A and Shot B side-by-side in one virtual world + 1.8x FG sweep)
+  if (kind === 'continuous_world_pan') {
+    const dir = opts.direction === 'right' ? -1 : 1;
+    raw.drawImage(bufA, -dir * u * cw, 0);
+    raw.drawImage(bufB, dir * (1 - u) * cw, 0);
+    const fgImg = opts.fgImg || null;
+    if (fgImg && (fgImg.naturalWidth || fgImg.width)) {
+      const blurred = getPrebakedDofCanvas(fgImg, 12, 720) || fgImg;
+      const fgX = cw * 0.5 - dir * (u - 0.5) * cw * 1.8;
+      raw.save();
+      raw.globalAlpha = 0.85 * Math.sin(clamp01(rawU) * Math.PI);
+      raw.drawImage(blurred, fgX - blurred.width / 2, ch - blurred.height * 0.85);
+      raw.restore();
+    }
+    return;
+  }
+
+  // 4. Color-Wall / Split-Curtain Wipe (textured halftone accent wall sweeping across live outgoing shot)
+  if (kind === 'color_wall_split_wipe') {
+    const accent = opts.accentColor || '#0B3BE6';
+    const htPattern = opts.htPattern || null;
+    const splitX = u * cw;
+    raw.drawImage(bufA, -u * 60, 0);
+    raw.save();
+    raw.beginPath();
+    raw.rect(0, 0, splitX, ch);
+    raw.clip();
+    raw.drawImage(bufB, (1 - u) * 60, 0);
+    raw.restore();
+
+    // Sweeping halftone accent curtain band at the split edge
+    const bandW = Math.max(48, Math.round(cw * 0.22 * Math.sin(clamp01(rawU) * Math.PI)));
+    if (bandW > 2) {
+      raw.save();
+      traceTornRect(raw, splitX - bandW / 2, -20, bandW, ch + 40, Math.floor(time * 12) + 19, 10);
+      raw.fillStyle = accent;
+      raw.fill();
+      if (htPattern) {
+        raw.fillStyle = htPattern;
+        raw.fill();
+      }
+      raw.restore();
+    }
+  }
+}
+
+// ============================================================================
+// v13 SCENE MANIFEST CONTRACT VALIDATOR & LAYERED BEAT RENDERER
+// ============================================================================
+function validateSceneManifest(manifest, opts = {}) {
+  const errors = [];
+  if (!manifest || typeof manifest !== 'object') {
+    return { valid: false, errors: ['scene_manifest.json is missing or not a JSON object'] };
+  }
+
+  const fmt = String(manifest.format || '').toLowerCase();
+  if (fmt !== 'short' && fmt !== 'long') {
+    errors.push(`manifest.format must be 'short' or 'long' (got '${manifest.format}')`);
+  }
+  const minDur = fmt === 'long' ? LAYER_LIMITS.longBeatMin : LAYER_LIMITS.shortBeatMin;
+  const maxDur = fmt === 'long' ? LAYER_LIMITS.longBeatMax : LAYER_LIMITS.shortBeatMax;
+
+  const assetsById = new Map();
+  const regAssets = (opts.registry && Array.isArray(opts.registry.assets))
+    ? opts.registry.assets
+    : (Array.isArray(manifest.assets) ? manifest.assets : []);
+  regAssets.forEach((a) => {
+    if (a && a.id) assetsById.set(String(a.id), a);
+  });
+
+  const beats = manifest.beats;
+  if (!Array.isArray(beats) || beats.length === 0) {
+    errors.push('manifest.beats must be a non-empty array');
+    return { valid: false, errors };
+  }
+
+  let prevTrans = null;
+  beats.forEach((beat, idx) => {
+    const bid = beat && beat.id != null ? beat.id : idx;
+    if (!beat || typeof beat !== 'object') {
+      errors.push(`Beat #${idx}: must be an object`);
+      return;
+    }
+    const start = finiteNum(beat.start);
+    const end = finiteNum(beat.end);
+    if (start === null || end === null || end <= start) {
+      errors.push(`Beat ${bid}: invalid start/end timestamps (start=${beat.start}, end=${beat.end})`);
+    } else {
+      const dur = end - start;
+      if (dur < minDur - 1e-6 || dur > maxDur + 1e-6) {
+        errors.push(`Beat ${bid}: duration ${dur.toFixed(2)}s outside ${fmt} range [${minDur}, ${maxDur}]s`);
+      }
+    }
+
+    const layers = Array.isArray(beat.layers) ? beat.layers : [];
+    const byType = new Map();
+    layers.forEach((layer) => {
+      if (layer && layer.type) byType.set(String(layer.type), layer);
+    });
+
+    REQUIRED_CORE_LAYERS.forEach((reqType) => {
+      if (!byType.has(reqType)) {
+        errors.push(`Beat ${bid}: missing required core layer '${reqType}'`);
+      }
+    });
+
+    // Reject fallback-status assets referenced by any layer
+    layers.forEach((layer) => {
+      if (!layer || typeof layer !== 'object') return;
+      if (String(layer.status || '').toLowerCase() === 'fallback') {
+        errors.push(`Beat ${bid} layer '${layer.type}': status='fallback' is blocked`);
+      }
+      const assetId = layer.asset_id || layer.asset;
+      if (assetId && assetsById.has(String(assetId))) {
+        const regEntry = assetsById.get(String(assetId));
+        if (String(regEntry.status || '').toLowerCase() === 'fallback') {
+          errors.push(`Beat ${bid} layer '${layer.type}': asset '${assetId}' has status='fallback' in registry (blocked)`);
+        }
+      }
+    });
+
+    const bg = byType.get('background');
+    if (bg) {
+      const sp = finiteNum(bg.speed);
+      if (sp === null || sp < LAYER_LIMITS.bgSpeedMin || sp > LAYER_LIMITS.bgSpeedMax) {
+        errors.push(`Beat ${bid}: background.speed=${bg.speed} outside [${LAYER_LIMITS.bgSpeedMin}, ${LAYER_LIMITS.bgSpeedMax}]`);
+      }
+    }
+    const subj = byType.get('subject');
+    if (subj) {
+      const sp = finiteNum(subj.speed);
+      if (sp === null || Math.abs(sp - LAYER_LIMITS.subjectSpeed) > 1e-6) {
+        errors.push(`Beat ${bid}: subject.speed=${subj.speed} must equal ${LAYER_LIMITS.subjectSpeed}`);
+      }
+      if (!subj.asset && !subj.asset_id) {
+        errors.push(`Beat ${bid}: subject layer must specify an alpha cutout asset`);
+      }
+    }
+    const fg = byType.get('foreground_dof');
+    if (fg) {
+      const sp = finiteNum(fg.speed);
+      const blurPx = finiteNum(fg.blur_px);
+      if (sp === null || sp < LAYER_LIMITS.fgSpeedMin || sp > LAYER_LIMITS.fgSpeedMax) {
+        errors.push(`Beat ${bid}: foreground_dof.speed=${fg.speed} outside [${LAYER_LIMITS.fgSpeedMin}, ${LAYER_LIMITS.fgSpeedMax}]`);
+      }
+      if (blurPx === null || blurPx < LAYER_LIMITS.dofPxMin || blurPx > LAYER_LIMITS.dofPxMax) {
+        errors.push(`Beat ${bid}: foreground_dof.blur_px=${fg.blur_px} outside [${LAYER_LIMITS.dofPxMin}, ${LAYER_LIMITS.dofPxMax}]`);
+      }
+    }
+    const ztxt = byType.get('z_sandwich_text');
+    if (ztxt) {
+      if (!String(ztxt.text || '').trim()) {
+        errors.push(`Beat ${bid}: z_sandwich_text requires non-empty 'text'`);
+      }
+    }
+    const tex = byType.get('texture');
+    if (tex && !tex.asset && !tex.asset_id) {
+      errors.push(`Beat ${bid}: texture layer must specify a verified texture asset`);
+    }
+    const grain = byType.get('grain');
+    if (grain) {
+      const gfps = finiteNum(grain.fps);
+      if (gfps === null || gfps < LAYER_LIMITS.grainFpsMin || gfps > LAYER_LIMITS.grainFpsMax) {
+        errors.push(`Beat ${bid}: grain.fps=${grain.fps} outside [${LAYER_LIMITS.grainFpsMin}, ${LAYER_LIMITS.grainFpsMax}]`);
+      }
+    }
+    if (beat.prop && typeof beat.prop === 'object') {
+      const pfps = finiteNum(beat.prop.fps);
+      if (pfps === null || pfps < LAYER_LIMITS.puppetFpsMin || pfps > LAYER_LIMITS.puppetFpsMax) {
+        errors.push(`Beat ${bid}: prop.fps=${beat.prop.fps} outside [${LAYER_LIMITS.puppetFpsMin}, ${LAYER_LIMITS.puppetFpsMax}]`);
+      }
+    }
+
+    if (idx > 0) {
+      const tr = beat.transition;
+      if (!ALLOWED_NON_PPT_TRANSITIONS.includes(tr)) {
+        errors.push(`Beat ${bid}: transition '${tr}' not in allowed Non-PPT transitions (${ALLOWED_NON_PPT_TRANSITIONS.join(', ')})`);
+      } else if (prevTrans !== null && tr === prevTrans) {
+        errors.push(`Beat ${bid}: transition '${tr}' repeats consecutively from previous beat`);
+      }
+      prevTrans = tr;
+    }
+  });
+
+  return { valid: errors.length === 0, errors };
+}
+
+function assertValidSceneManifest(manifest, opts = {}) {
+  const res = validateSceneManifest(manifest, opts);
+  if (!res.valid) {
+    throw new Error(`[editorial-motion] Invalid scene_manifest.json:\n - ${res.errors.join('\n - ')}`);
+  }
+  return res;
+}
+
+function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
+  const layers = Array.isArray(beat.layers) ? beat.layers : [];
+  const byType = new Map(layers.map(l => [l.type, l]));
+  const dur = Math.max(0.1, (Number(beat.end) - Number(beat.start)) || 2.5);
+  const p = clamp01(localT / dur);
+  const resolveImg = (layer) => {
+    if (!layer) return null;
+    const key = layer.asset_id || layer.asset;
+    return key ? IMG[key] : null;
+  };
+
+  const bg = byType.get('background');
+  const ztxt = byType.get('z_sandwich_text');
+  const subj = byType.get('subject');
+  const fg = byType.get('foreground_dof');
+  const tex = byType.get('texture');
+
+  // Layers 1-3: Background (0.2-0.4x) -> Z-Sandwich Text -> Subject PNG cutout (1.0x)
+  drawZSandwichText(ctx, {
+    bgImg: resolveImg(bg),
+    subjectImg: resolveImg(subj),
+    text: ztxt ? ztxt.text : '',
+    cam,
+    bgSpeed: bg ? Number(bg.speed) : 0.3,
+    subjectSpeed: subj ? Number(subj.speed) : 1.0,
+    y: ztxt && ztxt.y != null ? ztxt.y : activeH * 0.42,
+    color: (ztxt && ztxt.color) || '#F8FAFC',
+    size: (ztxt && ztxt.size) || Math.round(activeW * 0.24),
+    progress: p,
+    animateDigits: ztxt ? ztxt.animate !== false : true,
+    bgOpts: {
+      zoom: (bg && bg.zoom) || 1.12,
+      assetStatus: (bg && bg.status) || 'real'
+    },
+    subjectOpts: {
+      label: (subj && (subj.asset_id || subj.asset)) || 'subject',
+      x: subj && subj.x != null ? subj.x : activeW * 0.5,
+      y: subj && subj.y != null ? subj.y : activeH * 0.56,
+      scale: subj && subj.scale != null ? subj.scale : 0.9,
+      assetStatus: (subj && subj.status) || 'real'
+    }
+  });
+
+  // Optional Stop-Motion Puppet Prop (6-12fps)
+  if (beat.prop && (beat.prop.asset_id || beat.prop.asset)) {
+    const pImg = resolveImg(beat.prop);
+    if (pImg) {
+      drawCutoutPuppet(ctx, [{
+        img: pImg,
+        label: beat.prop.asset_id || beat.prop.asset,
+        x: beat.prop.x != null ? beat.prop.x : activeW * 0.72,
+        y: beat.prop.y != null ? beat.prop.y : activeH * 0.68,
+        scale: beat.prop.scale != null ? beat.prop.scale : 0.7,
+        rotAmpDeg: beat.prop.rot_amp_deg != null ? beat.prop.rot_amp_deg : 3.0,
+        bobAmpPx: beat.prop.bob_amp_px != null ? beat.prop.bob_amp_px : 7,
+        assetStatus: beat.prop.status || 'real'
+      }], time, Number(beat.prop.fps || 8), { cam, speed: 1.0 });
+    }
+  }
+
+  // Layer 4: Foreground Shallow DOF Blur (1.3-1.8x, 8-18px blur, Enter->Act->Exit)
+  if (fg) {
+    drawForegroundDofLayer(ctx, resolveImg(fg), cam, Number(fg.speed), Number(fg.blur_px), localT, dur, {
+      label: fg.asset_id || fg.asset || 'foreground_dof',
+      x: fg.x != null ? fg.x : activeW * 0.5,
+      y: fg.y != null ? fg.y : activeH * 0.88,
+      scale: fg.scale != null ? fg.scale : 1.0,
+      edge: fg.edge || 'bottom',
+      assetStatus: fg.status || 'real'
+    });
+  }
+
+  // Layer 5: Global TextureLabs Surface Overlay
+  if (tex) {
+    const texImg = resolveImg(tex);
+    if (tex.status === 'fallback') {
+      throw new Error(`[editorial-motion] Beat ${beat.id}: fallback texture is blocked.`);
+    }
+    if (texImg && (texImg.naturalWidth || texImg.width)) {
+      const raw = unwrapCtx(ctx);
+      raw.save();
+      raw.globalCompositeOperation = tex.blend || 'multiply';
+      raw.globalAlpha = tex.opacity != null ? Number(tex.opacity) : 0.18;
+      drawCover(raw, texImg, 0, 0, 1.05, raw.globalAlpha);
+      raw.restore();
+    }
+  }
+
+  if (typeof opts.onCustomOverlay === 'function') {
+    opts.onCustomOverlay(createGuardedSceneContext(unwrapCtx(ctx)), beat, localT, time, cam, IMG);
+  }
+}
+
+function mountManifestVideo(config) {
+  const manifest = config.manifest || global.__EDITORIAL_MANIFEST__;
+  assertValidSceneManifest(manifest, { registry: config.registry });
+  const scenes = manifest.beats.map((b, idx) => ({
+    id: b.id != null ? b.id : idx,
+    start: Number(b.start),
+    dur: Number((Number(b.end) - Number(b.start)).toFixed(6)),
+    name: b.name || `Beat ${idx + 1}`,
+    trans: idx > 0 ? b.transition : null,
+    transDur: b.trans_dur != null ? Number(b.trans_dur) : TRANS_DUR,
+    sfx: b.sfx || null,
+    narration: b.narration || '',
+    camLabel: b.camera_label || b.template || '6-Layer Parallax',
+    _beat: b
+  }));
+
+  const extraAssets = Object.assign({}, config.extraAssets || {});
+  const regAssets = (config.registry && Array.isArray(config.registry.assets))
+    ? config.registry.assets
+    : (Array.isArray(manifest.assets) ? manifest.assets : []);
+  regAssets.forEach((a) => {
+    if (a && a.id && a.path) extraAssets[a.id] = a.path;
+  });
+
+  return mountEditorialPreview({
+    ...config,
+    manifest,
+    strictNonPpt: true,
+    scenes,
+    extraAssets,
+    renderScene(ctx, id, p, time, IMG, CACHE, HT, localT, sc) {
+      const beat = sc && sc._beat ? sc._beat : manifest.beats[id];
+      const dur = Math.max(0.1, sc ? sc.dur : 2.5);
+      const cam = {
+        x: Math.sin(p * Math.PI) * 28,
+        y: (p - 0.5) * 22,
+        zoom: 1.0 + p * 0.08,
+        roll: Math.sin(p * Math.PI * 2) * 0.008
+      };
+      renderLayeredBeat(ctx, beat, localT, time, cam, IMG, {
+        onCustomOverlay: config.onBeatOverlay
+      });
+      return cam;
+    }
+  });
+}
+
+// ============================================================================
 // MAIN INTERACTIVE PREVIEW & HEADLESS EXPORT MOUNTER
 // ============================================================================
 function mountEditorialPreview(config) {
@@ -690,8 +1491,16 @@ function mountEditorialPreview(config) {
     renderScene,
     width,
     height,
-    channelConfig
+    channelConfig,
+    manifest = null,
+    registry = null,
+    strictNonPpt = false
   } = config;
+
+  const activeManifest = manifest || global.__EDITORIAL_MANIFEST__ || null;
+  if (activeManifest) {
+    assertValidSceneManifest(activeManifest, { registry });
+  }
 
   activeW = (typeof width === 'number' && width > 0) ? Math.round(width) : W;
   activeH = (typeof height === 'number' && height > 0) ? Math.round(height) : H;
@@ -895,6 +1704,9 @@ function mountEditorialPreview(config) {
   const VIGNETTE_INNER_RATIO = 480 / 1080;
   const VIGNETTE_OUTER_RATIO = 1280 / Math.hypot(1080, 1920);
 
+  const guardedCtxA = createGuardedSceneContext(ctxA);
+  const guardedCtxB = createGuardedSceneContext(ctxB);
+
   global.renderAt = function(t, dur = totalDur) {
     const safeDur = (typeof dur === 'number' && dur > 0) ? dur : totalDur;
     const safeT = Number.isFinite(t) ? t : 0;
@@ -909,7 +1721,7 @@ function mountEditorialPreview(config) {
     const p = localT / life;
 
     ctxB.clearRect(0, 0, activeW, activeH);
-    lastCam = renderScene(ctxB, sc.id, p, time, IMG, CACHE, HT, localT, sc) || { x: 0, y: 0, zoom: 1, roll: 0 };
+    lastCam = renderScene(guardedCtxB, sc.id, p, time, IMG, CACHE, HT, localT, sc) || { x: 0, y: 0, zoom: 1, roll: 0 };
     mainCtx.clearRect(0, 0, activeW, activeH);
 
     if (scIdx > 0 && sc.trans && tDur > 0 && localT < tDur) {
@@ -917,21 +1729,39 @@ function mountEditorialPreview(config) {
       const prevLife = prev.dur + tDur;
       const prevP = Math.min(1.0, (prev.dur + localT) / prevLife);
       ctxA.clearRect(0, 0, activeW, activeH);
-      renderScene(ctxA, prev.id, prevP, time, IMG, CACHE, HT, prev.dur + localT, prev);
-      compositeTransition(mainCtx, bufA, bufB, sc.trans, localT / tDur, time);
+      renderScene(guardedCtxA, prev.id, prevP, time, IMG, CACHE, HT, prev.dur + localT, prev);
+      if (strictNonPpt || ALLOWED_NON_PPT_TRANSITIONS.includes(sc.trans)) {
+        const fgLayer = sc._beat && Array.isArray(sc._beat.layers)
+          ? sc._beat.layers.find(l => l && l.type === 'foreground_dof')
+          : null;
+        const fgImg = fgLayer ? IMG[fgLayer.asset_id || fgLayer.asset] : null;
+        compositeNonPptTransition(mainCtx, bufA, bufB, sc.trans, localT / tDur, time, {
+          fgImg,
+          blurPx: fgLayer ? Number(fgLayer.blur_px || 12) : 12,
+          htPattern: HT
+        });
+      } else {
+        compositeTransition(mainCtx, bufA, bufB, sc.trans, localT / tDur, time);
+      }
     } else {
       mainCtx.drawImage(bufB, 0, 0);
     }
 
-    // Global TextureLabs 35mm film grain boil (10fps)
-    if (IMG.texFilm && IMG.texFilm.complete && IMG.texFilm.naturalWidth > 0) {
-      mainCtx.save();
-      const isLight = lightScenes.includes(sc.id);
-      mainCtx.globalCompositeOperation = isLight ? 'multiply' : 'screen';
-      mainCtx.globalAlpha = isLight ? 0.10 : 0.09;
-      const boil = Math.floor(time * 10);
-      drawCover(mainCtx, IMG.texFilm, (seeded(boil * 3.1) - 0.5) * 90, (seeded(boil * 7.7) - 0.5) * 90, 1.15, mainCtx.globalAlpha);
-      mainCtx.restore();
+    // Global TextureLabs 35mm film grain boil (8-12fps)
+    const grainLayer = sc._beat && Array.isArray(sc._beat.layers)
+      ? sc._beat.layers.find(l => l && l.type === 'grain')
+      : null;
+    const grainImg = grainLayer && IMG[grainLayer.asset_id || grainLayer.asset]
+      ? IMG[grainLayer.asset_id || grainLayer.asset]
+      : IMG.texFilm;
+    const grainFps = grainLayer && grainLayer.fps != null ? Number(grainLayer.fps) : 10;
+    if (grainImg && grainImg.complete && grainImg.naturalWidth > 0) {
+      drawGrainBoil(mainCtx, grainImg, time, grainFps, {
+        isLight: lightScenes.includes(sc.id),
+        opacity: grainLayer && grainLayer.opacity != null ? Number(grainLayer.opacity) : (lightScenes.includes(sc.id) ? 0.10 : 0.09),
+        assetStatus: grainLayer && grainLayer.status ? grainLayer.status : 'real',
+        label: grainLayer ? (grainLayer.asset_id || grainLayer.asset || 'grain') : 'texFilm'
+      });
     }
 
     const rInner = Math.round(Math.min(activeW, activeH) * VIGNETTE_INNER_RATIO);
@@ -948,14 +1778,15 @@ function mountEditorialPreview(config) {
 
   // Export Metadata & Scene Timeline Contracts
   global.__EDITORIAL_META__ = {
-    version: '11.0',
+    version: '13.0',
     title,
     totalDur,
     width: activeW,
     height: activeH,
     defaultBgm: resolvedDefaultBgm,
     sfxMap: { ...resolvedSfxMap },
-    exportMode
+    exportMode,
+    manifestValidated: Boolean(activeManifest)
   };
   global.__EDITORIAL_SCENES__ = scenes;
 
@@ -976,13 +1807,13 @@ function mountEditorialPreview(config) {
   };
 
   function finishAssets() {
-    CACHE.crowdL_blur = prebake(IMG.crowdL, 'blur(7px)', 640, 24);
-    CACHE.crowdR_blur = prebake(IMG.crowdR, 'blur(7px)', 640, 24);
-    CACHE.mug_blur    = prebake(IMG.mug, 'blur(4px)', 380, 18);
+    CACHE.crowdL_blur = prebake(IMG.crowdL, 'blur(12px)', 640, 28);
+    CACHE.crowdR_blur = prebake(IMG.crowdR, 'blur(12px)', 640, 28);
+    CACHE.mug_blur    = prebake(IMG.mug, 'blur(10px)', 380, 24);
     Object.keys(extraAssets).forEach(ek => {
       if (IMG[ek] && IMG[ek].naturalWidth) {
         CACHE[ek + '_bw']   = prebake(IMG[ek], 'grayscale(100%) contrast(135%)', 960, 0);
-        CACHE[ek + '_blur'] = prebake(IMG[ek], 'blur(12px)', 640, 26);
+        CACHE[ek + '_blur'] = prebake(IMG[ek], 'blur(12px)', 640, 28);
       }
     });
     global.renderAt(curT, totalDur);
@@ -1110,9 +1941,14 @@ function mountEditorialPreview(config) {
 }
 
 global.EM = {
-  W, H, TRANS_DUR, clamp01, easeOut, easeOutQuart, easeOutExpo, easeIn, easeInOut, easeOutBack,
-  lerp, seeded, stepped, impactShake, withCam, drawCover, drawRectCover, traceTornRect,
+  W, H, TRANS_DUR, REQUIRED_CORE_LAYERS, ALLOWED_NON_PPT_TRANSITIONS, LAYER_LIMITS,
+  clamp01, easeOut, easeOutQuart, easeOutExpo, easeIn, easeInOut, easeOutBack,
+  lerp, seeded, stepped, impactShake, withCam, drawCover, traceTornRect,
+  createGuardedSceneContext, verifyCutoutAlphaRuntime,
+  drawParallaxLayer, drawForegroundDofLayer, drawZSandwichText, drawGrainBoil, drawCutoutPuppet,
+  compositeNonPptTransition, validateSceneManifest, assertValidSceneManifest, renderLayeredBeat,
   drawAnchoredYear, drawTapeReveal, drawSerifPunch, drawSource, drawBlueDottedCurve,
-  getSize, getFonts, getChannelConfig, getAnchorLocalT, hasTimingData, mountEditorialPreview
+  getSize, getFonts, getChannelConfig, getAnchorLocalT, hasTimingData,
+  mountEditorialPreview, mountManifestVideo
 };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

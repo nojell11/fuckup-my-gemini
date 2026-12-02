@@ -30,6 +30,9 @@ Options:
   --frame-format <fmt>   Frame pipe format: png (default) or jpeg (4-5x faster for long-form)
   --workers <num>        Parallel browser worker tabs when --resume is set (default: 1)
   --stills               Capture 1 PNG per scene midpoint into work-dir and exit 0
+  --preview-clips        Render short 3-5s preview clips per scene type (allowed before APPROVAL.json)
+  --manifest <file.json> Path to scene_manifest.json (required; auto-detected beside --demo)
+  --approval <file.json> Path to APPROVAL.json (required for full render; auto-detected beside manifest)
   --max-seconds <num>    Limit render duration for fast smoke tests (default: 0 = full)
   --resume               Render per-scene segments (seg_00.mp4..) and skip valid existing ones
   --remux-only           Skip browser/video rendering; remix audio onto existing seg_*.mp4 without touching fingerprint
@@ -57,6 +60,9 @@ function parseArgs(argv) {
     frameFormat: 'png',
     workers: 1,
     stills: false,
+    previewClips: false,
+    manifest: null,
+    approval: null,
     maxSeconds: 0,
     resume: false,
     remuxOnly: false,
@@ -84,6 +90,10 @@ function parseArgs(argv) {
     }
     if (arg === '--stills') {
       opts.stills = true;
+      continue;
+    }
+    if (arg === '--preview-clips') {
+      opts.previewClips = true;
       continue;
     }
     if (arg === '--resume') {
@@ -115,6 +125,8 @@ function parseArgs(argv) {
       case '--frame-format': opts.frameFormat = String(val || 'png').toLowerCase(); break;
       case '--workers': opts.workers = Math.max(1, Math.floor(Number(val) || 1)); break;
       case '--max-seconds': opts.maxSeconds = Number(val); break;
+      case '--manifest': opts.manifest = val; break;
+      case '--approval': opts.approval = val; break;
       case '--timing': opts.timing = val; break;
       case '--vo': opts.vo = val; break;
       case '--vo-lufs': opts.voLufs = Number(val); break;
@@ -1241,6 +1253,203 @@ function buildFontAliasCss() {
   ].join('\n');
 }
 
+const REQUIRED_CORE_LAYERS = [
+  'background',
+  'subject',
+  'foreground_dof',
+  'z_sandwich_text',
+  'texture',
+  'grain'
+];
+
+const ALLOWED_NON_PPT_TRANSITIONS = [
+  'z_axis_photo_dive',
+  'fg_lens_occlusion_wipe',
+  'continuous_world_pan',
+  'color_wall_split_wipe'
+];
+
+function normalizedFileSha256(filePath) {
+  const text = fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function resolveManifestPath(explicitManifest, demoAbs) {
+  if (explicitManifest) return path.resolve(explicitManifest);
+  return path.join(path.dirname(demoAbs), 'scene_manifest.json');
+}
+
+function validateManifestContractOnDisk(manifestPath) {
+  if (!fs.existsSync(manifestPath)) {
+    throw new Error(
+      `[MANIFEST CONTRACT BLOCKED] scene_manifest.json not found at ${manifestPath}. ` +
+      'render.mjs refuses to run without a valid scene_manifest.json (v13).'
+    );
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`[MANIFEST CONTRACT BLOCKED] Invalid JSON in ${manifestPath}: ${err.message}`);
+  }
+  const errors = [];
+  const fmt = String(manifest.format || '').toLowerCase();
+  if (fmt !== 'short' && fmt !== 'long') {
+    errors.push(`manifest.format must be 'short' or 'long' (got '${manifest.format}')`);
+  }
+  const minDur = fmt === 'long' ? 4.0 : 1.5;
+  const maxDur = fmt === 'long' ? 7.0 : 3.0;
+
+  // Load sibling assets_registry.json if referenced or co-located
+  const manifestDir = path.dirname(manifestPath);
+  const regPath = manifest.assets_registry
+    ? path.resolve(manifestDir, manifest.assets_registry)
+    : path.join(manifestDir, 'assets_registry.json');
+  const assetsById = new Map();
+  let registrySha256 = null;
+  if (fs.existsSync(regPath)) {
+    try {
+      const regData = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+      registrySha256 = normalizedFileSha256(regPath);
+      if (Array.isArray(regData.assets)) {
+        for (const a of regData.assets) {
+          if (a && a.id) assetsById.set(String(a.id), a);
+          if (a && String(a.status || '').toLowerCase() === 'fallback') {
+            errors.push(`assets_registry.json asset '${a.id}' has status='fallback' (blocking)`);
+          }
+        }
+      }
+    } catch (err) {
+      errors.push(`Invalid assets_registry.json at ${regPath}: ${err.message}`);
+    }
+  }
+  if (Array.isArray(manifest.assets)) {
+    for (const a of manifest.assets) {
+      if (a && a.id && !assetsById.has(String(a.id))) assetsById.set(String(a.id), a);
+    }
+  }
+
+  const beats = manifest.beats;
+  if (!Array.isArray(beats) || beats.length === 0) {
+    errors.push('manifest.beats must be a non-empty array');
+  } else {
+    let prevTrans = null;
+    beats.forEach((beat, idx) => {
+      const bid = beat && beat.id != null ? beat.id : idx;
+      const start = Number(beat && beat.start);
+      const end = Number(beat && beat.end);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+        errors.push(`Beat ${bid}: invalid start/end timestamps`);
+      } else {
+        const dur = end - start;
+        if (dur < minDur - 1e-6 || dur > maxDur + 1e-6) {
+          errors.push(`Beat ${bid}: duration ${dur.toFixed(2)}s outside ${fmt} bounds [${minDur}, ${maxDur}]s`);
+        }
+      }
+      const layers = Array.isArray(beat && beat.layers) ? beat.layers : [];
+      const byType = new Map(layers.filter((l) => l && l.type).map((l) => [String(l.type), l]));
+      for (const req of REQUIRED_CORE_LAYERS) {
+        if (!byType.has(req)) errors.push(`Beat ${bid}: missing required core layer '${req}'`);
+      }
+      for (const l of layers) {
+        if (!l || typeof l !== 'object') continue;
+        if (String(l.status || '').toLowerCase() === 'fallback') {
+          errors.push(`Beat ${bid} layer '${l.type}': status='fallback' is blocked`);
+        }
+        const aid = l.asset_id || l.asset;
+        if (aid && assetsById.has(String(aid))) {
+          const entry = assetsById.get(String(aid));
+          if (String(entry.status || '').toLowerCase() === 'fallback') {
+            errors.push(`Beat ${bid} layer '${l.type}': asset '${aid}' has status='fallback' in registry`);
+          }
+        }
+      }
+      const bg = byType.get('background');
+      if (bg && !(Number(bg.speed) >= 0.2 && Number(bg.speed) <= 0.4)) {
+        errors.push(`Beat ${bid}: background.speed=${bg.speed} outside [0.2, 0.4]`);
+      }
+      const subj = byType.get('subject');
+      if (subj && Math.abs(Number(subj.speed) - 1.0) > 1e-6) {
+        errors.push(`Beat ${bid}: subject.speed=${subj.speed} must equal 1.0`);
+      }
+      const fg = byType.get('foreground_dof');
+      if (fg) {
+        if (!(Number(fg.speed) >= 1.3 && Number(fg.speed) <= 1.8)) {
+          errors.push(`Beat ${bid}: foreground_dof.speed=${fg.speed} outside [1.3, 1.8]`);
+        }
+        if (!(Number(fg.blur_px) >= 8 && Number(fg.blur_px) <= 18)) {
+          errors.push(`Beat ${bid}: foreground_dof.blur_px=${fg.blur_px} outside [8, 18]px`);
+        }
+      }
+      const grain = byType.get('grain');
+      if (grain && !(Number(grain.fps) >= 8 && Number(grain.fps) <= 12)) {
+        errors.push(`Beat ${bid}: grain.fps=${grain.fps} outside [8, 12]`);
+      }
+      if (beat && beat.prop && !(Number(beat.prop.fps) >= 6 && Number(beat.prop.fps) <= 12)) {
+        errors.push(`Beat ${bid}: prop.fps=${beat.prop.fps} outside [6, 12]`);
+      }
+      if (idx > 0) {
+        const tr = beat && beat.transition;
+        if (!ALLOWED_NON_PPT_TRANSITIONS.includes(tr)) {
+          errors.push(`Beat ${bid}: transition '${tr}' not in allowed Non-PPT transitions`);
+        } else if (prevTrans !== null && tr === prevTrans) {
+          errors.push(`Beat ${bid}: transition '${tr}' repeats consecutively`);
+        }
+        prevTrans = tr;
+      }
+    });
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`[MANIFEST CONTRACT BLOCKED] ${manifestPath} failed validation:\n  - ${errors.join('\n  - ')}`);
+  }
+
+  return {
+    manifest,
+    manifestRaw: fs.readFileSync(manifestPath, 'utf8'),
+    manifestSha256: normalizedFileSha256(manifestPath),
+    registryPath: fs.existsSync(regPath) ? regPath : null,
+    registrySha256
+  };
+}
+
+function verifyHumanApprovalGate({ approvalPath, manifestPath, manifestSha256, registrySha256 }) {
+  const targetPath = approvalPath
+    ? path.resolve(approvalPath)
+    : path.join(path.dirname(manifestPath), 'APPROVAL.json');
+  if (!fs.existsSync(targetPath)) {
+    throw new Error(
+      `[APPROVAL GATE BLOCKED] Full render refused: APPROVAL.json not found at ${targetPath}. ` +
+      'Generate approval package (--stills + --preview-clips + Dark/Light cutout QA sheet) and obtain explicit human approval first.'
+    );
+  }
+  let approval;
+  try {
+    approval = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`[APPROVAL GATE BLOCKED] Invalid JSON in APPROVAL.json (${targetPath}): ${err.message}`);
+  }
+  if (String(approval.status || '').toUpperCase() !== 'APPROVED') {
+    throw new Error(`[APPROVAL GATE BLOCKED] APPROVAL.json status is '${approval.status}' (expected 'APPROVED').`);
+  }
+  if (approval.manifest_sha256 !== manifestSha256) {
+    throw new Error(
+      `[APPROVAL GATE BLOCKED] Manifest hash mismatch! APPROVAL.json has ${String(approval.manifest_sha256 || 'none').slice(0, 12)} ` +
+      `but current scene_manifest.json is ${manifestSha256.slice(0, 12)}. Manifest changed after approval -> human re-approval required.`
+    );
+  }
+  if (approval.registry_sha256 && registrySha256 && approval.registry_sha256 !== registrySha256) {
+    throw new Error(
+      `[APPROVAL GATE BLOCKED] Asset registry hash mismatch! APPROVAL.json has ${approval.registry_sha256.slice(0, 12)} ` +
+      `but current assets_registry.json is ${registrySha256.slice(0, 12)}. Assets changed after approval -> human re-approval required.`
+    );
+  }
+  console.log(
+    `[APPROVAL GATE OK] Verified APPROVAL.json (approver=${approval.approver || 'human'}, manifest_sha256=${manifestSha256.slice(0, 12)})`
+  );
+  return approval;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
@@ -1269,6 +1478,28 @@ async function main() {
   if (!fs.existsSync(demoAbs)) {
     throw new Error(`Demo file not found: ${demoAbs}`);
   }
+
+  // v13 Hard Contract Gate: scene_manifest.json MUST exist and pass 6-layer + Non-PPT validation
+  const manifestPath = resolveManifestPath(opts.manifest, demoAbs);
+  const { manifest, manifestRaw, manifestSha256, registrySha256 } = validateManifestContractOnDisk(manifestPath);
+  console.log(
+    `[MANIFEST OK] ${manifestPath} (format=${manifest.format}, beats=${manifest.beats.length}, sha256=${manifestSha256.slice(0, 12)})`
+  );
+
+  // v13 Human Visual Approval Gate: Full render (including --remux-only) requires matching APPROVAL.json
+  // --stills and --preview-clips are allowed prior to approval to build the human approval package.
+  const isApprovalPackageMode = Boolean(opts.stills || opts.previewClips);
+  if (!isApprovalPackageMode) {
+    verifyHumanApprovalGate({
+      approvalPath: opts.approval,
+      manifestPath,
+      manifestSha256,
+      registrySha256
+    });
+  } else {
+    console.log('[INFO] Approval package mode (--stills / --preview-clips): full-render APPROVAL.json check deferred.');
+  }
+
   const demoStem = path.basename(demoAbs, path.extname(demoAbs));
   const engineDirAbs = path.resolve(opts.engineDir);
   const assetsAbs = resolveAssetsDir(opts.assets, demoAbs);
@@ -1375,6 +1606,7 @@ async function main() {
     .update(fs.readFileSync(path.join(engineDirAbs, 'editorial_engine.js')))
     .update(extractVideoCodeForFingerprint(__filename))
     .update(timingRaw)
+    .update(manifestRaw)
     .update(`fps=${opts.fps}|max=${opts.maxSeconds}`)
     .digest('hex');
   const fpFile = path.join(workDir, '.render_fingerprint.json');
@@ -1422,13 +1654,16 @@ async function main() {
     });
     const page = await context.newPage();
 
-    // Belt-and-suspenders export mode flag + optional audio-first timing.json before any page script executes
-    await page.addInitScript((timingPayload) => {
+    // Belt-and-suspenders export mode flag + timing.json + validated scene_manifest.json before page script executes
+    await page.addInitScript(({ timingPayload, manifestPayload }) => {
       window.__EDITORIAL_EXPORT__ = true;
       if (timingPayload) {
         window.__EDITORIAL_TIMING__ = timingPayload;
       }
-    }, timingData);
+      if (manifestPayload) {
+        window.__EDITORIAL_MANIFEST__ = manifestPayload;
+      }
+    }, { timingPayload: timingData, manifestPayload: manifest });
 
     page.on('console', (msg) => {
       const type = msg.type();
@@ -1538,6 +1773,45 @@ async function main() {
         console.log(`[STILL] Scene ${i} (${sc.name}) @ ${midT.toFixed(2)}s -> ${stillPath}`);
       }
       console.log(`[DONE] Captured ${scenes.length} scene midpoint stills in ${workDir}`);
+      if (!opts.previewClips) return;
+    }
+
+    // Approval Package short preview clips mode (3-5s per distinct scene/template type)
+    if (opts.previewClips) {
+      const previewDir = path.join(workDir, 'preview_clips');
+      fs.mkdirSync(previewDir, { recursive: true });
+      const encoderArgsPreview = getVideoEncoderArgs();
+      const seenTypes = new Set();
+      const clipSpecs = [];
+      manifest.beats.forEach((beat, idx) => {
+        const sceneType = String(beat.template || beat.scene_type || `type_${idx}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+        if (seenTypes.has(sceneType)) return;
+        seenTypes.add(sceneType);
+        const clipStart = Math.max(0, Number(beat.start) || 0);
+        const clipDur = Math.max(3.0, Math.min(5.0, (Number(beat.end) - clipStart) + 1.5));
+        const clipEnd = Math.min(meta.totalDur, clipStart + clipDur);
+        const startFrame = Math.round(clipStart * opts.fps);
+        const endFrame = Math.max(startFrame + 2, Math.round(clipEnd * opts.fps));
+        clipSpecs.push({ sceneType, beatId: beat.id != null ? beat.id : idx, clipStart, clipEnd, startFrame, endFrame });
+      });
+      for (const spec of clipSpecs) {
+        const outClip = path.join(previewDir, `preview_${spec.sceneType}.mp4`);
+        await renderFramesToMp4({
+          page,
+          captureState,
+          frameFormat: opts.frameFormat,
+          startFrame: spec.startFrame,
+          endFrame: spec.endFrame,
+          segEnd: spec.clipEnd,
+          totalDur: meta.totalDur,
+          fps: opts.fps,
+          encoderArgs: encoderArgsPreview,
+          outFile: outClip,
+          label: `preview_${spec.sceneType} (beat ${spec.beatId})`
+        });
+        console.log(`[PREVIEW CLIP] ${spec.sceneType} [${spec.clipStart.toFixed(2)}s..${spec.clipEnd.toFixed(2)}s] -> ${outClip}`);
+      }
+      console.log(`[DONE] Rendered ${clipSpecs.length} approval preview clip(s) in ${previewDir}`);
       return;
     }
 
@@ -1591,10 +1865,11 @@ async function main() {
           viewport: { width: meta.width, height: meta.height },
           deviceScaleFactor: 1
         });
-        await wp.addInitScript((timingPayload) => {
+        await wp.addInitScript(({ timingPayload, manifestPayload }) => {
           window.__EDITORIAL_EXPORT__ = true;
           if (timingPayload) window.__EDITORIAL_TIMING__ = timingPayload;
-        }, timingData);
+          if (manifestPayload) window.__EDITORIAL_MANIFEST__ = manifestPayload;
+        }, { timingPayload: timingData, manifestPayload: manifest });
         await wp.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await wp.addStyleTag({ content: fontCss });
         await wp.evaluate((families) =>
