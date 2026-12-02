@@ -29,7 +29,7 @@ VALID_KINDS = ("photo", "cutout", "texture", "prop")
 VALID_STATUSES = ("real", "fallback", "USER_APPROVED_FALLBACK")
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 SYNTHETIC_SOURCE_RE = re.compile(
-    r"\b(?:pil|pillow|synthetic|generated|procedural|random[_\s-]?noise|dummy|placeholder|fallback)\b",
+    r"(?<![a-z0-9])(?:pil|pillow|synthetic|generated|procedural|random[_\s-]?noise|dummy|placeholder|fallback)(?![a-z0-9])",
     re.IGNORECASE,
 )
 
@@ -352,9 +352,9 @@ def validate_registry(registry_path: str | Path, *, verify_files: bool = True) -
 
         if not source:
             errors.append(f"Asset {aid!r}: missing provenance 'source'")
-        elif kind == "texture" and status == "real" and SYNTHETIC_SOURCE_RE.search(source):
+        elif status == "real" and SYNTHETIC_SOURCE_RE.search(source):
             errors.append(
-                f"Asset {aid!r}: texture provenance source {source!r} indicates synthetic/fallback origin "
+                f"Asset {aid!r}: {kind or 'asset'} provenance source {source!r} indicates synthetic/fallback origin "
                 f"while marked status='real'"
             )
 

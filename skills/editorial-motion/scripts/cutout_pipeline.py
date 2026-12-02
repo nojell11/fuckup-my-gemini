@@ -66,25 +66,54 @@ def write_blocked_json(blocked_path: Path, *, reason: str, inputs: list[str], ou
     blocked_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
+def _gaussian_blur_f32(arr: np.ndarray, radius: float) -> np.ndarray:
+    """Separable 2D Gaussian blur on float32 2D array (Pillow GaussianBlur does not support mode='F')."""
+    k = max(1, int(np.ceil(radius * 3.0)))
+    xs = np.arange(-k, k + 1, dtype=np.float32)
+    kernel = np.exp(-0.5 * (xs / float(radius)) ** 2)
+    kernel /= kernel.sum()
+    pad_x = np.pad(arr, ((0, 0), (k, k)), mode="edge")
+    h_out = np.zeros_like(arr, dtype=np.float32)
+    w_len = arr.shape[1]
+    for i, w in enumerate(kernel):
+        h_out += w * pad_x[:, i : i + w_len]
+    pad_y = np.pad(h_out, ((k, k), (0, 0)), mode="edge")
+    v_out = np.zeros_like(arr, dtype=np.float32)
+    h_len = arr.shape[0]
+    for i, w in enumerate(kernel):
+        v_out += w * pad_y[i : i + h_len, :]
+    return v_out
+
+
 def decontaminate_edge_halo(rgba_img: Image.Image) -> Image.Image:
     """Reduce bright/dark background color bleed on semi-transparent boundary pixels without clipping the silhouette."""
     rgba = np.asarray(rgba_img.convert("RGBA"), dtype=np.uint8).copy()
     alpha = rgba[:, :, 3]
-    # Soft 0.7px feather on alpha for clean anti-aliased edge
+    # Soft 0.6px feather on alpha for clean anti-aliased edge
     alpha_im = Image.fromarray(alpha, mode="L").filter(ImageFilter.GaussianBlur(radius=0.6))
     alpha_soft = np.asarray(alpha_im, dtype=np.uint8)
     # Preserve solid interior & full transparency
     alpha_out = np.where(alpha < 10, 0, np.where(alpha > 245, 255, alpha_soft)).astype(np.uint8)
     rgba[:, :, 3] = alpha_out
 
-    # Replace RGB of semi-transparent edge pixels with blurred interior RGB to strip white/black fringes
+    # Alpha-masked (normalized-convolution) foreground blur:
+    # Only sample opaque interior foreground RGB (never transparent background RGB)
+    # so white/black backdrop pixels outside alpha cannot bleed back into edge pixels.
     semi = (alpha_out >= 10) & (alpha_out <= 235)
     if int(semi.sum()) > 0:
-        rgb_blur = np.asarray(
-            Image.fromarray(rgba[:, :, :3], mode="RGB").filter(ImageFilter.GaussianBlur(radius=2.0)),
-            dtype=np.uint8,
-        )
-        rgba[semi, :3] = rgb_blur[semi]
+        fg_mask = (alpha_out > 235).astype(np.float32)
+        if float(fg_mask.sum()) < 1.0:
+            fg_mask = (alpha_out >= 128).astype(np.float32)
+        if float(fg_mask.sum()) >= 1.0:
+            radius = 2.5
+            w_blur = _gaussian_blur_f32(fg_mask, radius=radius)
+            valid = semi & (w_blur > 1e-4)
+            if int(valid.sum()) > 0:
+                rgb_f = rgba[:, :, :3].astype(np.float32)
+                for ch in range(3):
+                    ch_blur = _gaussian_blur_f32(rgb_f[:, :, ch] * fg_mask, radius=radius)
+                    clean_ch = np.clip(np.rint(ch_blur / np.maximum(w_blur, 1e-4)), 0.0, 255.0).astype(np.uint8)
+                    rgba[valid, ch] = clean_ch[valid]
     return Image.fromarray(rgba, mode="RGBA")
 
 
