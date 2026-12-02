@@ -840,7 +840,13 @@ def main():
     ap.add_argument('html_path', help='Path to demo HTML file (or script.json)')
     ap.add_argument('ledger_path', nargs='?', default=None, help='Optional path to ledger.md')
     ap.add_argument('--strict', action='store_true', help='Exit 1 if any warning/violation is found')
-    ap.add_argument('--final', action='store_true', help='Publish gate (implies --strict): requires verified ledger with URLs')
+    ap.add_argument('--final', action='store_true', help='Publish gate (implies --strict and --visual-gate; no skip flag)')
+    ap.add_argument('--visual-gate', action='store_true', help='Enforce v13 visual grammar gate (manifest, cutouts, textures, DOF/parallax, Non-PPT transitions, lint, motion energy; exit non-zero on failure)')
+    ap.add_argument('--manifest', default=None, help='Path to scene_manifest.json (auto-detected beside input if omitted)')
+    ap.add_argument('--assets-registry', default=None, help='Path to assets_registry.json (auto-detected beside manifest if omitted)')
+    ap.add_argument('--preview-dir', default=None, help='Optional directory of short preview MP4 clips or sampled PNGs for motion energy check')
+    ap.add_argument('--video', default=None, help='Optional rendered/preview MP4 for per-beat motion energy check')
+    ap.add_argument('--format', choices=['short', 'long'], default=None, help='Override video format for visual gate (short|long)')
     ap.add_argument('--lang', choices=['id', 'en'], default='en', help='Narration language (default: en)')
     ap.add_argument('--timing', default=None, help='Optional path to timing.json from align_tts.py (measures pacing from real TTS audio)')
     ap.add_argument('--channel-root', default=None, help='Path to private Channel/ root (replaces manual bible/ledger paths when used with --account)')
@@ -853,8 +859,10 @@ def main():
     args = ap.parse_args()
     if args.final:
         args.strict = True
+        args.visual_gate = True
 
     js = ''
+    script_data = None
     summary_txt = ''
     all_canvas_strings = []
     scene_blocks = {}
@@ -1138,14 +1146,10 @@ def main():
         if stem.endswith('.script'):
             stem = stem[:-7]
         candidate_ids = []
-        if args.html_path.lower().endswith('.json'):
-            try:
-                _sc_meta = json.loads(html)
-                _sc_vid = str(_sc_meta.get('video_id') or '').strip() if isinstance(_sc_meta, dict) else ''
-                if _sc_vid:
-                    candidate_ids.append(_sc_vid)
-            except Exception:
-                pass
+        if args.html_path.lower().endswith('.json') and isinstance(script_data, dict):
+            _sc_vid = str(script_data.get('video_id') or '').strip()
+            if _sc_vid:
+                candidate_ids.append(_sc_vid)
         if stem and stem not in candidate_ids:
             candidate_ids.append(stem)
         parent_name = os.path.basename(os.path.dirname(os.path.abspath(args.html_path)))
@@ -1208,13 +1212,49 @@ def main():
             )
         )
 
+    vg_failed = False
+    vg_res = None
+    if args.visual_gate:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        import visual_gate as vg
+
+        manifest_path = args.manifest
+        if not manifest_path:
+            candidate_manifest = os.path.join(
+                os.path.dirname(os.path.abspath(args.html_path)),
+                'scene_manifest.json',
+            )
+            if os.path.exists(candidate_manifest):
+                manifest_path = candidate_manifest
+
+        vg_res = vg.run_visual_gate(
+            manifest_path=manifest_path,
+            registry_path=args.assets_registry,
+            html_path=args.html_path,
+            timing_path=args.timing,
+            video_path=args.video,
+            preview_dir=args.preview_dir,
+            fmt_override=args.format,
+        )
+        print(vg.format_visual_gate_report(vg_res))
+        if not vg_res['passed']:
+            vg_failed = True
+            for verr in vg_res['errors']:
+                warnings.append(f'Visual gate: {verr}')
+
     if warnings:
         print(f'  WARNINGS ({len(warnings)}):')
         for w in warnings:
             print(f'    - {w}')
-        sys.exit(1 if args.strict else 0)
+        sys.exit(1 if (args.strict or vg_failed) else 0)
 
-    print('  PASS: zero warnings.')
+    print(
+        f'  PASS: zero warnings '
+        f'(scenes={len(scenes)}, canvas_strings={len(all_canvas_strings)}, '
+        f'claims={len(all_claims)}, visual_gate={"PASS" if vg_res else "not_requested"}).'
+    )
     sys.exit(0)
 
 

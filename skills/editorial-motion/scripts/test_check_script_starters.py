@@ -9,6 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_script as cs
+from _v13_test_fixture import write_valid_visual_fixture
 
 SCRIPT = os.path.join(HERE, 'check_script.py')
 
@@ -46,6 +47,7 @@ class TestStarters(unittest.TestCase):
     def test_uncorroborated_initial_word_is_review_only(self):
         ledger = '## 04. Demo\n| Dallas, Netflix | https://example.org/a | terverifikasi |\n'
         with tempfile.TemporaryDirectory() as td:
+            write_valid_visual_fixture(td)
             r = run(td, 'Pelakunya mengajukan tawaran di Dallas. Netflix menolak.', '3.5', ledger, '--lang', 'id', '--final')
             self.assertEqual(r.returncode, 0, r.stdout)
             self.assertIn('[review]', r.stdout)

@@ -9,6 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_script as cs
+from _v13_test_fixture import write_valid_visual_fixture
 
 SCRIPT = os.path.join(HERE, 'check_script.py')
 NARR = 'Tahun 2010 Blockbuster mengajukan kebangkrutan di Dallas.'
@@ -61,8 +62,10 @@ class TestGaps(unittest.TestCase):
 
     def test_control_clean_demo_passes_final(self):
         with tempfile.TemporaryDirectory() as td:
+            write_valid_visual_fixture(td)
             r = run(td, '04_demo.html', html(), LEDGER, '--final')
             self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertIn('VISUAL GATE: PASS', r.stdout)
 
 
 if __name__ == '__main__':

@@ -18,6 +18,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 import align_tts  # noqa: E402
 import channel_manager as cm  # noqa: E402
 import check_script as cs  # noqa: E402
+from _v13_test_fixture import write_valid_visual_fixture  # noqa: E402
 
 
 class TestChannelGateIntegration(unittest.TestCase):
@@ -46,6 +47,7 @@ class TestChannelGateIntegration(unittest.TestCase):
         )
 
     def _write_clean_script_and_ledger(self, td: Path, stem: str = "02_apollo_clip") -> tuple[Path, Path]:
+        write_valid_visual_fixture(td)
         script_path = td / f"{stem}.script.json"
         ledger_md = td / "ledger.md"
         script_path.write_text(
