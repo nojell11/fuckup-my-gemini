@@ -511,6 +511,7 @@ function drawForegroundDofLayer(ctx, img, cam, speed, blurPx, localT = 0.5, dur 
     alpha = 0.92,
     fps = 8,
     edge = 'bottom',
+    motion = 'rise_pop',
     assetStatus = 'real'
   } = opts;
   if (assetStatus === 'fallback') {
@@ -520,32 +521,74 @@ function drawForegroundDofLayer(ctx, img, cam, speed, blurPx, localT = 0.5, dur 
   const blurred = getPrebakedDofCanvas(img, blurPx, 720);
   if (!blurred) return;
 
-  const enterDur = Math.min(0.45, dur * 0.25);
-  const exitDur = Math.min(0.45, dur * 0.25);
-  const enterU = easeOut(clamp01(localT / Math.max(0.05, enterDur)));
+  const enterDur = Math.min(0.52, dur * 0.28);
+  const exitDur = Math.min(0.45, dur * 0.24);
+  const rawEnter = clamp01(localT / Math.max(0.05, enterDur));
+  const enterU = easeOut(rawEnter);
+  const enterBack = easeOutBack(rawEnter);
   const exitU = easeIn(clamp01((localT - Math.max(0, dur - exitDur)) / Math.max(0.05, exitDur)));
+  const midP = clamp01(localT / Math.max(0.1, dur));
   const stepT = stepped(localT, Math.max(6, Math.min(12, fps)));
   const bobY = Math.sin(stepT * Math.PI * 2.2) * 8;
   const tilt = Math.sin(stepT * Math.PI * 1.6) * 0.035;
 
+  const sideSign = edge === 'left' ? -1 : (edge === 'right' ? 1 : (x < activeW * 0.5 ? -1 : 1));
   let ox = 0;
   let oy = 0;
-  if (edge === 'left') {
-    ox = (1 - enterU) * -220 - exitU * 260;
-  } else if (edge === 'right') {
-    ox = (1 - enterU) * 220 + exitU * 260;
+  let rotExtra = 0;
+  let scaleMul = 1.0;
+  let enterFade = easeOut(clamp01(rawEnter * 1.4));
+
+  if (motion === 'swing_pendulum') {
+    // Swings into lens edge like a hanging lantern/prop on a curved arc
+    ox = (1 - enterBack) * (sideSign * 260) + exitU * (sideSign * 310);
+    oy = (1 - enterBack) * -190 + Math.sin(midP * Math.PI * 2.5) * 10 - exitU * 140;
+    rotExtra = (1 - enterBack) * (sideSign * 0.34) + Math.sin(localT * 3.4) * 0.055 - exitU * (sideSign * 0.28);
+    scaleMul = lerp(0.84, 1.0, enterU);
+  } else if (motion === 'lens_zoom_in') {
+    // Racks/pulls close past the camera lens (giant soft blur -> settled -> zooms past lens out)
+    scaleMul = lerp(1.52, 1.0, easeOutQuart(rawEnter)) + exitU * 0.58;
+    ox = (1 - enterU) * (sideSign * 140) + exitU * (sideSign * 190);
+    oy = (1 - enterU) * 110 + exitU * 120;
+    rotExtra = (1 - enterU) * (-sideSign * 0.14) + exitU * (sideSign * 0.16);
+    enterFade = easeOut(clamp01(rawEnter * 1.15));
+  } else if (motion === 'diagonal_sweep') {
+    // Diagonal corner whip-in with overshoot & fast lens-sweep exit
+    ox = (1 - enterBack) * (sideSign * 320) - exitU * (sideSign * 380);
+    oy = (1 - enterBack) * 260 + exitU * 180;
+    rotExtra = (1 - enterBack) * (-sideSign * 0.22) + exitU * (sideSign * 0.20);
+    scaleMul = lerp(0.90, 1.0, enterU) + exitU * 0.15;
+  } else if (motion === 'peek_tilt') {
+    // Peeks/leans in around a corner pivot like peering past a shoulder
+    ox = (1 - enterBack) * (sideSign * 290) + exitU * (sideSign * 320);
+    oy = (1 - enterU) * 70 + exitU * 90;
+    rotExtra = (1 - enterBack) * (sideSign * 0.28) + exitU * (sideSign * 0.24);
+  } else if (motion === 'cross_glide') {
+    // Glides smoothly laterally across the lower lens plane at high parallax
+    ox = (1 - enterU) * (sideSign * 240) + lerp(sideSign * 45, -sideSign * 95, midP) - exitU * (sideSign * 260);
+    oy = (1 - enterU) * 140 + exitU * 190;
+    rotExtra = lerp(-sideSign * 0.06, sideSign * 0.06, midP);
   } else {
-    oy = (1 - enterU) * 180 + exitU * 240;
+    // Default 'rise_pop': spring overshoot rise from edge + subtle scale pop
+    if (edge === 'left') {
+      ox = (1 - enterBack) * -260 - exitU * 290;
+    } else if (edge === 'right') {
+      ox = (1 - enterBack) * 260 + exitU * 290;
+    } else {
+      oy = (1 - enterBack) * 230 + exitU * 260;
+    }
+    scaleMul = lerp(0.85, 1.0, enterBack) + exitU * 0.08;
+    rotExtra = (1 - enterBack) * (-sideSign * 0.10);
   }
 
   const raw = unwrapCtx(ctx);
   withCam(raw, cam || { x: 0, y: 0, zoom: 1, roll: 0 }, speed, () => {
-    const bw = blurred.width * scale;
-    const bh = blurred.height * scale;
+    const bw = blurred.width * scale * scaleMul;
+    const bh = blurred.height * scale * scaleMul;
     raw.save();
-    raw.globalAlpha = alpha * (1 - exitU * 0.35);
+    raw.globalAlpha = alpha * enterFade * (1 - exitU * 0.45);
     raw.translate(x + ox, y + oy + bobY);
-    raw.rotate(tilt);
+    raw.rotate(tilt + rotExtra);
     raw.drawImage(blurred, -bw / 2, -bh / 2, bw, bh);
     raw.restore();
   });
@@ -1483,15 +1526,23 @@ function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
     }
   });
 
-  // Optional Stop-Motion Puppet Prop (6-12fps)
+  // Optional Stop-Motion Puppet Prop (6-12fps) with motivated edge reach-in & pull-back
   if (beat.prop && (beat.prop.asset_id || beat.prop.asset)) {
     const pImg = resolveImg(beat.prop);
     if (pImg) {
+      const pEntU = easeOutBack(clamp01((localT - 0.08) / Math.min(0.44, dur * 0.26)));
+      const pExitU = easeIn(clamp01((localT - Math.max(0, dur - 0.34)) / 0.34));
+      const basePx = beat.prop.x != null ? Number(beat.prop.x) : activeW * 0.72;
+      const basePy = beat.prop.y != null ? Number(beat.prop.y) : activeH * 0.68;
+      const enterFrom = beat.prop.enter_from || (basePx >= activeW * 0.5 ? 'right' : 'left');
+      const pDx = enterFrom === 'right' ? (1 - pEntU) * 290 + pExitU * 260
+        : (enterFrom === 'left' ? (1 - pEntU) * -290 - pExitU * 260 : 0);
+      const pDy = enterFrom === 'bottom' ? (1 - pEntU) * 240 + pExitU * 240 : (1 - pEntU) * 45;
       drawCutoutPuppet(ctx, [{
         img: pImg,
         label: beat.prop.asset_id || beat.prop.asset,
-        x: beat.prop.x != null ? beat.prop.x : activeW * 0.72,
-        y: beat.prop.y != null ? beat.prop.y : activeH * 0.68,
+        x: basePx + pDx,
+        y: basePy + pDy,
         scale: beat.prop.scale != null ? beat.prop.scale : 0.7,
         rotAmpDeg: beat.prop.rot_amp_deg != null ? beat.prop.rot_amp_deg : 3.0,
         bobAmpPx: beat.prop.bob_amp_px != null ? beat.prop.bob_amp_px : 7,
@@ -1500,7 +1551,7 @@ function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
     }
   }
 
-  // Layer 4: Foreground Shallow DOF Blur (1.3-1.8x, 8-18px blur, Enter->Act->Exit)
+  // Layer 4: Foreground Shallow DOF Blur (1.3-1.8x, 8-18px blur, Varied Enter->Act->Exit motion)
   if (fg) {
     drawForegroundDofLayer(ctx, resolveImg(fg), cam, Number(fg.speed), Number(fg.blur_px), localT, dur, {
       label: fg.asset_id || fg.asset || 'foreground_dof',
@@ -1508,6 +1559,7 @@ function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
       y: fg.y != null ? fg.y : activeH * 0.88,
       scale: fg.scale != null ? fg.scale : 1.0,
       edge: fg.edge || 'bottom',
+      motion: fg.motion || 'rise_pop',
       assetStatus: fg.status || 'real'
     });
   }
