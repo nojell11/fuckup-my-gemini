@@ -1420,6 +1420,41 @@ function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
     throw new Error(`[editorial-motion] Beat ${beat.id != null ? beat.id : '?'}: z_sandwich_text requires non-empty text`);
   }
 
+  // Hero Subject Physical Entrance (Visual Grammar §1B — never frozen in place at t=0)
+  const entType = String((subj && subj.entrance) || 'rise_bottom');
+  const entDur = Math.min(0.48, dur * 0.28);
+  const entU = easeOutBack(clamp01(localT / Math.max(0.08, entDur)));
+  const entFade = easeOut(clamp01(localT / Math.max(0.06, entDur * 0.65)));
+  let subjDx = 0;
+  let subjDy = 0;
+  let subjScaleMul = 1.0;
+  let subjRot = Number((subj && subj.rotation) || 0);
+  if (entType === 'rise_bottom') {
+    subjDy = (1 - entU) * 260;
+  } else if (entType === 'drop_top') {
+    subjDy = (1 - entU) * -240;
+    subjRot += (1 - entU) * -0.10;
+  } else if (entType === 'slide_left') {
+    subjDx = (1 - entU) * -280;
+    subjRot += (1 - entU) * -0.06;
+  } else if (entType === 'slide_right') {
+    subjDx = (1 - entU) * 280;
+    subjRot += (1 - entU) * 0.06;
+  } else if (entType === 'settle_scale') {
+    subjScaleMul = lerp(1.22, 1.0, entU);
+    subjDy = (1 - entU) * -65;
+  } else if (entType === 'lift_pivot') {
+    subjDy = (1 - entU) * 180;
+    subjRot += (1 - entU) * 0.14;
+  }
+  const baseSubjX = subj && subj.x != null ? Number(subj.x) : activeW * 0.5;
+  const baseSubjY = subj && subj.y != null ? Number(subj.y) : activeH * 0.56;
+  const baseSubjScale = subj && subj.scale != null ? Number(subj.scale) : 0.9;
+
+  // Whisper anchorWord timing support for Z-Sandwich kinetic reveal (offset -0.05s, hold >= 0.30s)
+  const zAnchorT = (ztxt && finiteNum(ztxt.anchor_local_t) !== null) ? Math.max(0, Number(ztxt.anchor_local_t) - 0.05) : 0;
+  const zProg = clamp01((localT - zAnchorT) / Math.max(0.32, dur - zAnchorT));
+
   // Layers 1-3: Background (0.2-0.4x) -> Z-Sandwich Text -> Subject PNG cutout (1.0x)
   drawZSandwichText(ctx, {
     bgImg: resolveImg(bg),
@@ -1431,17 +1466,19 @@ function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
     y: ztxt && ztxt.y != null ? ztxt.y : activeH * 0.42,
     color: (ztxt && ztxt.color) || '#F8FAFC',
     size: (ztxt && ztxt.size) || Math.round(activeW * 0.24),
-    progress: p,
+    progress: zProg,
     animateDigits: ztxt ? ztxt.animate !== false : true,
     bgOpts: {
-      zoom: (bg && bg.zoom) || 1.12,
+      zoom: (bg && bg.zoom) || 1.14,
       assetStatus: (bg && bg.status) || 'real'
     },
     subjectOpts: {
       label: (subj && (subj.asset_id || subj.asset)) || 'subject',
-      x: subj && subj.x != null ? subj.x : activeW * 0.5,
-      y: subj && subj.y != null ? subj.y : activeH * 0.56,
-      scale: subj && subj.scale != null ? subj.scale : 0.9,
+      x: baseSubjX + subjDx,
+      y: baseSubjY + subjDy,
+      scale: baseSubjScale * subjScaleMul,
+      rotation: subjRot,
+      alpha: Math.min(1, 0.25 + entFade * 0.75),
       assetStatus: (subj && subj.status) || 'real'
     }
   });
@@ -1496,6 +1533,67 @@ function renderLayeredBeat(ctx, beat, localT, time, cam, IMG, opts = {}) {
   }
 }
 
+function computeBeatCamera(code, p, localT, dur, time) {
+  const k = String(code || 'K01').trim().toUpperCase();
+  const u = easeInOut(clamp01(p));
+  if (k === 'K01') {
+    // Slow Push In
+    return { x: lerp(-12, 12, u), y: lerp(10, -14, u), zoom: lerp(1.0, 1.12, u), roll: 0 };
+  }
+  if (k === 'K02') {
+    // Slow Pull Out
+    return { x: lerp(14, -10, u), y: lerp(-12, 12, u), zoom: lerp(1.13, 1.01, u), roll: 0 };
+  }
+  if (k === 'K05') {
+    // Diagonal Drift
+    return { x: lerp(-46, 46, u), y: lerp(34, -34, u), zoom: lerp(1.04, 1.10, u), roll: lerp(-0.008, 0.008, u) };
+  }
+  if (k === 'K06') {
+    // Ken Burns Drift & Subtle Zoom
+    return { x: lerp(-34, 28, u), y: lerp(18, -18, u), zoom: lerp(1.02, 1.10, easeOut(p)), roll: 0 };
+  }
+  if (k === 'K07') {
+    // Dutch Roll / Tilt (safe zoom >= 1.14 for zero empty corners)
+    return { x: Math.sin(u * Math.PI) * 20, y: 0, zoom: 1.15, roll: lerp(-0.045, 0.035, u) };
+  }
+  if (k === 'K10') {
+    // Horizontal Pan Right
+    return { x: lerp(-58, 58, u), y: Math.sin(u * Math.PI) * -10, zoom: 1.08, roll: 0 };
+  }
+  if (k === 'K11') {
+    // Orbit 2.5D Arc
+    const ang = (u - 0.5) * Math.PI * 0.85;
+    return { x: Math.sin(ang) * 44, y: (1 - Math.cos(ang)) * -26, zoom: 1.07 + Math.sin(u * Math.PI) * 0.05, roll: Math.sin(ang) * 0.014 };
+  }
+  if (k === 'K14' || k === 'K17') {
+    // Crane Up / Pedestal Lift
+    return { x: 0, y: lerp(54, -46, easeOutQuart(p)), zoom: lerp(1.06, 1.11, u), roll: 0 };
+  }
+  if (k === 'K16' || k === 'K27') {
+    // Top-Down Map Pan / Path Follow Map
+    return { x: lerp(48, -52, u), y: lerp(-36, 40, easeInOut(p)), zoom: lerp(1.05, 1.16, easeOut(p)), roll: lerp(0.010, -0.012, u) };
+  }
+  if (k === 'K18') {
+    // Dolly Zoom (Vertigo)
+    return { x: 0, y: lerp(12, -16, u), zoom: lerp(1.0, 1.18, easeInOut(p)), roll: Math.sin(u * Math.PI) * 0.012 };
+  }
+  if (k === 'K19' || k === 'K24') {
+    // Rack Focus / Subtle Breathing
+    return { x: Math.sin(u * Math.PI * 1.5) * 18, y: Math.cos(u * Math.PI) * 16, zoom: 1.05 + Math.sin(u * Math.PI) * 0.06, roll: Math.sin(u * Math.PI) * -0.008 };
+  }
+  if (k === 'K21') {
+    // Crash Zoom
+    return { x: 0, y: 0, zoom: lerp(1.0, 1.20, easeOutExpo(p)), roll: 0 };
+  }
+  if (k === 'K25') {
+    // Impact Shake at beat entry + hold (safe zoom >= 1.14)
+    const sh = impactShake(localT, 0.06, 0.36, 16);
+    return { x: sh.x + lerp(-12, 12, u), y: sh.y + lerp(8, -10, u), zoom: 1.15 + (1 - easeOut(clamp01(localT / 0.35))) * 0.05, roll: sh.r };
+  }
+  // Distinct fallback based on beat index/time
+  return { x: lerp(-24, 24, u), y: lerp(14, -14, u), zoom: lerp(1.02, 1.10, u), roll: 0 };
+}
+
 function mountManifestVideo(config) {
   const manifest = config.manifest || global.__EDITORIAL_MANIFEST__;
   assertValidSceneManifest(manifest, { registry: config.registry });
@@ -1508,7 +1606,7 @@ function mountManifestVideo(config) {
     transDur: b.trans_dur != null ? Number(b.trans_dur) : TRANS_DUR,
     sfx: b.sfx || null,
     narration: b.narration || '',
-    camLabel: b.camera_label || b.template || '6-Layer Parallax',
+    camLabel: b.camera_label || (b.camera_code ? `${b.camera_code} • ${b.template || '6-Layer'}` : (b.template || '6-Layer Parallax')),
     _beat: b
   }));
 
@@ -1529,12 +1627,7 @@ function mountManifestVideo(config) {
     renderScene(ctx, id, p, time, IMG, CACHE, HT, localT, sc) {
       const beat = sc && sc._beat ? sc._beat : manifest.beats[id];
       const dur = Math.max(0.1, sc ? sc.dur : 2.5);
-      const cam = {
-        x: Math.sin(p * Math.PI) * 28,
-        y: (p - 0.5) * 22,
-        zoom: 1.0 + p * 0.08,
-        roll: Math.sin(p * Math.PI * 2) * 0.008
-      };
+      const cam = computeBeatCamera(beat && beat.camera_code, p, localT, dur, time);
       renderLayeredBeat(ctx, beat, localT, time, cam, IMG, {
         onCustomOverlay: config.onBeatOverlay
       });
@@ -2019,7 +2112,7 @@ global.EM = {
   lerp, seeded, stepped, impactShake, withCam, drawCover, traceTornRect,
   createGuardedSceneContext, verifyCutoutAlphaRuntime,
   drawParallaxLayer, drawForegroundDofLayer, drawZSandwichText, drawGrainBoil, drawCutoutPuppet,
-  compositeNonPptTransition, validateSceneManifest, assertValidSceneManifest, renderLayeredBeat,
+  compositeNonPptTransition, validateSceneManifest, assertValidSceneManifest, renderLayeredBeat, computeBeatCamera,
   drawAnchoredYear, drawTapeReveal, drawSerifPunch, drawSource, drawBlueDottedCurve,
   getSize, getFonts, getChannelConfig, getAnchorLocalT, hasTimingData,
   mountEditorialPreview, mountManifestVideo

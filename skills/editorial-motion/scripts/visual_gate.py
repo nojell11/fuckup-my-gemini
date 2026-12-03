@@ -369,6 +369,7 @@ def run_visual_gate(
     prop_beat_count = 0
 
     prev_trans: str | None = None
+    prev_cam_code: str | None = None
     prev_end: float | None = None
     max_consecutive_template = 0
     cur_tmpl: str | None = None
@@ -602,6 +603,15 @@ def run_visual_gate(
                     errors.append(f"Beat {bid}: prop.fps={pfps} outside [6, 12]fps")
             except (TypeError, ValueError):
                 errors.append(f"Beat {bid}: prop.fps missing/invalid")
+
+        # Camera code consecutive-repeat check (camera_movement.md Movement Ledger)
+        cam_code = str(beat.get("camera_code") or "").strip().upper()
+        if cam_code:
+            if prev_cam_code is not None and cam_code == prev_cam_code:
+                errors.append(f"Beat {bid}: camera_code {cam_code!r} repeats consecutively from previous beat")
+            prev_cam_code = cam_code
+        else:
+            prev_cam_code = None
 
         # Transitions (beats 1..N-1)
         if idx > 0:
