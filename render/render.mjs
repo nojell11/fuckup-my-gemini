@@ -1342,6 +1342,56 @@ function validateManifestContractOnDisk(manifestPath) {
     }
   }
 
+  const manifestMode = String(manifest.mode || 'manifest').trim().toLowerCase();
+  if (manifestMode === 'custom_scenes') {
+    const scenes = Array.isArray(manifest.scenes) ? manifest.scenes : manifest.beats;
+    const csMinDur = fmt === 'long' ? 3.5 : 2.0;
+    const csMaxDur = fmt === 'long' ? 10.0 : 7.5;
+    if (!Array.isArray(scenes) || scenes.length === 0) {
+      errors.push('custom_scenes manifest requires non-empty scenes array');
+    } else {
+      const seenWorlds = new Set();
+      const seenAssets = new Map();
+      let prevEnd = null;
+      scenes.forEach((sc, idx) => {
+        const sid = sc && sc.id != null ? sc.id : idx;
+        const start = Number(sc && sc.start);
+        const end = Number(sc && sc.end);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+          errors.push(`Scene ${sid}: invalid start/end timestamps`);
+        } else {
+          const dur = end - start;
+          if (dur < csMinDur - 1e-6 || dur > csMaxDur + 1e-6) {
+            errors.push(`Scene ${sid}: duration ${dur.toFixed(2)}s outside custom_scenes ${fmt} bounds [${csMinDur}, ${csMaxDur}]s`);
+          }
+          if (prevEnd !== null && Math.abs(start - prevEnd) > 0.05) {
+            errors.push(`Scene ${sid}: timeline gap/overlap (${(start - prevEnd).toFixed(2)}s)`);
+          }
+          prevEnd = end;
+        }
+        const world = String((sc && (sc.visual_world || sc.template)) || '').trim();
+        if (!world) {
+          errors.push(`Scene ${sid}: missing unique visual_world`);
+        } else if (seenWorlds.has(world)) {
+          errors.push(`Scene ${sid}: duplicate visual_world '${world}'`);
+        } else {
+          seenWorlds.add(world);
+        }
+        const alist = Array.isArray(sc && sc.assets) ? sc.assets : [];
+        if (alist.length === 0) errors.push(`Scene ${sid}: missing dedicated assets[]`);
+        for (const aid of alist) {
+          if (assetsById.size > 0 && !assetsById.has(String(aid))) {
+            errors.push(`Scene ${sid}: asset '${aid}' not found in assets_registry.json`);
+          }
+          if (seenAssets.has(String(aid)) && seenAssets.get(String(aid)) !== sid) {
+            errors.push(`Scene ${sid}: asset '${aid}' repeats from Scene ${seenAssets.get(String(aid))}`);
+          } else {
+            seenAssets.set(String(aid), sid);
+          }
+        }
+      });
+    }
+  } else {
   const beats = manifest.beats;
   if (!Array.isArray(beats) || beats.length === 0) {
     errors.push('manifest.beats must be a non-empty array');
@@ -1460,6 +1510,7 @@ function validateManifestContractOnDisk(manifestPath) {
       }
     });
   }
+  }
 
   if (errors.length > 0) {
     throw new Error(`[MANIFEST CONTRACT BLOCKED] ${manifestPath} failed validation:\n  - ${errors.join('\n  - ')}`);
@@ -1543,8 +1594,9 @@ async function main() {
   // v13 Hard Contract Gate: scene_manifest.json MUST exist and pass 6-layer + Non-PPT validation
   const manifestPath = resolveManifestPath(opts.manifest, demoAbs);
   const { manifest, manifestRaw, manifestSha256, registrySha256 } = validateManifestContractOnDisk(manifestPath);
+  const manifestItems = Array.isArray(manifest.scenes) ? manifest.scenes : (manifest.beats || []);
   console.log(
-    `[MANIFEST OK] ${manifestPath} (format=${manifest.format}, beats=${manifest.beats.length}, sha256=${manifestSha256.slice(0, 12)})`
+    `[MANIFEST OK] ${manifestPath} (mode=${manifest.mode || 'manifest'}, format=${manifest.format}, scenes=${manifestItems.length}, sha256=${manifestSha256.slice(0, 12)})`
   );
 
   // v13 Human Visual Approval Gate: Full render (including --remux-only) requires matching APPROVAL.json

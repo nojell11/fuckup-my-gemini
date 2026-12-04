@@ -1756,7 +1756,9 @@ function mountEditorialPreview(config) {
     strictNonPpt = false
   } = config;
 
-  const activeManifest = manifest || global.__EDITORIAL_MANIFEST__ || null;
+  const rawManifest = manifest || global.__EDITORIAL_MANIFEST__ || null;
+  const isCustomScenesManifest = Boolean(rawManifest && String(rawManifest.mode || '').toLowerCase() === 'custom_scenes');
+  const activeManifest = isCustomScenesManifest ? null : rawManifest;
   if (activeManifest) {
     assertValidSceneManifest(activeManifest, { registry });
   }
