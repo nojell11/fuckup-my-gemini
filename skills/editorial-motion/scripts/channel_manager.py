@@ -95,8 +95,8 @@ PRESET_DERIVATIONS: dict[str, dict[str, Any]] = {
             "cosmos-obsidian-gold": {"bg": "#02040A", "ink": "#FCF9F2", "accents": ["#FDE047", "#38BDF8"]},
         },
         "font_sets": ["set-a-grotesque-serif", "set-b-slab-mono"],
-        "allowed_k_codes": ["K01", "K02", "K06", "K10", "K11", "K12", "K17", "K18", "K19", "K24", "K27"],
-        "allowed_t_codes": ["T03", "T11", "T12", "T15", "T23", "T26", "T27", "T30", "T31"],
+        "allowed_k_codes": ["K01", "K02", "K06", "K08", "K10", "K11", "K12", "K14", "K17", "K18", "K19", "K24", "K25", "K27"],
+        "allowed_t_codes": ["T03", "T05", "T11", "T12", "T15", "T16", "T20", "T23", "T25", "T26", "T27", "T29", "T30", "T31", "T34", "T36", "T37"],
     },
     "halftone-versus": {
         "palette": {
