@@ -123,9 +123,10 @@ Before writing any narration or scene code, follow [references/channel_bible.md]
 3. **K/T Subset & Mood Matrix Swap:** Which `K` and `T` codes stay inside the channel bible subset, and which `>=1 K` + `>=1 T` are swapped outside the base Mood Matrix row?
 4. **Differentiating Core Fact:** What primary-sourced fact anchors the episode?
 
-### Stage 2 — Single-Source Script (`script.json`), Fact Ledger & Humanizer Pass
+### Stage 2 — Single-Source Script (`script.json`), Interactive Engagement, Fact Ledger & Humanizer Pass
 Follow [references/script_and_loop_hook.md](./references/script_and_loop_hook.md) and run **Humanizer v6.0** ([../humanizer/SKILL.md](../humanizer/SKILL.md), including **English Documentary Narration for TTS**):
 - **Create `<video>.script.json`:** Single source of truth containing `scenes[{id, name, narration, narration_spoken, on_screen}]`.
+  - **Curiosity-Gap Opening Hook + Mid-Video Micro-Challenge:** Scene 0 MUST open with tension, mystery, or a concrete question (never spoiling the final scene's conclusion flatly). Before the main anomaly/twist reveal, include a tight **Mid-Video Micro-Challenge** (*"Can you guess why?"* / *"Which job would you cut first?"*) paid off visually in the next scene, and optionally close after the final concrete fact with 1 story-specific dilemma question (zero generic `"comment below"` / `"like and subscribe"` bot CTAs, zero `;`, parentheses, or `—` in spoken narration/titles).
   - `narration`: clean viewer-facing copy (`72 KB`, `1202`, `AGC`) used for captions and ledger checks.
   - `narration_spoken`: TTS-ready copy spelling numbers, years, acronyms, and codes (`seventy-two kilobytes`, `twelve oh two`, `A G C`), plus channel `pronunciation_overrides`.
 - **Fact Ledger (`ledger.md`):** List every date, figure, name, quote, and diegetic document line in `[Claim / Screen Text | Source | Status]`. Verified rows require status `verified` (or alias `terverifikasi`) **and** an `http(s)` primary source URL. Never invent clauses, memos, synthetic archival IDs (`DWG NO.`, `TAPE #`), or unverified motives.

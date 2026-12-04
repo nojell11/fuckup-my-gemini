@@ -835,6 +835,12 @@ def check_video_originality(video_entry: dict, ledger_entries, lookback: int = 3
     return warnings
 
 
+BOT_CTA_RE = re.compile(
+    r'\b(?:comment\s+below|let\s+(?:me|us)\s+know\s+in\s+the\s+comments?|like\s+and\s+subscribe|subscribe\s+for\s+more|what\s+do\s+you\s+think\??)\b',
+    re.I,
+)
+
+
 def main():
     ap = argparse.ArgumentParser(description='Mechanical checker for editorial-motion HTML demos and scripts.')
     ap.add_argument('html_path', help='Path to demo HTML file (or script.json)')
@@ -988,9 +994,16 @@ def main():
     for sc in scenes:
         sid = sc['id']
         nar = sc['narration'].strip()
+        nar_spoken = str(sc.get('narration_spoken') or '').strip()
         dur = sc['dur']
-        if '\u2014' in nar:
+        if '\u2014' in nar or '\u2014' in nar_spoken:
             warnings.append(f'Scene {sid}: em dash found in narration')
+        if ';' in nar or ';' in nar_spoken:
+            warnings.append(f'Scene {sid}: semicolon ";" forbidden in spoken narration (split into short sentences)')
+        if '(' in nar or ')' in nar or '(' in nar_spoken or ')' in nar_spoken:
+            warnings.append(f'Scene {sid}: parentheses forbidden in spoken narration')
+        if BOT_CTA_RE.search(nar):
+            warnings.append(f'Scene {sid}: generic bot CTA forbidden in narration (use story-specific micro-challenge/dilemma): {nar!r}')
         if nar.endswith('...') or nar.endswith('\u2026'):
             warnings.append(f'Scene {sid}: hanging "..." loop ending in narration: {nar!r}')
         if MOTIVE_LAUGH_RE.search(nar):

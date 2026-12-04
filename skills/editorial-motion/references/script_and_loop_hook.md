@@ -35,10 +35,19 @@ Choose 1 of these 5 hooks (and **never use the same hook type in two consecutive
 4. **Verified document quote or alarm:** *"Minutes before touchdown, an alarm flashed in the cockpit. Code 1202."*
 5. **Concrete question answered in the video:** *"How did one tulip bulb sell for 5,200 gulden in 1637?"*
 
-Open with the **event**, never with a summary or conclusion.
+Open with the **event, tension, or mystery**, never with a flat summary or a spoiler that repeats the final scene's conclusion without a curiosity gap.
+
+### Mid-Video Micro-Challenge & Closing Dilemma Prompt (Interactive Engagement — Anti-Cliché)
+Hold viewer attention and drive organic discussion using **story-grounded interactive questions** (especially on Shorts/Reels and Long-Form chapter pivots):
+- **Mid-Video Micro-Challenge (Recommended before the Twist/Anomaly Reveal):** Pose 1 tight, fact-grounded puzzle right before showing the answer in the next scene:
+  - *Example (Broad Street 1854):* *"Neighbors died on every side, except 70 men at the brewery next door. Can you guess why?"*
+  - *Example (Apollo 11):* *"Three minutes from the Moon, the computer overloaded. Which job would you drop first?"*
+  - Pay off the answer visually on the very next beat (`1–2s` curiosity payoff).
+- **Closing Dilemma Question (Optional Companion After the Final Fact):** After stating the final concrete date, number, or observable outcome, you may end with **1 specific perspective question** tied directly to the story's conflict (*"When every doctor blamed the air, would you have trusted one map?"*).
+- **Hard Ban on Generic Bot CTAs:** NEVER use `"What do you think?"`, `"Comment below!"`, `"Let me know in the comments!"`, or `"Don't forget to like and subscribe!"` (`check_script.py` flags these automatically).
 
 ### Ending Rule (Final 2–4s)
-- End on the **last concrete fact** (number, date, or observable consequence).
+- Land the **last concrete fact** (number, date, or observable consequence), optionally followed by **1 sharp story-specific dilemma question** (never a generic CTA or fake moral).
 - **Type-A Seamless Loop is OPTIONAL:** Use it ONLY if the closing sentence is **grammatically complete** on its own without a hanging clause (`...all started in a meeting in...` is banned because TTS reads it awkwardly).
 - Never use the exact same closing pattern two videos in a row.
 
