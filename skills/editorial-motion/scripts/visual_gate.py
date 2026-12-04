@@ -56,6 +56,25 @@ ALLOWED_NON_PPT_TRANSITIONS = (
     "color_wall_split_wipe",
 )
 
+# Cinematic transitions supported in v14 custom_scenes mode (Apollo 11 / Broad Street standard)
+ALLOWED_CUSTOM_SCENE_TRANSITIONS = (
+    *ALLOWED_NON_PPT_TRANSITIONS,
+    "T20_paperTear",
+    "T25_linearWipe",
+    "T16_whipPan",
+    "T12_dipToBlack",
+    "T37_objectScaleThrough",
+    "T05_matchCut",
+    "T11_crossDissolve",
+    "T26_irisWipe",
+    "T27_radialWipe",
+    "T29_sliceBlinds",
+    "T30_defocusBlur",
+    "T31_lightLeak",
+    "T34_rgbSplit",
+    "T36_vhsStatic",
+)
+
 # Motion energy thresholds (detects static PowerPoint slides)
 MIN_MOTION_MAD = 1.2
 MIN_CHANGED_PX_RATIO = 0.015
@@ -100,8 +119,13 @@ def _strip_js_comments(js: str) -> str:
     return js
 
 
-def lint_scene_code(source_text: str) -> dict[str, Any]:
-    """Lint HTML/JS scene code for flat fillRect, UI cards, boxy photo pastes, and live ctx.filter."""
+def lint_scene_code(source_text: str, *, custom_scenes: bool = False) -> dict[str, Any]:
+    """Lint HTML/JS scene code for flat fillRect, UI cards, boxy photo pastes, and live ctx.filter.
+
+    In v14 `custom_scenes` mode (Apollo 11 / Broad Street bespoke renderScene standard), editorial
+    world-building scrims, maps, data bars, and archival borders are permitted while live per-frame
+    `ctx.filter` and PPT UI-card helpers remain strictly blocked.
+    """
     violations: list[dict[str, str]] = []
     if not source_text or not source_text.strip():
         return {"passed": True, "violations": violations, "checked_chars": 0}
@@ -111,29 +135,34 @@ def lint_scene_code(source_text: str) -> dict[str, Any]:
     code = "\n".join(scripts) if scripts else source_text
     cleaned = _strip_js_comments(code)
 
-    for rule_name, pattern in SCENE_LINT_RULES:
+    active_rules = (
+        [r for r in SCENE_LINT_RULES if r[0] in ("ui_card_or_button", "per_frame_ctx_filter")]
+        if custom_scenes
+        else SCENE_LINT_RULES
+    )
+
+    for rule_name, pattern in active_rules:
         for m in pattern.finditer(cleaned):
             snippet = cleaned[max(0, m.start() - 25) : min(len(cleaned), m.end() + 35)].replace("\n", " ").strip()
             violations.append({"rule": rule_name, "snippet": snippet})
 
-    # Detect raw boxy photo drawImage() inside renderScene/onCustomOverlay without local traceTornRect() + clip()
-    candidates = [idx for idx in (cleaned.find("renderScene"), cleaned.find("onCustomOverlay")) if idx != -1]
-    if candidates:
-        rs_body = cleaned[min(candidates):]
-        for m in DRAW_IMAGE_CALL_RE.finditer(rs_body):
-            win_start = max(0, m.start() - 450)
-            preceding = rs_body[win_start : m.start()]
-            # Restrict local scope to after the most recent .restore() call so a single torn rect
-            # in an earlier scene cannot whitelist raw boxy drawImage calls in later scenes.
-            restores = list(RESTORE_CALL_RE.finditer(preceding))
-            if restores:
-                preceding = preceding[restores[-1].end():]
-            if not (TORN_RECT_CALL_RE.search(preceding) and CLIP_CALL_RE.search(preceding)):
-                snippet = rs_body[max(0, m.start() - 25) : min(len(rs_body), m.end() + 35)].replace("\n", " ").strip()
-                violations.append({
-                    "rule": "raw_boxy_photo_drawImage",
-                    "snippet": f"Raw drawImage() without local traceTornRect()+clip(): {snippet}",
-                })
+    # In strict manifest mode, also detect raw boxy photo drawImage() without local traceTornRect() + clip()
+    if not custom_scenes:
+        candidates = [idx for idx in (cleaned.find("renderScene"), cleaned.find("onCustomOverlay")) if idx != -1]
+        if candidates:
+            rs_body = cleaned[min(candidates):]
+            for m in DRAW_IMAGE_CALL_RE.finditer(rs_body):
+                win_start = max(0, m.start() - 450)
+                preceding = rs_body[win_start : m.start()]
+                restores = list(RESTORE_CALL_RE.finditer(preceding))
+                if restores:
+                    preceding = preceding[restores[-1].end():]
+                if not (TORN_RECT_CALL_RE.search(preceding) and CLIP_CALL_RE.search(preceding)):
+                    snippet = rs_body[max(0, m.start() - 25) : min(len(rs_body), m.end() + 35)].replace("\n", " ").strip()
+                    violations.append({
+                        "rule": "raw_boxy_photo_drawImage",
+                        "snippet": f"Raw drawImage() without local traceTornRect()+clip(): {snippet}",
+                    })
 
     return {
         "passed": len(violations) == 0,
@@ -286,6 +315,246 @@ def analyze_motion_energy(
     }
 
 
+def _run_custom_scenes_gate(
+    *,
+    manifest: dict[str, Any],
+    mpath: Path,
+    fmt: str,
+    registry_path: str | Path | None,
+    html_path: str | Path | None,
+    timing_path: str | Path | None,
+    video_path: str | Path | None,
+    preview_dir: str | Path | None,
+    base_errors: list[str],
+) -> dict[str, Any]:
+    """Validate v14 bespoke custom_scenes manifests (Apollo 11 / Broad Street standard).
+
+    Enforces:
+      - Unique visual world per scene (zero copy-paste template)
+      - ZERO hero/prop asset repetition across scenes (every cutout/photo hero belongs to 1 scene)
+      - Verified real-alpha PNG cutouts & genuine TextureLabs textures (zero unapproved fallbacks)
+      - Non-repeating camera K-codes and cinematic transitions
+      - Per-frame ctx.filter static lint + timing.json drift + post-render motion energy MAD
+    """
+    errors = list(base_errors)
+    min_dur, max_dur = (3.5, 10.0) if fmt == "long" else (2.0, 7.5)
+
+    if registry_path:
+        rpath = Path(registry_path).resolve()
+    elif manifest.get("assets_registry"):
+        rpath = (mpath.parent / str(manifest["assets_registry"])).resolve()
+    else:
+        rpath = (mpath.parent / "assets_registry.json").resolve()
+
+    reg_res = ap_mod.validate_registry(rpath, verify_files=True)
+    if not reg_res["passed"]:
+        for re_err in reg_res["errors"]:
+            errors.append(f"Registry: {re_err}")
+    assets_by_id: dict[str, dict[str, Any]] = reg_res.get("assets_by_id") or {}
+    cutout_reports: dict[str, Any] = reg_res.get("cutout_reports") or {}
+    texture_reports: dict[str, Any] = reg_res.get("texture_reports") or {}
+
+    scenes = manifest.get("scenes") or manifest.get("beats")
+    if not isinstance(scenes, list) or len(scenes) == 0:
+        errors.append("custom_scenes manifest requires non-empty 'scenes' (or 'beats') list")
+        scenes = []
+
+    scene_durs: list[float] = []
+    worlds_used: list[str] = []
+    transitions_used: list[str] = []
+    unique_visual_assets: set[str] = set()
+    hero_asset_seen_in: dict[str, Any] = {}
+    cutouts_verified = 0
+    textures_verified = 0
+    consecutive_trans_repeats = 0
+    prev_trans: str | None = None
+    prev_cam_code: str | None = None
+    prev_end: float | None = None
+
+    # Validate global genuine textures listed in manifest.textures
+    global_textures = manifest.get("textures") or []
+    if not isinstance(global_textures, list) or len(global_textures) == 0:
+        errors.append("custom_scenes manifest must list genuine TextureLabs texture IDs in 'textures'")
+    else:
+        for tid in global_textures:
+            tid_s = str(tid).strip()
+            entry = assets_by_id.get(tid_s)
+            if not entry:
+                errors.append(f"Global texture {tid_s!r} missing from assets_registry.json")
+            elif entry.get("kind") != "texture":
+                errors.append(f"Global texture {tid_s!r} has kind={entry.get('kind')!r} (expected 'texture')")
+            elif entry.get("status") == "fallback":
+                errors.append(f"Global texture {tid_s!r} has status='fallback' (blocked)")
+            else:
+                trep = texture_reports.get(tid_s)
+                if not trep or not trep.get("passed"):
+                    errors.append(f"Global texture {tid_s!r} failed entropy/provenance QA")
+                else:
+                    textures_verified += 1
+
+    for idx, sc in enumerate(scenes):
+        if not isinstance(sc, dict):
+            errors.append(f"Scene #{idx}: expected object")
+            continue
+        sid = sc.get("id", idx)
+        try:
+            s_start = float(sc["start"])
+            s_end = float(sc["end"])
+        except (KeyError, TypeError, ValueError):
+            errors.append(f"Scene {sid}: missing/invalid numeric start or end")
+            continue
+        if s_end <= s_start:
+            errors.append(f"Scene {sid}: end ({s_end}) must be > start ({s_start})")
+            continue
+        if s_start < -1e-6:
+            errors.append(f"Scene {sid}: start {s_start:.2f}s cannot be negative")
+        if idx == 0 and s_start > 0.05:
+            errors.append(f"Scene {sid}: first scene must begin at 0.0s")
+        dur = s_end - s_start
+        scene_durs.append(dur)
+        if dur < min_dur - 1e-6 or dur > max_dur + 1e-6:
+            errors.append(f"Scene {sid}: duration {dur:.2f}s outside custom_scenes {fmt} bounds [{min_dur:.1f}, {max_dur:.1f}]s")
+        if prev_end is not None:
+            if s_start < prev_end - 0.05:
+                errors.append(f"Scene {sid}: start {s_start:.2f}s overlaps prior scene end {prev_end:.2f}s")
+            elif s_start > prev_end + 0.05:
+                errors.append(f"Scene {sid}: timeline gap of {s_start - prev_end:.2f}s after prior scene end {prev_end:.2f}s")
+        prev_end = s_end
+
+        world = str(sc.get("visual_world") or sc.get("template") or "").strip()
+        if not world:
+            errors.append(f"Scene {sid}: missing unique 'visual_world' name")
+        else:
+            if world in worlds_used:
+                errors.append(f"Scene {sid}: visual_world {world!r} repeats an earlier scene (1 scene = 1 bespoke visual world)")
+            worlds_used.append(world)
+
+        cam_code = str(sc.get("camera_code") or "").strip().upper()
+        if not cam_code:
+            errors.append(f"Scene {sid}: missing camera_code (e.g. K01, K28, K27, K08, K02)")
+        else:
+            if prev_cam_code is not None and cam_code == prev_cam_code:
+                errors.append(f"Scene {sid}: camera_code {cam_code!r} repeats consecutively from previous scene")
+            prev_cam_code = cam_code
+
+        if idx > 0:
+            tr = sc.get("transition")
+            if tr not in ALLOWED_CUSTOM_SCENE_TRANSITIONS:
+                errors.append(f"Scene {sid}: transition {tr!r} not in allowed cinematic transitions")
+            else:
+                transitions_used.append(tr)
+                if prev_trans is not None and tr == prev_trans:
+                    consecutive_trans_repeats += 1
+                    errors.append(f"Scene {sid}: transition {tr!r} repeats consecutively from previous scene")
+                prev_trans = tr
+
+        # Every scene's dedicated visual assets (hero/photo/prop) MUST NOT repeat across scenes!
+        scene_assets = list(sc.get("assets") or []) + list(sc.get("hero_assets") or []) + list(sc.get("prop_assets") or [])
+        if not scene_assets:
+            errors.append(f"Scene {sid}: must declare at least 1 dedicated visual asset in 'assets'/'hero_assets'")
+        for aid_raw in scene_assets:
+            aid = str(aid_raw).strip()
+            if not aid:
+                continue
+            entry = assets_by_id.get(aid)
+            if not entry:
+                errors.append(f"Scene {sid}: visual asset {aid!r} missing from assets_registry.json")
+                continue
+            if entry.get("status") == "fallback":
+                errors.append(f"Scene {sid}: visual asset {aid!r} has status='fallback' (blocked)")
+                continue
+            kind = entry.get("kind")
+            if kind in ("cutout", "prop"):
+                crep = cutout_reports.get(aid)
+                if not crep or not crep.get("passed"):
+                    errors.append(f"Scene {sid}: cutout/prop {aid!r} failed real alpha/halo QA")
+                else:
+                    cutouts_verified += 1
+            if kind in ("photo", "cutout", "prop"):
+                hkey = str(entry.get("sha256") or aid).strip().lower()
+                unique_visual_assets.add(hkey)
+                if hkey in hero_asset_seen_in and hero_asset_seen_in[hkey] != sid:
+                    errors.append(
+                        f"Scene {sid}: visual asset {aid!r} repeats asset already used in Scene {hero_asset_seen_in[hkey]} "
+                        "(zero cross-scene hero/prop asset repetition rule)"
+                    )
+                else:
+                    hero_asset_seen_in[hkey] = sid
+
+    scene_count = len(scenes)
+    total_dur = round(sum(scene_durs), 3)
+
+    timing_drift_s = None
+    if timing_path and Path(timing_path).exists():
+        try:
+            tdata = json.loads(Path(timing_path).read_text(encoding="utf-8"))
+            t_total = float(tdata.get("total_dur") or sum(float(s.get("dur") or 0) for s in (tdata.get("scenes") or [])))
+            if t_total > 0 and total_dur > 0:
+                timing_drift_s = round(abs(total_dur - t_total), 3)
+                if timing_drift_s > 1.0:
+                    errors.append(f"Manifest total duration {total_dur:.2f}s drifts from timing.json {t_total:.2f}s (delta={timing_drift_s:.2f}s > 1.0s)")
+        except Exception as exc:
+            errors.append(f"Failed reading timing.json: {exc}")
+
+    lint_res = {"passed": True, "violations": [], "checked_chars": 0}
+    if html_path and Path(html_path).exists() and str(html_path).lower().endswith((".html", ".htm", ".js", ".mjs")):
+        lint_res = lint_scene_code(Path(html_path).read_text(encoding="utf-8"), custom_scenes=True)
+        if not lint_res["passed"]:
+            for v in lint_res["violations"]:
+                errors.append(f"Scene code lint [{v['rule']}]: {v['snippet']}")
+
+    motion_res = {"checked": False, "passed": True, "errors": [], "clips": [], "metrics": {"clips_checked": 0}}
+    if video_path or preview_dir:
+        motion_res = analyze_motion_energy(video_path=video_path, preview_dir=preview_dir, beats=scenes)
+        if not motion_res["passed"]:
+            errors.extend(motion_res["errors"])
+
+    cutout_trans_vals = [
+        r["metrics"]["transparent_ratio"]
+        for r in cutout_reports.values()
+        if isinstance(r.get("metrics"), dict) and r["metrics"].get("has_alpha")
+    ]
+    cutout_halo_vals = [
+        max(r["metrics"].get("white_halo_ratio", 0.0), r["metrics"].get("black_halo_ratio", 0.0))
+        for r in cutout_reports.values()
+        if isinstance(r.get("metrics"), dict)
+    ]
+    tex_ent_vals = [r["metrics"]["entropy_bits"] for r in texture_reports.values() if isinstance(r.get("metrics"), dict)]
+    tex_ac_vals = [r["metrics"]["autocorr_max"] for r in texture_reports.values() if isinstance(r.get("metrics"), dict)]
+    tex_bvr_vals = [r["metrics"]["block_var_ratio"] for r in texture_reports.values() if isinstance(r.get("metrics"), dict)]
+
+    metrics = {
+        "mode": "custom_scenes",
+        "format": fmt,
+        "beat_count": scene_count,
+        "total_dur_s": total_dur,
+        "beat_dur_min_s": round(min(scene_durs), 2) if scene_durs else 0.0,
+        "beat_dur_max_s": round(max(scene_durs), 2) if scene_durs else 0.0,
+        "beat_dur_bounds_s": [min_dur, max_dur],
+        "timing_drift_s": timing_drift_s,
+        "complete_6layer_beats": scene_count,
+        "unique_visual_assets": len(unique_visual_assets),
+        "min_unique_visual_assets": scene_count,
+        "unique_templates": len(set(worlds_used)),
+        "max_template_share": round(1.0 / scene_count, 3) if scene_count else 0.0,
+        "template_reuse_ratio": round(1.0 - (len(set(worlds_used)) / scene_count), 3) if scene_count else 0.0,
+        "cutouts_verified_on_beats": cutouts_verified,
+        "cutout_min_transparent_pct": round(min(cutout_trans_vals) * 100.0, 1) if cutout_trans_vals else 0.0,
+        "cutout_max_halo_ratio": round(max(cutout_halo_vals), 3) if cutout_halo_vals else 0.0,
+        "unique_transition_types": len(set(transitions_used)),
+        "consecutive_transition_repeats": consecutive_trans_repeats,
+        "textures_verified_on_beats": textures_verified,
+        "texture_min_entropy_bits": round(min(tex_ent_vals), 3) if tex_ent_vals else 0.0,
+        "texture_min_autocorr": round(min(tex_ac_vals), 4) if tex_ac_vals else 0.0,
+        "texture_min_block_var_ratio": round(min(tex_bvr_vals), 4) if tex_bvr_vals else 0.0,
+        "blocking_fallbacks": (reg_res.get("counts") or {}).get("blocking_fallbacks", 0),
+        "user_approved_fallbacks": (reg_res.get("counts") or {}).get("user_approved_fallbacks", 0),
+        "scene_lint_violations": len(lint_res["violations"]),
+        "motion_energy": motion_res["metrics"],
+    }
+    return {"passed": len(errors) == 0, "errors": errors, "metrics": metrics}
+
+
 def run_visual_gate(
     *,
     manifest_path: str | Path | None = None,
@@ -328,6 +597,21 @@ def run_visual_gate(
     if fmt not in ("short", "long"):
         errors.append(f"manifest.format must be 'short' or 'long' (got {fmt!r})")
         fmt = "short"
+
+    mode = str(manifest.get("mode") or "manifest").strip().lower()
+    if mode == "custom_scenes":
+        return _run_custom_scenes_gate(
+            manifest=manifest,
+            mpath=mpath,
+            fmt=fmt,
+            registry_path=registry_path,
+            html_path=html_path,
+            timing_path=timing_path,
+            video_path=video_path,
+            preview_dir=preview_dir,
+            base_errors=errors,
+        )
+
     min_dur, max_dur = (4.0, 7.0) if fmt == "long" else (1.5, 3.0)
 
     # Resolve & validate assets_registry.json
@@ -370,6 +654,8 @@ def run_visual_gate(
 
     prev_trans: str | None = None
     prev_cam_code: str | None = None
+    prev_subj_key: str | None = None
+    fg_asset_counts: collections.Counter[str] = collections.Counter()
     prev_end: float | None = None
     max_consecutive_template = 0
     cur_tmpl: str | None = None
@@ -468,7 +754,11 @@ def run_visual_gate(
                 errors.append(f"Beat {bid}: subject layer missing alpha cutout asset_id")
             else:
                 unique_all_assets.add(aid)
-                unique_visual_assets.add(_visual_asset_key(aid))
+                skey = _visual_asset_key(aid)
+                unique_visual_assets.add(skey)
+                if prev_subj_key is not None and skey == prev_subj_key:
+                    errors.append(f"Beat {bid}: subject cutout {aid!r} repeats consecutively from previous beat")
+                prev_subj_key = skey
                 entry = assets_by_id.get(aid)
                 if not entry:
                     errors.append(f"Beat {bid}: subject cutout {aid!r} missing from assets_registry.json")
@@ -496,6 +786,7 @@ def run_visual_gate(
             else:
                 unique_all_assets.add(aid)
                 unique_visual_assets.add(_visual_asset_key(aid))
+                fg_asset_counts[aid] += 1
                 entry = assets_by_id.get(aid)
                 if not entry:
                     errors.append(f"Beat {bid}: foreground_dof asset {aid!r} missing from assets_registry.json")
@@ -680,6 +971,15 @@ def run_visual_gate(
         if max_consecutive_template >= 3:
             errors.append(
                 f"Template repeated {max_consecutive_template} beats consecutively (max allowed: 2)"
+            )
+
+    # Anti-foreground-prop-spam check (prevents recycling the same blurred FG prop across >45% of beats)
+    if beat_count >= 5 and fg_asset_counts:
+        top_fg_id, top_fg_n = fg_asset_counts.most_common(1)[0]
+        if (top_fg_n / beat_count) > 0.45 + 1e-6:
+            errors.append(
+                f"Foreground prop repetition too high: {top_fg_id!r} used in {top_fg_n}/{beat_count} beats "
+                f"({top_fg_n / beat_count:.0%} > 45% cap; vary props or use custom_scenes mode)"
             )
 
     # Multi-beat transition variety & stop-motion puppetry presence

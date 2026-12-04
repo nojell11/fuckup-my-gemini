@@ -1,8 +1,22 @@
-# Visual Grammar & Anti-Slop Rules (`editorial-motion` v10)
+# Visual Grammar & Anti-Slop Rules (`editorial-motion` v14 — Bespoke Custom Scenes Standard)
 
-These 8 craft rules separate amateur "AI-generated boxes" from studio-grade editorial motion graphics (*Manuscripter v2 / Vox / Economist*).
+These craft rules separate amateur "AI-generated boxes" and repetitive single-template loops from studio-grade editorial motion graphics (*Apollo 11 AGC* / *Broad Street 1854* / *Manuscripter v2* / *Vox* / *Johnny Harris*).
 
-## 1. The Vox 6-Layer Multi-Speed Parallax Rule (NEVER Use Flat Images)
+## 0. The Bespoke Custom-Scene Standard (`mode: "custom_scenes"` — Primary Architecture)
+> **Approved Reference Bar:** *`02_apollo_11_code.mp4`* & *`001-1854-broad-street-pump-handle` v2* (`mountEditorialPreview` + custom `renderScene` per scene).
+
+- **1 Scene = 1 Distinct Visual World (Zero Cookie-Cutter Loops):** Never force all scenes through one identical centered Z-Sandwich + corner-blur formula. Build each scene as its own motivated physical stage:
+  - *Atmospheric Hook Stage* (e.g. foggy street + Z-Sandwich year behind hero cutout + swinging DOF lantern)
+  - *Archival Desk & Investigation Stage* (mahogany surface + pinned engraving + open ledger + tally bar + animated hand with pen + ink stamp)
+  - *Map / Blueprint Path-Tracking Stage (`K27` / `K16`)* (high-res real map/schematic tracked to exact real coordinates + erupting data markers + see-through magnifying glass / reticle)
+  - *Two-World Horizontal Whip-Pan Comparison (`K08`)* (2160px side-by-side contrasting worlds connected by one fluid camera whip)
+  - *Museum / Archival Closure Stage (`K02`)* (spotlight evidence tray + brass registration frame + calm pull-out closure)
+- **Strict Zero Hero/Prop Asset Repetition Across Scenes:** Every bespoke cutout hero, archival scene photo, and contextual foreground prop belongs to **1 dedicated scene only**. Never recycle the same blurred crowd or lantern across 3–5 scenes just to fill a layer slot.
+- **Z-Sandwich & Shallow DOF Are Tools, Not Mandates on Every Frame:** Use Z-Sandwich typography + shallow foreground DOF where it serves the story (typically 1–2 hook/climax scenes), not mechanically copied across 10 consecutive beats.
+- **Whisper Anchor-Driven Stage Action (`getAnchorLocalT`):** `timing.json` word timestamps MUST trigger concrete visual events on stage (reticle lock, ink stamp slam, map bars erupting, whip pan trigger, evidence drop) rather than merely popping up static text.
+- **Mandatory Vision QA Before User Handoff:** Always capture at least 2 keyframes per scene (early action + climax action) via headless Playwright and visually inspect the contact sheet with `read_file` before presenting to the user.
+
+## 1. Multi-Speed Depth Parallax & Real Cutout Craft (NEVER Use Flat Images)
 > **Core Rule:** *Vox doesn't use flat images. Every scene is layers: **background, subject, foreground, then text, texture, and grain on top**. The layers move at slightly different speeds, which gives it depth. One flat collage cut apart looks papery.*
 
 Every single shot MUST be engineered as a separated 6-layer depth stack with differential camera motion (parallax):

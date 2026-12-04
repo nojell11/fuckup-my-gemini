@@ -721,6 +721,95 @@ console.log('ENGINE_V13_GUARDS_OK');
         self.assertEqual(proc.returncode, 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}")
         self.assertIn("ENGINE_HARDENING_OK", proc.stdout)
 
+    def test_v14_custom_scenes_positive_and_negative_anti_repetition(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            assets_dir = tdp / "assets"
+            assets_dir.mkdir(parents=True, exist_ok=True)
+            tex_p = make_tactile_texture_jpg(assets_dir / "tl_paper.jpg", seed=1)
+            tex_g = make_tactile_texture_jpg(assets_dir / "tl_grain.jpg", seed=2)
+            entries = [
+                ap_mod.build_registry_entry(
+                    asset_id="tex_paper", kind="texture", file_path=tex_p,
+                    source="https://texturelabs.org/textures/paper/", license_str="TextureLabs Free",
+                    status="real", relative_to=tdp,
+                ),
+                ap_mod.build_registry_entry(
+                    asset_id="tex_grain", kind="texture", file_path=tex_g,
+                    source="https://texturelabs.org/textures/grain/", license_str="TextureLabs Free",
+                    status="real", relative_to=tdp,
+                ),
+            ]
+            worlds = ["street_hook", "archival_desk", "map_tracking", "whip_comparison", "museum_closure"]
+            cams = ["K01", "K28", "K27", "K08", "K02"]
+            trans = [None, "T20_paperTear", "T25_linearWipe", "T16_whipPan", "T12_dipToBlack"]
+            scenes = []
+            for i in range(5):
+                cp = make_organic_cutout_png(assets_dir / f"hero_{i}.png", seed=30 + i, color=(70 + i * 10, 90, 125))
+                aid = f"hero_{i}"
+                entries.append(
+                    ap_mod.build_registry_entry(
+                        asset_id=aid, kind="cutout", file_path=cp,
+                        source=f"subagent:image-generator (hero {i})", license_str="Original",
+                        status="real", relative_to=tdp,
+                    )
+                )
+                sc = {
+                    "id": i, "start": round(i * 5.0, 3), "end": round((i + 1) * 5.0, 3),
+                    "visual_world": worlds[i], "camera_code": cams[i], "assets": [aid],
+                }
+                if trans[i]:
+                    sc["transition"] = trans[i]
+                scenes.append(sc)
+
+            reg_p = tdp / "assets_registry.json"
+            reg_p.write_text(json.dumps({"assets": entries}, indent=2), encoding="utf-8")
+            man_p = tdp / "scene_manifest.json"
+            man_obj = {"mode": "custom_scenes", "format": "short", "textures": ["tex_paper", "tex_grain"], "scenes": scenes}
+            man_p.write_text(json.dumps(man_obj, indent=2), encoding="utf-8")
+            html_ok = tdp / "ok.html"
+            html_ok.write_text("<script>function renderScene(ctx){ ctx.fillRect(0,0,10,10); }</script>", encoding="utf-8")
+
+            # 1) Positive: bespoke custom_scenes with unique worlds & unique hero cutouts PASSES
+            res_ok = vg_mod.run_visual_gate(manifest_path=man_p, registry_path=reg_p, html_path=html_ok)
+            self.assertTrue(res_ok["passed"], res_ok["errors"])
+            self.assertEqual(res_ok["metrics"]["mode"], "custom_scenes")
+
+            # 2) Negative: repeating hero_0 in Scene 2 + live ctx.filter FAILS
+            man_bad = json.loads(json.dumps(man_obj))
+            man_bad["scenes"][2]["assets"].append("hero_0")
+            man_bad["scenes"][3]["visual_world"] = "street_hook"
+            man_bad_p = tdp / "scene_manifest_bad.json"
+            man_bad_p.write_text(json.dumps(man_bad, indent=2), encoding="utf-8")
+            html_bad = tdp / "bad.html"
+            html_bad.write_text("<script>function renderScene(ctx){ ctx.filter = 'blur(8px)'; }</script>", encoding="utf-8")
+            res_bad = vg_mod.run_visual_gate(manifest_path=man_bad_p, registry_path=reg_p, html_path=html_bad)
+            self.assertFalse(res_bad["passed"])
+            joined = "\n".join(res_bad["errors"])
+            self.assertIn("zero cross-scene hero/prop asset repetition", joined)
+            self.assertIn("repeats an earlier scene", joined)
+            self.assertIn("per_frame_ctx_filter", joined)
+
+    def test_v14_manifest_mode_blocks_fg_prop_spam_and_consecutive_subject_repeat(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            fx = write_valid_visual_fixture(tdp, fmt="short", beats_count=5)
+            man = json.loads(fx["manifest"].read_text(encoding="utf-8"))
+            # Spam fg_00 across 4/5 beats (80% > 45%) and repeat subj_00 consecutively on beats 0 & 1
+            for b in man["beats"][:4]:
+                for l in b["layers"]:
+                    if l["type"] == "foreground_dof":
+                        l["asset_id"] = "fg_00"
+            for l in man["beats"][1]["layers"]:
+                if l["type"] == "subject":
+                    l["asset_id"] = "subj_00"
+            fx["manifest"].write_text(json.dumps(man, indent=2), encoding="utf-8")
+            res = vg_mod.run_visual_gate(manifest_path=fx["manifest"], registry_path=fx["registry"])
+            self.assertFalse(res["passed"])
+            joined = "\n".join(res["errors"])
+            self.assertIn("Foreground prop repetition too high", joined)
+            self.assertIn("subject cutout 'subj_00' repeats consecutively", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

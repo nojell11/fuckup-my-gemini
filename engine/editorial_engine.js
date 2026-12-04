@@ -58,9 +58,9 @@ function unwrapCtx(ctx) {
 }
 
 /**
- * Guarded 2D context passed to custom scene render hooks.
+ * Guarded 2D context passed to custom scene render hooks in strict manifest mode.
  * Technically blocks flat PPT/UI primitives (fillRect, strokeRect, roundRect)
- * so scene code MUST use the 6-layer editorial primitives instead of flat boxes.
+ * so manifest beats MUST use the 6-layer editorial primitives instead of flat boxes.
  */
 function createGuardedSceneContext(rawCtx) {
   if (!rawCtx || rawCtx[RAW_CTX_SYM]) return rawCtx;
@@ -93,6 +93,52 @@ function createGuardedSceneContext(rawCtx) {
       return true;
     }
   });
+}
+
+/**
+ * Filter-guarded 2D context for v14 bespoke custom scenes (mountEditorialPreview / Apollo 11 standard).
+ * Always blocks slow live per-frame ctx.filter while permitting editorial world-building scrims,
+ * maps, data bars, drafting grids, and archival borders alongside genuine cutouts & TextureLabs.
+ */
+function createCustomSceneContext(rawCtx) {
+  if (!rawCtx || rawCtx[RAW_CTX_SYM]) return rawCtx;
+  return new Proxy(rawCtx, {
+    get(target, prop) {
+      if (prop === RAW_CTX_SYM) return target;
+      const val = target[prop];
+      return typeof val === 'function' ? val.bind(target) : val;
+    },
+    set(target, prop, value) {
+      if (prop === 'filter') {
+        const v = String(value == null ? '' : value).trim().toLowerCase();
+        if (v !== '' && v !== 'none') {
+          throw new Error(
+            `[editorial-motion] Live per-frame ctx.filter='${value}' is blocked in custom scene API. ` +
+            'Pre-bake blur once in CACHE or via drawForegroundDofLayer().'
+          );
+        }
+      }
+      target[prop] = value;
+      return true;
+    }
+  });
+}
+
+function drawRectCover(ctx, img, x, y, w, h, alpha = 1.0) {
+  if (!img) return;
+  const iw = img.naturalWidth || img.width || 0;
+  const ih = img.naturalHeight || img.height || 0;
+  if (!iw || !ih) return;
+  const sc = Math.max(w / iw, h / ih);
+  const dw = iw * sc;
+  const dh = ih * sc;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  ctx.restore();
 }
 
 const DEFAULT_FONTS = {
@@ -1884,15 +1930,17 @@ function mountEditorialPreview(config) {
   const BASE_ASSETS = {
     texPaper: resolveAssetPath(assetsBase, 'tex_paper.jpg'),
     texWood:  resolveAssetPath(assetsBase, 'tex_wood.jpg'),
-    texFilm:  resolveAssetPath(assetsBase, 'tex_film.jpg'),
-    mug:      resolveAssetPath(assetsBase, 'coffee_mug_cutout.png'),
-    handL:    resolveAssetPath(assetsBase, 'hand_left_cutout.png'),
-    handR:    resolveAssetPath(assetsBase, 'hand_right_cutout.png'),
-    handPen:  resolveAssetPath(assetsBase, 'hand_pen_cutout.png'),
-    crowdL:   resolveAssetPath(assetsBase, 'crowd_left_cutout.png'),
-    crowdR:   resolveAssetPath(assetsBase, 'crowd_right_cutout.png'),
-    keyboard: resolveAssetPath(assetsBase, 'keyboard_1962_cutout.png')
+    texFilm:  resolveAssetPath(assetsBase, 'tex_film.jpg')
   };
+  if (!config.skipLegacyBaseAssets) {
+    BASE_ASSETS.mug      = resolveAssetPath(assetsBase, 'coffee_mug_cutout.png');
+    BASE_ASSETS.handL    = resolveAssetPath(assetsBase, 'hand_left_cutout.png');
+    BASE_ASSETS.handR    = resolveAssetPath(assetsBase, 'hand_right_cutout.png');
+    BASE_ASSETS.handPen  = resolveAssetPath(assetsBase, 'hand_pen_cutout.png');
+    BASE_ASSETS.crowdL   = resolveAssetPath(assetsBase, 'crowd_left_cutout.png');
+    BASE_ASSETS.crowdR   = resolveAssetPath(assetsBase, 'crowd_right_cutout.png');
+    BASE_ASSETS.keyboard = resolveAssetPath(assetsBase, 'keyboard_1962_cutout.png');
+  }
   Object.keys(extraAssets).forEach(ek => {
     if (extraAssets[ek]) BASE_ASSETS[ek] = resolveAssetPath(assetsBase, extraAssets[ek]);
   });
@@ -1917,8 +1965,8 @@ function mountEditorialPreview(config) {
   const VIGNETTE_INNER_RATIO = 480 / 1080;
   const VIGNETTE_OUTER_RATIO = 1280 / Math.hypot(1080, 1920);
 
-  const guardedCtxA = createGuardedSceneContext(ctxA);
-  const guardedCtxB = createGuardedSceneContext(ctxB);
+  const guardedCtxA = activeManifest ? createGuardedSceneContext(ctxA) : createCustomSceneContext(ctxA);
+  const guardedCtxB = activeManifest ? createGuardedSceneContext(ctxB) : createCustomSceneContext(ctxB);
 
   global.renderAt = function(t, dur = totalDur) {
     const safeDur = (typeof dur === 'number' && dur > 0) ? dur : totalDur;
@@ -2162,7 +2210,7 @@ global.EM = {
   W, H, TRANS_DUR, REQUIRED_CORE_LAYERS, ALLOWED_NON_PPT_TRANSITIONS, LAYER_LIMITS,
   clamp01, easeOut, easeOutQuart, easeOutExpo, easeIn, easeInOut, easeOutBack,
   lerp, seeded, stepped, impactShake, withCam, drawCover, traceTornRect,
-  createGuardedSceneContext, verifyCutoutAlphaRuntime,
+  createGuardedSceneContext, createCustomSceneContext, verifyCutoutAlphaRuntime,
   drawParallaxLayer, drawForegroundDofLayer, drawZSandwichText, drawGrainBoil, drawCutoutPuppet,
   compositeNonPptTransition, validateSceneManifest, assertValidSceneManifest, renderLayeredBeat, computeBeatCamera,
   drawAnchoredYear, drawTapeReveal, drawSerifPunch, drawSource, drawBlueDottedCurve,
